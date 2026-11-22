@@ -1,0 +1,13 @@
+# Private to each Master's Home - never committed
+ABOUT_ME.md
+cards/
+backlog/
+evidence/
+projects/
+state/
+.env
+
+# Build output
+node_modules/
+dist/
+coverage/

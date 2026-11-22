@@ -10,7 +10,7 @@ Design settled on 2026-11-23 in a grill-with-docs session. Nothing is built yet.
 
 - `GLOSSARY.md`: the language of this Home. Use these terms exactly.
 - `docs/adr/`: decisions already made, with reasons. Don't reopen them without new evidence.
-- `docs/specs/0001-guildhall-pilot.md`: what to build and in what order (81 user stories, 7-day plan).
+- `docs/specs/0001-guildhall-pilot.md`: what to build and in what order (83 user stories, 7-day plan).
 
 When working in a Project, read that Project's own `GLOSSARY.md` and `AGENTS.md`. Never mix the two vocabularies: in herald, "Lead" means a sales lead.
 

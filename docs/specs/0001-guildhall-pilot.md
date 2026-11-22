@@ -99,28 +99,30 @@ Guildhall is a Home repo the Master opens every day. It holds shared skills, Rol
 67. As the Master, I want an end-of-day retro where the Chief reads the Runner's outcome log and my corrections, not transcripts, and proposes Check Tickets for my approval, so that improvement is daily and cheap.
 68. As the Master, I want a mechanical issue the Reviewer flags twice moved out of the standards file and into a Check, so that the Reviewer stays small and the cheap scripts grow.
 69. As the Master, I want the board to suggest raising concurrency when Ready Tickets accumulate with few Blocked and no reverts, while I make the change, so that I climb the trust ladder on evidence.
+70. As the Master, I want the Runner's outcome log to record, for every Ticket, its Project, Role, model, turns used, attempts, Verifier exit codes, final state (Ready or Blocked, with reason), Reviewer must-fix count, and later whether it was Landed or reverted, so that the retro, the trust ladder and any public write-up rest on real numbers.
+71. As the Master, I want `guild stats` to summarise that log over a period (Tickets Landed, average turns and attempts per Landed Ticket, Blocked rate, revert rate), so that I can see whether the environment is getting cheaper and more trustworthy.
 
 ### Portability and longevity
-70. As the Master, I want harness-specific wiring isolated in an Adapter, so that adding Claude Code, Codex, opencode or pi later is one more Adapter, not a rewrite.
-71. As the Master, I want skills kept once in the Home and linked into each harness's skill folder, so that there is one copy to maintain.
-72. As the Master, I want the skill set kept small, so that skill descriptions don't bloat every session.
-73. As the Master, I want Project-specific material (Verifier, lint rules, tests, glossary, coding standards) kept in each Project repo, so that it changes in the same commits as the code it checks.
-74. As the Master, I want private Project details (delivery mode, merge setting, current focus, my preferences) only in the Home's Project Card, so that open-source Projects stay clean and nothing is duplicated.
-75. As the Master, I want the Home's glossary to hold only environment language and each Project to keep its own, so that neither grows with the other's terms.
-76. As the Master, I want the subscription login never placed in a third-party harness, so that my Google account isn't banned.
+72. As the Master, I want harness-specific wiring isolated in an Adapter, so that adding Claude Code, Codex, opencode or pi later is one more Adapter, not a rewrite.
+73. As the Master, I want skills kept once in the Home and linked into each harness's skill folder, so that there is one copy to maintain.
+74. As the Master, I want the skill set kept small, so that skill descriptions don't bloat every session.
+75. As the Master, I want Project-specific material (Verifier, lint rules, tests, glossary, coding standards) kept in each Project repo, so that it changes in the same commits as the code it checks.
+76. As the Master, I want private Project details (delivery mode, merge setting, current focus, my preferences) only in the Home's Project Card, so that open-source Projects stay clean and nothing is duplicated.
+77. As the Master, I want the Home's glossary to hold only environment language and each Project to keep its own, so that neither grows with the other's terms.
+78. As the Master, I want the subscription login never placed in a third-party harness, so that my Google account isn't banned.
 
 ### herald pilot
-77. As the Master, I want herald's Verifier built first, wrapping its existing typecheck, backend tests, 72-scenario E2E runner, UI probes and Playwright recorder, so that the pilot reuses what exists.
-78. As the Master, I want herald's Verifier to take its ports and database path from the environment, so that the Runner controls them.
-79. As the Master, I want herald's five safety invariants (daily channel limits, do-not-contact, unique delivery keys, single-flight run lock, no hard deletes and append-only rows) turned into Checks early, so that agent mistakes can't cause duplicate or unwanted outreach.
-80. As the Master, I want eslint added to herald's frontend, so that TypeScript code has a guardrail like the backend's ruff.
-81. As the Master, I want two real queued herald Tickets run through the full loop during the pilot, so that the design is proven on real work.
+79. As the Master, I want herald's Verifier built first, wrapping its existing typecheck, backend tests, 72-scenario E2E runner, UI probes and Playwright recorder, so that the pilot reuses what exists.
+80. As the Master, I want herald's Verifier to take its ports and database path from the environment, so that the Runner controls them.
+81. As the Master, I want herald's five safety invariants (daily channel limits, do-not-contact, unique delivery keys, single-flight run lock, no hard deletes and append-only rows) turned into Checks early, so that agent mistakes can't cause duplicate or unwanted outreach.
+82. As the Master, I want eslint added to herald's frontend, so that TypeScript code has a guardrail like the backend's ruff.
+83. As the Master, I want two real queued herald Tickets run through the full loop during the pilot, so that the design is proven on real work.
 
 ## Implementation Decisions
 
 - **Shape.** A Home repo with in-Project Checks, not a custom harness (ADR 0001). Official harnesses run it through Adapters, and Rails use each harness's native hooks.
 - **Language.** The Runner, Gate, board, peek and hook handlers are one TypeScript command, `guild`, on Node (already installed), with its own tests. It lives in the Home.
-- **Coordination.** No supervising agent. The Runner is a script that starts Workers headless (agy print mode) in worktrees, enforces concurrency, keeps the Verifier queue, and records outcomes in an append-only log (ADR 0003). The Chief is the Master's interactive session and is idle while Workers run.
+- **Coordination.** No supervising agent. The Runner is a script that starts Workers headless (agy print mode) in worktrees, enforces concurrency, keeps the Verifier queue, and records outcomes in an append-only log (ADR 0003). Each log entry carries Project, Role, model, turns, attempts, Verifier exit codes, final state and reason, and Reviewer must-fix count. Landed and reverted are appended when they happen. `guild stats` summarises the log; it is the data source for the retro, the trust-ladder suggestion and any public write-up. The Chief is the Master's interactive session and is idle while Workers run.
 - **Evidence.** The Gate, not the Worker, produces Evidence (ADR 0002). Scripts decide pass or fail. Red-on-base runs new Seam tests on the base commit (must fail) and on the branch (must pass).
 - **Verifier contract.** Each Project's Verifier is a script in the Project repo, wrapped by a short Project-local skill. It has five jobs: launch, health-check, drive behaviour, capture Evidence, clean up. Exit `0` means pass, `1` product failed, `2` couldn't run. It takes ports and database path from the environment, uses a fresh seed database per run, and records page, API responses and console errors per step. It has two tiers: quick (every attempt) and full (once before the PR).
 - **Ticket contents.** Acceptance criteria, Seams with one-line notes, locked Verifier checks where values are exact, Role, model hint, and whether red-on-base applies. Workers can't edit Tickets.

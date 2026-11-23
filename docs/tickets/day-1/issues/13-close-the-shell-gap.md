@@ -7,12 +7,19 @@
 
 **Blocked by:** 07, 09, 10
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Model hint:** opus
 
-- [ ] A Builder branch that changed `eslint.config.js` (by any means) is refused at the Gate with a one-line reason; an allowed-only branch is not refused
-- [ ] Refusal uses the existing Stop loop guard (no endless loop)
-- [ ] Missing base commit: no pass is recorded and the reason says why
-- [ ] Shell commands touching agy's hook/plugin/agent config are denied for every Role
-- [ ] Tests only through the `guild` seam with the fixture Project; Role-matching logic shared with Rail 1, not duplicated
+- [x] A Builder branch that changed `eslint.config.js` (by any means) is refused at the Gate with a one-line reason; an allowed-only branch is not refused
+- [x] Refusal uses the existing Stop loop guard (no endless loop)
+- [x] Missing base commit: no pass is recorded and the reason says why
+- [x] Shell commands touching agy's hook/plugin/agent config are denied for every Role
+- [x] Tests only through the `guild` seam with the fixture Project; Role-matching logic shared with Rail 1, not duplicated
+
+## Comments
+
+- **Gate check:** `requestGate` in `guild/src/gate.ts` lists every file the Worker's checkout changed since `GUILD_BASE` (`git diff --name-only --no-renames <base>`, so committed, staged, unstaged, deleted, and both sides of a rename, plus untracked non-ignored files) and judges each with `judgeWrite` from `guild/src/hook/allowed-files.ts`, the same function Rail 1 uses (Home-wide denies, Project boundary, Role deny, Role allow). Any miss: `refused`, with one line naming every offending file and telling the Worker to undo them; `stop.ts` maps that to `continue` once (the existing `continuationActive` guard). Every verdict is recorded in `state/gate-requests.jsonl`, refusals included, with `base` and `reason`.
+- **Base:** `GUILD_BASE`, set at launch like the Role and Ticket: `GUILD_ROLE=<role> GUILD_TICKET=<id> GUILD_BASE=$(git rev-parse HEAD) agy --agent <role>` from the fresh branch (AGENTS.md, adapters/README.md). Unset or not a commit: status `not checked` with the reason, on stderr too, and the Worker may stop (it can't fix that, so looping it would be pointless). `not checked` is never a pass.
+- **Limits:** gitignored files are not seen (a Worker could edit an ignored file unnoticed; it would not reach the PR either). The check runs in the Worker's own checkout, so it trusts that checkout's `.git`; the real Gate (Day 3) should rerun it from the Home against the branch. Without `GUILD_ROLE` every changed file is refused.
+- **Rail 1 shell:** every Role is denied a command naming a `.gemini` folder (agy's global config, so `~/.gemini/config/plugins/guildhall/`, its hooks and agents; also a Project's own `.gemini/`), a `.agents` folder, or running `agy plugin(s)` (which can `disable guildhall`). One list, `DENIED_COMMANDS` in `guild/src/hook/pre-tool-use.ts`, beside the Backlog deny. **A heuristic, not a sandbox:** a command that builds the path another way (variables like `$G/config`, globs like `~/.g*`, `find -exec`, a script file) gets through. agy's config is outside the Project, so the Gate can't catch that; ticket 12 could check whether agy offers a real lock (e.g. a read-only plugin folder or policy setting).

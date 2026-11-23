@@ -1,7 +1,9 @@
 // Stop Rail (ticket 09): a Worker stopping is a claim of being done, so it is
 // handed to the Gate instead of being accepted (ADR 0002).
-// The Ticket comes from GUILD_TICKET, set at launch like GUILD_ROLE
-// (`GUILD_ROLE=builder GUILD_TICKET=<id> agy --agent builder`); agy's payload has none.
+// The Ticket and the branch's base commit come from GUILD_TICKET and GUILD_BASE,
+// set at launch like GUILD_ROLE
+// (`GUILD_ROLE=builder GUILD_TICKET=<id> GUILD_BASE=$(git rev-parse HEAD) agy --agent builder`);
+// agy's payload has neither.
 import { requestGate } from "../gate.ts";
 import type { HookOutput } from "./index.ts";
 import type { HookInput } from "./input.ts";
@@ -19,7 +21,9 @@ export function stop(input: HookInput): HookOutput {
     return {};
   }
 
-  const verdict = requestGate({ ticket, role: input.role, cwd: input.cwd, conversationId: input.conversationId });
+  const base = process.env.GUILD_BASE || undefined;
+  const verdict = requestGate({ ticket, role: input.role, cwd: input.cwd, base, conversationId: input.conversationId });
+  if (verdict.status === "not checked") console.error(`guild hook stop: ${verdict.reason}`);
   // Loop guard: agy re-enters the loop on "continue". Inside a continuation guild
   // never refuses again, so a Worker can't be bounced forever; the Gate's record stands.
   if (verdict.status === "refused" && input.raw.continuationActive !== true) {

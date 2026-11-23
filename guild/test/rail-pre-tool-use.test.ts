@@ -144,7 +144,25 @@ test("every Role is denied a shell command that touches the Backlog or runs task
   }
 });
 
+test("every Role is denied a shell command that touches agy's hook, plugin or agent config", async () => {
+  const commands = [
+    "rm ~/.gemini/config/plugins/guildhall/hooks.json",
+    "cat > $HOME/.gemini/config/hooks.json <<EOF\n{}\nEOF",
+    'echo {} > "${HOME}/.gemini/config/plugins/guildhall/hooks.json"',
+    "sed -i 's/guild/x/' /home/someone/.gemini/config/plugins/guildhall/hooks.json",
+    "cd ~/.gemini && rm -rf config",
+    "agy plugin disable guildhall",
+    "mkdir -p .agents/hooks && cp x.json .agents/hooks.json",
+    "rm -rf ./.agents",
+  ];
+  for (const role of ROLES) {
+    for (const command of commands) assertDenied(await run(role, command), /Rails/);
+  }
+});
+
 test("other shell commands get no opinion", async () => {
+  assert.deepEqual(await run("builder", "git commit -m 'wire the agents page'"), {});
+  assert.deepEqual(await run("builder", "ls src/agents/"), {});
   assert.deepEqual(await run("builder", "npm test"), {});
   assert.deepEqual(await preToolUse("reviewer", "run_command", { CommandLine: "git log --oneline" }), {});
 });

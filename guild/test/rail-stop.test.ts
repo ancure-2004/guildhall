@@ -3,14 +3,29 @@
 // a stub that only records "gate requested" for the Ticket.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFixtureProject, runGuild, tempDir } from "./harness.ts";
+import { createFixtureProject, makeDiff, runGuild, stubAdapterWork, tempDir } from "./harness.ts";
 
-const project = createFixtureProject();
+const project = createFixtureProject({ files: { "src/app.ts": "export {};\n", "eslint.config.js": "export default [];\n" } });
+
+let worktrees = 0;
+/** A Worker's checkout: a new branch off the fixture's base, where the stub Adapter applies `files` and commits. */
+function workerBranch(files: Record<string, string>): string {
+  const diff = makeDiff(project, files);
+  const dir = join(tempDir("guild-worker-"), "wt");
+  project.git("worktree", "add", "-q", "-b", `ticket-${++worktrees}`, dir, project.baseSha);
+  const r = stubAdapterWork(dir, diff);
+  assert.equal(r.code, 0, r.stderr);
+  return dir;
+}
 
 type StopOptions = {
   ticket?: string;
+  /** The Worker's checkout; defaults to the fixture itself. */
+  cwd?: string;
+  /** GUILD_BASE; defaults to the fixture's base commit. "" stands for unset. */
+  base?: string;
   role?: string;
   payload?: Record<string, unknown>;
   rawInput?: string;
@@ -22,8 +37,8 @@ async function stop(opts: StopOptions = {}) {
   const payload = {
     conversationId: "conv-1",
     hookEventName: "Stop",
-    workspacePaths: [project.dir],
-    cwd: project.dir,
+    workspacePaths: [opts.cwd ?? project.dir],
+    cwd: opts.cwd ?? project.dir,
     executionNum: 1,
     terminationReason: "NO_TOOL_CALL",
     fullyIdle: true,
@@ -32,9 +47,9 @@ async function stop(opts: StopOptions = {}) {
   };
   // Empty strings stand for "unset", so the test runner's own env can't leak in.
   const r = await runGuild(["hook", "stop"], {
-    cwd: project.dir,
+    cwd: opts.cwd ?? project.dir,
     input: opts.rawInput ?? JSON.stringify(payload),
-    env: { GUILD_STATE: state, GUILD_TICKET: opts.ticket ?? "", GUILD_ROLE: opts.role ?? "builder" },
+    env: { GUILD_STATE: state, GUILD_TICKET: opts.ticket ?? "", GUILD_ROLE: opts.role ?? "builder", GUILD_BASE: opts.base ?? project.baseSha },
   });
   assert.equal(r.code, 0, r.stderr);
   const lines = r.stdout.trim().split("\n");
@@ -96,4 +111,64 @@ test("unreadable Stop input lets the Worker stop and records nothing", async () 
   const { answer, records } = await stop({ ticket: "T-42", rawInput: "not json" });
   assert.deepEqual(answer, {});
   assert.deepEqual(records, []);
+});
+
+// The Gate's first real check (ticket 13): a Worker's branch may change only its
+// Role's allowed files, however the change was made (file tool or shell).
+
+test("a Builder branch that changed lint config is refused at the Gate with a one-line reason naming the file", async () => {
+  const dir = workerBranch({ "eslint.config.js": "export default [{ rules: {} }];\n", "src/app.ts": "export const a = 1;\n" });
+  const { answer, records } = await stop({ ticket: "T-13", cwd: dir });
+  assert.equal(answer.decision, "continue");
+  const reason = String(answer.reason);
+  assert.ok(!reason.includes("\n"), "reason must be one line");
+  assert.match(reason, /eslint\.config\.js/);
+  assert.doesNotMatch(reason, /src\/app\.ts/);
+  assert.match(reason, /undo/);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].status, "refused");
+  assert.match(records[0].reason, /eslint\.config\.js/);
+});
+
+test("a Builder branch that changed only allowed files is not refused", async () => {
+  const dir = workerBranch({ "src/app.ts": "export const a = 2;\n", "src/new.ts": "export {};\n" });
+  const { answer, records } = await stop({ ticket: "T-13", cwd: dir });
+  assert.deepEqual(answer, {});
+  assert.equal(records[0].status, "gate requested");
+});
+
+test("uncommitted, untracked, deleted and renamed files are judged too", async () => {
+  const cases: Array<[string, (dir: string) => void]> = [
+    ["uncommitted", (dir) => writeFileSync(join(dir, "eslint.config.js"), "export default [1];\n")],
+    ["untracked", (dir) => writeFileSync(join(dir, ".eslintrc.json"), "{}\n")],
+    ["deleted", (dir) => rmSync(join(dir, "eslint.config.js"))],
+    ["renamed", (dir) => renameSync(join(dir, "eslint.config.js"), join(dir, "src/old-lint.js"))],
+  ];
+  for (const [label, change] of cases) {
+    const dir = workerBranch({ "src/app.ts": `// ${label}\n` });
+    change(dir);
+    const { answer, records } = await stop({ ticket: "T-13", cwd: dir });
+    assert.equal(answer.decision, "continue", label);
+    assert.match(String(answer.reason), /eslint/, label);
+    assert.equal(records[0].status, "refused", label);
+  }
+});
+
+test("a refused stop inside a continuation is recorded but lets the Worker stop (no endless loop)", async () => {
+  const dir = workerBranch({ "eslint.config.js": "export default [2];\n" });
+  const { answer, records } = await stop({ ticket: "T-13", cwd: dir, payload: { continuationActive: true } });
+  assert.deepEqual(answer, {});
+  assert.equal(records[0].status, "refused");
+});
+
+test("without a usable GUILD_BASE the check can't run: nothing passes and the record says why", async () => {
+  const dir = workerBranch({ "src/app.ts": "export const a = 3;\n" });
+  for (const base of ["", "not-a-commit"]) {
+    const { answer, records, stderr } = await stop({ ticket: "T-13", cwd: dir, base });
+    assert.notEqual(answer.decision, "continue", "the Worker can't fix a missing base, so it is not looped");
+    assert.equal(records.length, 1);
+    assert.equal(records[0].status, "not checked", base);
+    assert.match(records[0].reason, /GUILD_BASE/);
+    assert.match(stderr, /GUILD_BASE/);
+  }
 });

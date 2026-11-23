@@ -21,3 +21,4 @@
 - Only `terminationReason: NO_TOOL_CALL` (or no reason given) counts as "I'm done". `USER_CANCELED`, `ERROR`, `MAX_INVOCATIONS` and any other reason answer `{}` and record nothing.
 - Loop guard: guild answers `{"decision":"continue","reason":...}` only when the Gate refuses and `continuationActive` is not `true`; inside a continuation it records the request and lets the Worker stop. The stub never refuses, so today guild never sends `continue`. Day 3 should bound retries by the Worker's 3 attempts, not by this flag alone.
 - **Unconfirmed:** that agy hook subprocesses inherit `GUILD_TICKET` from the launch env, and the exact `terminationReason` values (from agy built-in agy-customizations skill, docs/hooks.md). Check in ticket 12.
+- Ticket 13 gave the Gate its first check (changed files vs the Role's allowed files, base from `GUILD_BASE`), so it now refuses and guild does send `continue`, still once per the guard above. See ticket 13 Comments.

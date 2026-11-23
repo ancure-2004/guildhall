@@ -4,12 +4,14 @@
 
 **Blocked by:** 01
 
-**Status:** needs-triage
+**Status:** done
 
 **Model hint:** sonnet
 
-- [ ] `AGENTS.md` "Write Tickets" line includes the Copy-from file
-- [ ] Both Playbooks start from the Ticket's Copy-from file
-- [ ] `GLOSSARY.md` stays consistent
+- [x] `AGENTS.md` "Write Tickets" line includes the Copy-from file
+- [x] Both Playbooks start from the Ticket's Copy-from file
+- [x] `GLOSSARY.md` stays consistent
 
 ## Comments
+
+- Also added to the spec's Ticket contents decision. The glossary's Ticket entry lists no fields, so it stays as is.

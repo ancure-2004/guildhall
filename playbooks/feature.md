@@ -4,7 +4,7 @@ Shape first, then build. You own the whole Ticket alone; nobody reviews your pla
 
 Steps marked **Enforced** are checked by the Gate or a Rail, so skipping them fails the Ticket. The rest are guidance.
 
-1. Trace the part of the Project the Ticket touches, starting from its Seams. Read only what the work needs.
+1. Read the Ticket's Copy-from file first: new code follows its shape, not whatever is nearest. Then trace the part of the Project the Ticket touches, starting from its Seams. Read only what the work needs.
 2. Write the throughput checkpoint in your notes, four lines, none dropped (write `n/a: <reason>` when one does not apply):
    - **First steps:** what must exist before anything else can run.
    - **Independent parts:** pieces that touch disjoint files or layers.

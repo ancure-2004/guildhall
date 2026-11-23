@@ -50,11 +50,11 @@ This repo is committed and may go public. Private material stays in the gitignor
 
 ## Built so far, and stubs
 
-Built (Day 1): `guild request add`, `guild today`, the Rails (`guild hook pre-tool-use | post-tool-use | stop`), the agy Adapter, four Roles, two Playbooks.
+Built (Day 1): `guild request add`, `guild today`, the Rails (`guild hook pre-tool-use | post-tool-use | stop`, active only in Worker folders), the agy Adapter, four Roles, two Playbooks.
 
 Not built yet (Day 2+). Tell the Master plainly when a plan depends on one:
 
-- **Runner:** nothing starts Workers. A Worker is launched by hand: `GUILD_ROLE=<role> GUILD_TICKET=<id> GUILD_BASE=$(git rev-parse HEAD) agy --agent <role>`, from the Worker's fresh branch.
+- **Runner:** nothing starts Workers. Launch one by hand: from the Home, `npm exec guild -- adapter worker-hooks agy <worktree>`; then from inside that fresh worktree, `GUILD_ROLE=<role> GUILD_TICKET=<id> GUILD_BASE=$(git rev-parse HEAD) GUILD_PROJECT_DIR=$PWD agy --agent <role> --model <model> -p "<prompt>"`.
 - **Gate:** the stop hook only refuses a branch that changed files outside the Role's allowed files, and records each request in `state/gate-requests.jsonl`. No Verifier run, no Evidence.
 - **Verifier:** none exists in any Project yet.
 - **Reviewer:** the Role file exists; no review step runs.

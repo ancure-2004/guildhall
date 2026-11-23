@@ -1,0 +1,8 @@
+{
+  "role": "verifier-keeper",
+  "allow": [
+    "verifier/**",
+    "**/skills/verify-*/**"
+  ],
+  "deny": []
+}

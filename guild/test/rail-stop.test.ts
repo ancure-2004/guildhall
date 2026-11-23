@@ -86,11 +86,10 @@ test("a Worker's own claim of verification is never recorded as a pass", async (
   assert.doesNotMatch(JSON.stringify(answer), /pass|verified/i);
 });
 
-test("without GUILD_TICKET nothing reaches the Gate, the stop is allowed, and stderr says why", async () => {
-  const { answer, records, stderr } = await stop({});
+test("without GUILD_TICKET (not a Worker) nothing reaches the Gate and the stop is allowed", async () => {
+  const { answer, records } = await stop({});
   assert.deepEqual(records, []);
   assert.deepEqual(answer, {});
-  assert.match(stderr, /GUILD_TICKET/);
 });
 
 test("a stop that is not the Worker finishing (cancelled, errored, out of turns) is not a done claim", async () => {

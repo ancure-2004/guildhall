@@ -31,13 +31,13 @@ test("install registers the three Rails as agy hooks that run guild", async () =
   assert.equal(post.matcher, "*");
   assert.equal(hooks.Stop.length, 1);
 
-  // The PreToolUse command really reaches guild's Rail: no Role means a write is denied.
+  // The PreToolUse command really reaches guild's Rail: a Worker (badge set) with no Role is denied a write.
   const write = JSON.stringify({
     hookEventName: "PreToolUse",
     cwd: tempDir("agy-cwd-"),
     toolCall: { id: "1", name: "write_file", args: { TargetFile: "/tmp/x.ts" } },
   });
-  const out = runHookCommand(pre.hooks[0].command, pluginDir, write, { GUILD_ROLE: "" });
+  const out = runHookCommand(pre.hooks[0].command, pluginDir, write, { GUILD_ROLE: "", GUILD_TICKET: "T-1" });
   assert.equal(out.status, 0, out.stderr);
   assert.equal(JSON.parse(out.stdout).decision, "deny");
 

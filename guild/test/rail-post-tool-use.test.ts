@@ -34,7 +34,7 @@ async function postToolUse(p: FixtureProject, tool: string, args: Record<string,
     stepIdx: 4,
     toolCall: { id: "call-1", name: tool, args },
   };
-  const r = await runGuild(["hook", "post-tool-use"], { cwd: p.dir, input: JSON.stringify(payload), env: { GUILD_ROLE: "builder" } });
+  const r = await runGuild(["hook", "post-tool-use"], { cwd: p.dir, input: JSON.stringify(payload), env: { GUILD_ROLE: "builder", GUILD_TICKET: "T-1" } });
   assert.equal(r.code, 0, r.stderr);
   const lines = r.stdout.trim().split("\n");
   assert.equal(lines.length, 1, `stdout must be one JSON line, got: ${r.stdout}`);

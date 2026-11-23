@@ -25,10 +25,11 @@ async function preToolUse(
     toolCall: { id: "call-1", name: tool, args },
   };
   // An empty GUILD_ROLE stands for "unset", so the test runner's own env can't leak a Role in.
+  // GUILD_TICKET is the Worker badge: these tests are all about Workers.
   const r = await runGuild(["hook", "pre-tool-use"], {
     cwd,
     input: JSON.stringify(payload),
-    env: { GUILD_ROLE: role ?? "" },
+    env: { GUILD_ROLE: role ?? "", GUILD_TICKET: "T-1" },
   });
   assert.equal(r.code, 0, r.stderr);
   const lines = r.stdout.trim().split("\n");
@@ -128,7 +129,7 @@ test("a write tool whose file can't be found is denied", async () => {
 });
 
 test("unreadable hook input is denied, still exiting 0 with one JSON line", async () => {
-  const r = await runGuild(["hook", "pre-tool-use"], { input: "not json", env: { GUILD_ROLE: "builder" } });
+  const r = await runGuild(["hook", "pre-tool-use"], { input: "not json", env: { GUILD_ROLE: "builder", GUILD_TICKET: "T-1" } });
   assert.equal(r.code, 0);
   assertDenied(JSON.parse(r.stdout), /could not read the hook input/);
 });
@@ -171,4 +172,17 @@ test("an unknown hook event exits 1 and names the known ones", async () => {
   const r = await runGuild(["hook", "no-such-event"], { input: "{}" });
   assert.equal(r.code, 1);
   assert.match(r.stderr, /unknown event: no-such-event.*pre-tool-use/);
+});
+
+test("a session without the Worker badge (GUILD_TICKET) is not policed: every event answers {}", async () => {
+  // The Master's own agy sessions and the Chief carry no badge; the Rails must not touch them,
+  // even for writes a Worker would be denied, and even with unreadable input.
+  const payload = JSON.stringify({ cwd: project.dir, toolCall: { name: "write_to_file", args: { TargetFile: join(project.dir, "eslint.config.js") } } });
+  for (const event of ["pre-tool-use", "post-tool-use", "stop"]) {
+    for (const input of [payload, "not json"]) {
+      const r = await runGuild(["hook", event], { cwd: project.dir, input, env: { GUILD_TICKET: "", GUILD_ROLE: "" } });
+      assert.equal(r.code, 0, r.stderr);
+      assert.equal(r.stdout.trim(), "{}", `${event} with ${input.slice(0, 10)}`);
+    }
+  }
 });

@@ -44,6 +44,14 @@ export const hookCommand: Command = {
       console.error(`guild hook: unknown event: ${event ?? "(none)"}. Known: ${Object.keys(HANDLERS).join(", ")}`);
       return 1;
     }
+    // The Worker badge. The Runner launches every Worker with GUILD_TICKET set;
+    // the Master's own agy sessions and the Chief have none, so the Rails stay
+    // out of their way. A Worker launched without it is unguarded, but the Gate
+    // never records a pass without a Ticket, so it can't become Ready.
+    if (!process.env.GUILD_TICKET) {
+      process.stdout.write("{}\n");
+      return 0;
+    }
     let output: HookOutput;
     try {
       output = await handler(readHookInput(await readStdin()));

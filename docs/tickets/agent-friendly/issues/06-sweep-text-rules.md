@@ -79,4 +79,5 @@ Layers, strongest first (ADR 0006): **L1** the code's shape · **L2** lint, type
 
 ## Comments
 
+- Built 2026-11-24: N1 `checks/size-caps.test.ts` (AGENTS.md 150, Roles 30, Playbooks 22 lines); N2 `checks/rules-have-examples.test.ts` (each Home rule enabled for `guild/src/cli.ts`, `adapters/agy/install.ts` or `guild/test/cli.test.ts` is named in a checks/ test; a rule scoped to other files would need a new target there); N3 ticket 07; N4 ticket 08.
 - Swept 2026-11-23 by the Chief. Next: the Master picks which of N1-N4 to build now; G, R, V and T items are folded into the tickets that build the Gate, Runner, Verifier and Ticket command.

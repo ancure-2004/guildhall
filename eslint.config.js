@@ -1,6 +1,6 @@
 /**
  * The Home's lint: built-in eslint and typescript-eslint rules, plus local rules
- * defined here, each with bad and good examples in checks/. Fix the code, never
+ * defined here, each with bad and good examples in checks/ (held by checks/rules-have-examples.test.ts). Fix the code, never
  * this file, to make a finding go away; inline disable comments do nothing.
  */
 import js from "@eslint/js";

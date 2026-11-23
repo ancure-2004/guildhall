@@ -47,6 +47,7 @@ This repo is committed and may go public. Private material stays in the gitignor
 | `skills/` | Skills shared by every harness; upstreams in `skills/SOURCES.md` |
 | `adapters/` | Harness wiring; `guild adapter install agy` installs it |
 | `guild/` | The `guild` command and its tests (`npm test`) |
+| Building the Home (Claude Code) | Work from `docs/tickets/`, test-first with `npm test`; agy behaviour in `adapters/agy/FACTS.md`; review standards in `CODING_STANDARDS.md` |
 
 ## Built so far, and stubs
 
@@ -54,7 +55,7 @@ Built (Day 1): `guild request add`, `guild today`, the Rails (`guild hook pre-to
 
 Not built yet (Day 2+). Tell the Master plainly when a plan depends on one:
 
-- **Runner:** nothing starts Workers. Launch one by hand: from the Home, `npm exec guild -- adapter worker-hooks agy <worktree>`; then from inside that fresh worktree, `GUILD_ROLE=<role> GUILD_TICKET=<id> GUILD_BASE=$(git rev-parse HEAD) GUILD_PROJECT_DIR=$PWD agy --agent <role> --model <model> -p "<prompt>"`.
+- **Runner:** nothing starts Workers. Launch one by hand: from the Home, `npm exec guild -- adapter worker-hooks agy <worktree>`; then from inside that fresh worktree, `GUILD_ROLE=<role> GUILD_TICKET=<id> GUILD_BASE=$(git rev-parse HEAD) GUILD_PROJECT_DIR=$PWD agy --new-project --agent <role> --model <model> --dangerously-skip-permissions -p "<prompt>"`. Delete the project file `--new-project` leaves in `~/.gemini/config/projects/` afterwards.
 - **Gate:** the stop hook only refuses a branch that changed files outside the Role's allowed files, and records each request in `state/gate-requests.jsonl`. No Verifier run, no Evidence.
 - **Verifier:** none exists in any Project yet.
 - **Reviewer:** the Role file exists; no review step runs.

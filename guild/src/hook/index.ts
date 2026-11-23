@@ -3,8 +3,8 @@
  * The Adapter registers `guild hook pre-tool-use` (ticket 07), `post-tool-use`
  * (ticket 08), `post-invocation` (ticket 15) and `stop` (ticket 09) as harness hooks. This file owns the
  * harness contract: read JSON on stdin, print exactly one JSON line on stdout,
- * exit 0. agy's exit codes are undocumented and a failing hook is skipped
- * (fail-open), so errors become a JSON answer, never a non-zero exit.
+ * exit 0. agy's exit codes are unconfirmed and a failing hook is assumed skipped
+ * (fail-open; see adapters/agy/FACTS.md), so errors become a JSON answer, never a non-zero exit.
  */
 import { appendFileSync } from "node:fs";
 import type { Command } from "../cli.ts";
@@ -14,7 +14,7 @@ import { postToolUse } from "./post-tool-use.ts";
 import { postInvocation } from "./post-invocation.ts";
 import { stop } from "./stop.ts";
 
-/** What a handler answers; printed as-is. `{}` means "nothing to say" (never valid for PreToolUse in agy). */
+/** What a handler answers; printed as-is. `{}` means "nothing to say" (never valid for PreToolUse; see adapters/agy/FACTS.md). */
 export type HookOutput = Record<string, unknown>;
 
 export type HookHandler = (input: HookInput) => HookOutput | Promise<HookOutput>;
@@ -77,7 +77,7 @@ export const hookCommand: Command = {
      * GUILD_TICKET is set only for Workers: the Runner launches every Worker with it.
      * These hooks are written only into Worker folders (`guild adapter
      * worker-hooks`), so a session there without GUILD_TICKET was not started by
-     * the Runner: PreToolUse refuses it every tool (agy needs a decision), and
+     * the Runner: PreToolUse refuses it every tool (agy reads a missing decision as deny; see adapters/agy/FACTS.md), and
      * the other events have nothing to say.
      */
     if (!process.env.GUILD_TICKET) {

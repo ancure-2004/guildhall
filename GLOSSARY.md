@@ -56,6 +56,10 @@ _Avoid_: task, idea, todo
 One small vertical slice of work with acceptance criteria, sized to fit inside one Worker's turn budget.
 _Avoid_: task, issue, job
 
+**Copy-from file**:
+The existing file a Ticket names as the pattern for new code to follow, so a Worker copies the right pattern instead of the nearest one (or `none: <reason>`).
+_Avoid_: example, template, reference
+
 **Playbook**:
 The short steps for one kind of work (such as feature or bug-fix) that a Worker follows; each Ticket names one, and steps that matter are enforced by the Gate or a Rail, not by the Playbook (ADR 0004).
 _Avoid_: recipe, procedure, workflow

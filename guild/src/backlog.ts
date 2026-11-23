@@ -128,7 +128,7 @@ function today(): number {
   /** Active = everything not done: in flight, queued, blocked and held. */
   const items = listItems().filter((it) => it.state !== "done");
   const order = ["in_flight", "queued", "blocked", "held"];
-  /** Stub until the Runner lands on Day 3. */
+  /** Stub until the Runner is built. */
   const lines = ["Runner: not running", ""];
   if (items.length === 0) {
     lines.push("Nothing active in the Backlog.");

@@ -3,14 +3,9 @@
  * - installAgy: the Role agents in the global plugin, and the skills.
  * - writeAgyWorkerHooks: the Rails, as workspace hooks in one Worker's folder.
  *
- * Formats, from agy's built-in docs (~/.gemini/antigravity-cli/builtin/skills/):
- * - Plugin: `~/.gemini/config/plugins/<dir>/plugin.json` marks the folder; a
- *   hand-placed plugin is discovered and enabled by default
+ * agy's file formats (hooks, plugins, agents, skills) are in adapters/agy/FACTS.md.
+ * - Plugin: `~/.gemini/config/plugins/<dir>/plugin.json` marks the folder
  *   (agy-customizations/docs/plugins.md, plugin/SKILL.md "Step 3").
- * - Hooks: `hooks.json` (workspace: `<folder>/.agents/hooks.json`), top-level
- *   key = hook name; PreToolUse and PostToolUse take `[{matcher, hooks: [handler]}]`,
- *   PostInvocation and Stop take `[handler]`; commands run via `sh -c` in the folder holding
- *   hooks.json (agy-customizations/docs/hooks.md).
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -52,13 +47,13 @@ function rails(ctx: WorkerHooksContext) {
     PreToolUse: [{ matcher: "*", hooks: [handler("pre-tool-use", 10)] }],
     /** The Project's lint runs with a 20 s timeout inside guild. */
     PostToolUse: [{ matcher: "*", hooks: [handler("post-tool-use", 30)] }],
-    /** Hands the saved lint findings to the model; agy drops them from PostToolUse (ticket 15). */
+    /** Hands the saved lint findings to the model (ticket 15); PostToolUse cannot (see adapters/agy/FACTS.md). */
     PostInvocation: [handler("post-invocation", 10)],
     Stop: [handler("stop", 30)],
   };
 }
 
-/** agy's workspace hooks file, relative to the Worker's folder (agy-customizations/docs/hooks.md). */
+/** agy's workspace hooks file, relative to the Worker's folder (see adapters/agy/FACTS.md). */
 const WORKER_HOOKS_FILE = ".agents/hooks.json";
 
 /**
@@ -66,7 +61,7 @@ const WORKER_HOOKS_FILE = ".agents/hooks.json";
  * hooks: `<worker>/.agents/hooks.json`, merged with any hooks the Project
  * already has there (only the `guild` entry is guild's), and hidden from git so
  * it is never in a diff or a commit. agy runs these hooks with the folder
- * holding hooks.json as working dir; guild takes the Project from
+ * holding hooks.json as working dir (see adapters/agy/FACTS.md); guild takes the Project from
  * GUILD_PROJECT_DIR, set at launch, not from that folder or agy's `cwd`.
  */
 export function writeAgyWorkerHooks(ctx: WorkerHooksContext, workerDir: string, log: InstallLog): void {
@@ -94,10 +89,9 @@ function describe(instructions: string): string {
 }
 
 /**
- * One agy agent per Role, launched as `agy --agent <role>`. Format: YAML
- * frontmatter then the system prompt (plugin/SKILL.md "agents/<agent>.md",
- * and the plugin agent shipped in ~/.gemini/config/plugins/firebase/agents/).
- * The body is the Role file itself, so the Role stays the one copy.
+ * One agy agent per Role, launched as `agy --agent <role>`. Format: see
+ * adapters/agy/FACTS.md (Agents, plugins, skills). The body is the Role file
+ * itself, so the Role stays the one copy.
  */
 function agentFile(ctx: InstallContext, role: string): string {
   const instructions = readFileSync(join(ctx.homeRoot, "roles", `${role}.md`), "utf8");
@@ -137,7 +131,7 @@ export function installAgy(ctx: InstallContext, log: InstallLog): void {
 
   /**
    * Skills: one entry in the global skills.json pointing at the Home's
-   * skills/, scanned one level deep (agy-customizations/docs/json_configs.md).
+   * skills/, which agy scans one level deep (see adapters/agy/FACTS.md).
    * Documented, unlike symlinked skill folders, and the Master's own entries stay.
    */
   const skillsDir = join(ctx.homeRoot, "skills");

@@ -4,8 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { Command } from "./cli.ts";
-
-const HOME_ROOT = join(import.meta.dirname, "../..");
+import { HOME_ROOT } from "./home-root.ts";
 const PROJECT_NAME = /^[a-z0-9][a-z0-9._-]*$/;
 
 /** The Backlog file: $GUILD_BACKLOG, else the Home's gitignored backlog/backlog.md. */

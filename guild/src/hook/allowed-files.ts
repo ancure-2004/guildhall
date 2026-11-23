@@ -4,8 +4,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { globMatch } from "./glob.ts";
-
-export const HOME_ROOT = resolve(import.meta.dirname, "../../..");
+import { HOME_ROOT } from "../home-root.ts";
 const ROLES_DIR = join(HOME_ROOT, "roles");
 
 type DenyRule = { glob: string; reason: string };

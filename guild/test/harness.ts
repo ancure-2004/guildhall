@@ -3,9 +3,9 @@
 import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-
-export const HOME_ROOT = resolve(import.meta.dirname, "../..");
+import { dirname, join } from "node:path";
+import { HOME_ROOT } from "../src/home-root.ts";
+export { HOME_ROOT };
 export const GUILD_BIN = join(HOME_ROOT, "guild/bin/guild.ts");
 /** Stand-in for a real Adapter's Worker: `stub-adapter.ts <diff-file>` in a worktree. */
 export const STUB_ADAPTER_BIN = join(import.meta.dirname, "fixtures/stub-adapter.ts");

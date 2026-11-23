@@ -6,8 +6,7 @@
 // verification can never become a recorded pass.
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-
-const HOME_ROOT = join(import.meta.dirname, "../..");
+import { HOME_ROOT } from "./home-root.ts";
 
 /** The Home's state folder: $GUILD_STATE, else the gitignored state/. */
 function stateDir(): string {

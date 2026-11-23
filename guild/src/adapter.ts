@@ -5,8 +5,7 @@ import { join } from "node:path";
 import type { Command } from "./cli.ts";
 import { InstallLog } from "../../adapters/install-log.ts";
 import { installAgy, type InstallContext } from "../../adapters/agy/install.ts";
-
-const HOME_ROOT = join(import.meta.dirname, "../..");
+import { HOME_ROOT } from "./home-root.ts";
 
 const ADAPTERS: Record<string, (ctx: InstallContext, log: InstallLog) => void> = {
   agy: installAgy,

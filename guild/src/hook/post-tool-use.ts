@@ -1,0 +1,65 @@
+// PostToolUse lint Rail: lint each file the Worker just wrote with the
+// Project's own lint command and hand back only terse file:line findings.
+// The lint command lives in the Project at `checks/lint.json` (a Check, so
+// only Check-maker Tickets may change it):
+//   { "command": ["npx", "eslint", "--format", "unix", "{file}"] }
+// argv, no shell; `{file}` becomes the file's path relative to the Project
+// root, and the command runs there. Exit 0 = clean. Any other exit = findings
+// on stdout/stderr, one per line, ideally `file:line: message`.
+// No `checks/lint.json` means the Project has no per-edit lint: no output.
+import { existsSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { join, relative, resolve, sep } from "node:path";
+import { projectRoot } from "./allowed-files.ts";
+import { messageToWorker, type HookInput } from "./input.ts";
+import type { HookOutput } from "./index.ts";
+import { writeTargets } from "./tool-call.ts";
+
+export const LINT_CONFIG = "checks/lint.json";
+/** Most findings lines handed back per hook call; the rest are counted. */
+const MAX_LINES = 10;
+/** Under agy's default 30 s hook timeout. */
+const LINT_TIMEOUT_MS = 20_000;
+
+export function postToolUse(input: HookInput): HookOutput {
+  if (!input.toolCall) return {};
+  const targets = writeTargets(input.toolCall);
+  if (targets === "none" || targets.length === 0) return {};
+  const root = projectRoot(input.cwd);
+  const command = readLintCommand(root);
+  if (!command) return {};
+  const findings: string[] = [];
+  for (const target of targets) {
+    const abs = resolve(input.cwd, target);
+    const rel = relative(root, abs);
+    if (rel.startsWith("..") || !existsSync(abs)) continue; // outside the Project, or deleted
+    findings.push(...lint(command, root, rel.split(sep).join("/")));
+  }
+  if (findings.length === 0) return {};
+  const shown = findings.slice(0, MAX_LINES);
+  if (findings.length > MAX_LINES) shown.push(`...and ${findings.length - MAX_LINES} more`);
+  return messageToWorker(`lint findings in the file you just edited; fix them now:\n${shown.join("\n")}`);
+}
+
+function readLintCommand(root: string): string[] | undefined {
+  const path = join(root, LINT_CONFIG);
+  if (!existsSync(path)) return undefined;
+  const command = JSON.parse(readFileSync(path, "utf8")).command;
+  if (!Array.isArray(command) || command.length === 0 || !command.every((a) => typeof a === "string")) {
+    throw new Error(`${LINT_CONFIG}: "command" must be a non-empty array of strings`);
+  }
+  return command;
+}
+
+/** Lint one file; returns its findings, one short line each, paths relative to the Project. */
+function lint(command: string[], root: string, file: string): string[] {
+  const [bin, ...args] = command.map((a) => a.replaceAll("{file}", file));
+  const r = spawnSync(bin!, args, { cwd: root, encoding: "utf8", timeout: LINT_TIMEOUT_MS });
+  if (r.error) return [`${file}: lint could not run (${command[0]}: ${r.error.message})`];
+  if (r.status === 0) return [];
+  const lines = `${r.stdout}\n${r.stderr}`
+    .split("\n")
+    .map((l) => l.replaceAll(root + sep, "").trim())
+    .filter((l) => l !== "");
+  return lines.length > 0 ? lines : [`${file}: lint failed (exit ${r.status ?? r.signal}) with no findings printed`];
+}

@@ -12,6 +12,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { InstallLog } from "../install-log.ts";
 import { linkClaudeCodeSkills } from "../claude-code/skills.ts";
+import { AGY_TOOLS } from "../../guild/src/hook/tool-call.ts";
 
 /** The hook name guild owns inside hooks.json; other names are left alone. */
 const HOOK_NAME = "guild";
@@ -45,14 +46,6 @@ function rails(ctx: InstallContext) {
   };
 }
 
-/**
- * Tool grants for an agent. An agent without `tools` gets only a small
- * read-only default, and "all tools" is written as this list
- * (migrate-agent-settings/SKILL.md, "agents/<name>.md").
- */
-const ALL_TOOLS = ["read_file", "edit_file", "write_file", "run_command", "manage_task", "search_web"];
-const FILE_WRITE_TOOLS = new Set(["edit_file", "write_file"]);
-
 /** The Roles: every `roles/<role>.md` that has its allowed-files `roles/<role>.json`. */
 function roles(ctx: InstallContext): string[] {
   const dir = join(ctx.homeRoot, "roles");
@@ -78,7 +71,7 @@ function agentFile(ctx: InstallContext, role: string): string {
   const instructions = readFileSync(join(ctx.homeRoot, "roles", `${role}.md`), "utf8");
   const allowed = JSON.parse(readFileSync(join(ctx.homeRoot, "roles", `${role}.json`), "utf8"));
   const readOnly = Array.isArray(allowed.allow) && allowed.allow.length === 0;
-  const tools = ALL_TOOLS.filter((t) => !(readOnly && FILE_WRITE_TOOLS.has(t)));
+  const tools = AGY_TOOLS.all.filter((t) => !(readOnly && AGY_TOOLS.fileWrite.has(t)));
   return [
     "---",
     `name: ${role}`,

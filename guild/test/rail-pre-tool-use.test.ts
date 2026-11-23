@@ -196,9 +196,9 @@ test("every Role is denied a shell command that touches agy's hook, plugin or ag
   }
 });
 
-test("the guard file is denied to every Role's shell, but the Project's own .agents/skills are not", async () => {
+test("the Worker hooks file is denied to every Role's shell, but the Project's own .agents/skills are not", async () => {
   for (const role of ROLES) {
-    assertDenied(await run(role, "echo '{}' > .agents/hooks.json"), /Rails/);
+    assertDenied(await run(role, "echo '{}' > .agents/hooks.json"), /Worker hooks file \.agents\/hooks\.json.*Rails/);
     assertDenied(await run(role, `sed -i 's/guild/x/' "${join(project.dir, ".agents/hooks.json")}"`), /Rails/);
     assertDenied(await run(role, "mv .agents /tmp/gone"), /Rails/);
   }

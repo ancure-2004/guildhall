@@ -1,5 +1,5 @@
 // PreToolUse Rail: allow or deny a file write by the current Role's allowed files,
-// and deny any shell command that reaches for the Backlog or the guards.
+// and deny any shell command that reaches for the Backlog or the Rails.
 // Answers agy's PreToolUse contract: {"decision":"allow"|"deny","reason":...}.
 // Every answer carries a decision: agy reads one without it as deny (ticket 12).
 // `allow` approves without asking, which headless Workers need anyway.
@@ -17,7 +17,7 @@ const component = (name: string) => new RegExp(`(^|[\\s'"=:/~}])${name.replace(/
  * (variables, `find`, globs, a script) still gets through; the Gate's diff
  * check is what catches files changed that way. It can't see a change to
  * agy's config, which is outside the Project, so these denies are all that
- * guards the Rails from a shell command.
+ * keeps a shell command off the Rails.
  */
 const DENIED_COMMANDS: Array<{ pattern: RegExp; reason: string }> = [
   {
@@ -27,14 +27,14 @@ const DENIED_COMMANDS: Array<{ pattern: RegExp; reason: string }> = [
   },
   {
     // agy's config folder (`~/.gemini`, `$HOME/.gemini`, any `.gemini` folder:
-    // plugins incl. the Home's `guildhall` plugin, agents), the Worker folder's
-    // guard file `.agents/hooks.json` (or the whole `.agents` folder as one
-    // argument, which would take the guard file with it), and `agy plugin(s) ...`.
+    // plugins incl. the Home's `guildhall` plugin, agents), the Worker hooks
+    // file `.agents/hooks.json` (or the whole `.agents` folder as one argument,
+    // which would take the Worker hooks file with it), and `agy plugin(s) ...`.
     // Paths under `.agents/` such as `.agents/skills/` are left alone.
     pattern: new RegExp(
       `${component(".gemini").source}|${component(".agents/hooks.json").source}|(^|[\\s'"=:/~}])\\.agents/?([\\s'";&|)]|$)|\\bagy\\s+plugins?\\b`,
     ),
-    reason: "agy's hook, plugin and agent config hold the Rails that guard your work; no Worker may touch them",
+    reason: "the Worker hooks file .agents/hooks.json and agy's config (~/.gemini) hold the Rails on your work; no Worker may touch them",
   },
 ];
 

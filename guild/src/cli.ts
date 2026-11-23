@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { backlogCommands } from "./backlog.ts";
 
 const HOME_ROOT = join(import.meta.dirname, "../..");
 
@@ -16,7 +17,9 @@ export type Command = {
   run(args: string[]): Promise<number> | number;
 };
 
-const COMMANDS: Command[] = [];
+const COMMANDS: Command[] = [
+  ...backlogCommands,
+];
 
 function version(): string {
   const pkg = JSON.parse(readFileSync(join(HOME_ROOT, "package.json"), "utf8"));

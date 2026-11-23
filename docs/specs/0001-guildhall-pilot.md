@@ -102,6 +102,11 @@ Guildhall is a Home repo the Master opens every day. It holds shared skills, Rol
 70. As the Master, I want the Runner's outcome log to record, for every Ticket, its Project, Role, model, turns used, attempts, Verifier exit codes, final state (Ready or Blocked, with reason), Reviewer must-fix count, and later whether it was Landed or reverted, so that the retro, the trust ladder and any public write-up rest on real numbers.
 71. As the Master, I want `guild stats` to summarise that log over a period (Tickets Landed, average turns and attempts per Landed Ticket, Blocked rate, revert rate), so that I can see whether the environment is getting cheaper and more trustworthy.
 
+### Staying in scope
+84. As the Master, I want a Worker that notices a problem outside its Ticket to list it, not fix it, so that diffs stay small and I decide what gets fixed and when (ADR 0005).
+85. As the Master, I want each found problem filed by the Runner as a Request tagged with its Project and the Ticket that found it, with urgent ones notifying me at once, so that the Chief and I can fix critical ones now and batch the rest.
+86. As the Master, I want a Worker whose fix needs a file it can't touch to finish Blocked naming that file, never to work around it, so that the codebase doesn't rot into short-term patches.
+
 ### Portability and longevity
 72. As the Master, I want harness-specific wiring isolated in an Adapter, so that adding Claude Code, Codex, opencode or pi later is one more Adapter, not a rewrite.
 73. As the Master, I want skills kept once in the Home and linked into each harness's skill folder, so that there is one copy to maintain.
@@ -130,7 +135,7 @@ Guildhall is a Home repo the Master opens every day. It holds shared skills, Rol
 - **Roles.** Builder, Check-maker, Verifier-keeper and Reviewer, each about 30 lines of instructions plus an allowed-files list enforced by a PreToolUse hook. For agy, Roles are custom agents started with `agy --agent <role>`.
 - **Playbooks.** One short file per kind of work in `playbooks/`, starting with feature and bug-fix, adapted from pstack's `poteto-mode` playbooks. The Worker reads only the Playbook its Ticket names (ADR 0004).
 - **Rails via agy hooks.** PreToolUse denies edits outside the Role's allowed files and to the Backlog. PostToolUse lints the edited file with terse output. Stop hands completion to the Gate. Hooks register globally or in a workspace's agent hooks file. The Adapter owns that wiring.
-- **Reviewer.** Flash Medium, diff only, after the Gate. It reads the Home's base standards plus the Project's coding standards. Must-fix blocks for one round only; suggestions become PR notes.
+- **Reviewer.** Flash Medium, diff only, after the Gate. It reads the Home's base standards plus the Project's coding standards. Must-fix blocks for one round only; suggestions become PR notes. Unrelated changes and workarounds instead of cause fixes are must-fix (ADR 0005).
 - **Delivery.** A script opens the PR with gh-axi, with text results and a link to the local Evidence page (lavish-axi). Ready means the PR is open; Landed means merged. No automatic merging in the pilot. A merge-without-Master setting may be enabled per Project later.
 - **Concurrency.** Two Workers for the pilot, and one Verifier run at a time, machine-wide.
 - **Model routing.** Chief: the Master's choice (Flash Medium, Hydrogen for hard planning). Builders: Flash Low, Flash Medium for multi-file Tickets. Reviewer: Flash Medium. Hydrogen only as escalation for Blocked Tickets.
@@ -139,7 +144,8 @@ Guildhall is a Home repo the Master opens every day. It holds shared skills, Rol
 - **Skills.** One copy in the Home, linked into each harness's global skill folder by the Adapter. Kept small. Project-specific skills live in the Project.
 - **Glossaries.** The Home's glossary holds environment terms only. Each Project has its own. In herald, "Lead" is a sales lead, which is why the main agent is called the Chief.
 - **Migration.** During the pilot, the Home links to the existing herald clone and firstmate stays installed but unused. After the pilot: move the clones, migrate preferences and the queued herald Tickets, retire firstmate.
-- **Build order.** Day 1: skeleton, Chief instructions, herald Card, Backlog, Roles and Playbooks, agy Adapter with Rails. Day 2: herald Verifier, built interactively with the Master watching. Day 3: Runner, Gate, Verifier queue, red-on-base, no-suppression Rail. Day 4: herald safety Checks, eslint, base standards and Reviewer; first unattended Tickets. Day 5: two real herald Tickets. Day 6: first retro, tune budgets, board. Day 7: buffer and firstmate retirement decision.
+- **Found problems.** Workers end with a `FOUND (not fixed)` section, `[urgent]` only for data loss or a broken safety invariant. The Runner files each item as a Request (Project, finding Ticket), sends one notification at once for urgent items, and counts the rest in the end-of-run notification; the board lists them. Each Role's scope overrides global "fix along the way" instructions. A denied edit is never routed around: the Worker finishes Blocked naming the file (ADR 0005).
+- **Build order.** Day 1: skeleton, Chief instructions, herald Card, Backlog, Roles and Playbooks, agy Adapter with Rails. Day 2: herald Verifier, built interactively with the Master watching. Day 3: Runner (including filing FOUND items), Gate, Verifier queue, red-on-base, no-suppression Rail. Day 4: herald safety Checks, eslint, base standards and Reviewer; first unattended Tickets. Day 5: two real herald Tickets. Day 6: first retro, tune budgets, board (including found problems). Day 7: buffer and firstmate retirement decision.
 - **Who builds.** The Home is built in Claude Code during the trial. herald work runs through agy, so Gemini quota goes to product work.
 
 ## Testing Decisions
@@ -179,4 +185,4 @@ Guildhall is a Home repo the Master opens every day. It holds shared skills, Rol
 
 - Sources: the Matt Pocock and Lauren Tan (Poteto) livestream "shipping 1,000s of PRs a month" (2026-10-02, via timestamped summaries), pstack (create- and maintain-verification-skill, swarm, tdd), Matt Pocock's Home Repo pattern (2026-11-12), and Matt's `tdd`, `retro` and unreleased `chief-of-staff` skills. Also Cloudroom, studied as a reference and rejected as a base, and reports of Google banning Antigravity accounts.
 - Key ideas: trust before parallel; course-correct the environment, not the agent; every correction becomes a Check; the pit of success.
-- Glossary: the Home's `GLOSSARY.md`. Decisions: ADRs 0001-0004.
+- Glossary: the Home's `GLOSSARY.md`. Decisions: ADRs 0001-0005.

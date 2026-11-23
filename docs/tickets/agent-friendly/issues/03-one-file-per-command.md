@@ -4,13 +4,15 @@
 
 **Blocked by:** 01
 
-**Status:** needs-triage
+**Status:** done
 
 **Model hint:** opus
 
-- [ ] `guild/src/commands/<name>.ts` per top-level command; `cli.ts` has no list of commands
-- [ ] `guild --help` lists every command, sorted by name, as before
-- [ ] A test proves a command file is picked up without touching `cli.ts`
-- [ ] Existing tests pass unchanged; tests only through the `guild` seam
+- [x] `guild/src/commands/<name>.ts` per top-level command; `cli.ts` has no list of commands
+- [x] `guild --help` lists every command, sorted by name, as before
+- [x] A test proves a command file is picked up without touching `cli.ts`
+- [x] Existing tests pass unchanged; tests only through the `guild` seam
 
 ## Comments
+
+- Each file in `guild/src/commands/` default-exports its Command; today's four re-export the existing objects from `backlog.ts`, `hook/index.ts` and `adapter.ts` (the array in `backlog.ts` became `requestCommand` and `todayCommand`). A file whose default export isn't a Command named after it makes `guild` fail with a message naming the file. `--help` now lists commands sorted by name.

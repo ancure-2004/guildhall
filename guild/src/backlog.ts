@@ -158,17 +158,16 @@ function guarded(run: (args: string[]) => number): (args: string[]) => number {
   };
 }
 
-export const backlogCommands: Command[] = [
-  {
-    name: "request",
-    usage: "request add <text> --project <name|home>",
-    summary: "Save a Request, as said, in the Backlog",
-    run: guarded(addRequest),
-  },
-  {
-    name: "today",
-    usage: "today",
-    summary: "List active Requests and Tickets by Project",
-    run: guarded(() => today()),
-  },
-];
+export const requestCommand: Command = {
+  name: "request",
+  usage: "request add <text> --project <name|home>",
+  summary: "Save a Request, as said, in the Backlog",
+  run: guarded(addRequest),
+};
+
+export const todayCommand: Command = {
+  name: "today",
+  usage: "today",
+  summary: "List active Requests and Tickets by Project",
+  run: guarded(() => today()),
+};

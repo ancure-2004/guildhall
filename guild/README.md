@@ -2,6 +2,8 @@
 
 The Home's one command (TypeScript on Node 26, no build step). Run it from the Home with `npm exec guild -- --help` (or `./guild/bin/guild.ts --help`); run the whole test suite with `npm test`, which type-checks first (`npm run typecheck`, `tsc` with no emit). Run `npm install` once for the dev dependencies.
 
+Each top-level command is one file, `guild/src/commands/<name>.ts`, whose default export is the Command named `<name>`; `guild` finds them in that folder, so adding a command adds a file and edits no shared list (ADR 0006).
+
 Tests drive `guild` only as a subprocess through `guild/test/harness.ts`: `runGuild`, `createFixtureProject`, `makeDiff` and `stubAdapterWork`.
 
 `npm test` runs typecheck, then lint (`npm run lint`: eslint with built-in eslint and typescript-eslint rules, `eslint.config.js`), then the tests. Lint holds the seam: a file in `guild/test` other than `harness.ts` and `fixtures/` may not import `guild/src` or `adapters/` (bad and good examples in `checks/seam-rule.test.ts`). `npm install` sets `core.hooksPath` to `.githooks`, whose `pre-commit` runs `npm test` and blocks the commit when it fails. typescript-eslint needs TypeScript's JS API, which TypeScript 7 dropped, so the `typescript` dev dependency is `@typescript/typescript6`; the typecheck itself runs TypeScript 7 (`typescript7`).

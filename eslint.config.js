@@ -25,27 +25,43 @@ const seamRule = [
 
 /**
  * One writer per durable file (ADR 0006): node:fs write functions only in each file's owner.
+ * FILE_OWNERS maps each owner module to the durable file or state it alone writes.
  * A new durable file gets a new owner module, added here by a Check-maker Ticket
  * (examples: checks/one-writer-rule.test.ts).
  */
-const FILE_OWNERS = ["guild/src/gate.ts", "guild/src/hook/lint-notes.ts", "guild/src/hook/index.ts", "adapters/install-log.ts"];
+const FILE_OWNERS = {
+  "guild/src/gate.ts": "state/gate-requests.jsonl",
+  "guild/src/hook/lint-notes.ts": "state/lint-notes/",
+  "guild/src/hook/index.ts": "GUILD_HOOK_LOG",
+  "adapters/install-log.ts": "harness config through InstallLog",
+};
 const FS_WRITES = [
   "writeFile", "writeFileSync", "appendFile", "appendFileSync", "rename", "renameSync", "rm", "rmSync",
   "unlink", "unlinkSync", "copyFile", "copyFileSync", "cp", "cpSync", "symlink", "symlinkSync",
   "truncate", "truncateSync", "createWriteStream",
 ];
+/** Other routes to a write: fd-based writes, the promises object, and the default import, which gives the whole module. */
+const FS_BYPASSES = ["open", "openSync", "write", "writeSync", "writev", "writevSync", "promises", "default"];
 const oneWriterMessage =
-  "Durable files have one writer (ADR 0006): state/gate-requests.jsonl in guild/src/gate.ts, " +
-  "state/lint-notes/ in guild/src/hook/lint-notes.ts, GUILD_HOOK_LOG in guild/src/hook/index.ts, " +
-  "harness config through InstallLog in adapters/install-log.ts. Call the owner; a new durable file needs its own owner module.";
+  `Durable files have one writer (ADR 0006): ${Object.entries(FILE_OWNERS)
+    .map(([owner, file]) => `${file} in ${owner}`)
+    .join(", ")}. Call the owner; a new durable file needs its own owner module.`;
 const oneWriterRule = [
   "error",
   {
     paths: ["node:fs", "fs", "node:fs/promises", "fs/promises"].map((name) => ({
       name,
-      importNames: FS_WRITES,
+      importNames: [...FS_WRITES, ...FS_BYPASSES],
       message: oneWriterMessage,
     })),
+  },
+];
+/** A dynamic import of node:fs or its promises module, which no-restricted-imports does not see. */
+const oneWriterDynamicRule = [
+  "error",
+  {
+    selector: "ImportExpression[source.value=/^(node:)?fs(\\/promises)?$/]",
+    message: oneWriterMessage,
   },
 ];
 
@@ -111,8 +127,8 @@ export default defineConfig(
   },
   {
     files: ["guild/src/**/*.ts", "adapters/**/*.ts"],
-    ignores: FILE_OWNERS,
-    rules: { "no-restricted-imports": oneWriterRule },
+    ignores: Object.keys(FILE_OWNERS),
+    rules: { "no-restricted-imports": oneWriterRule, "no-restricted-syntax": oneWriterDynamicRule },
   },
   {
     files: ["guild/test/**/*.ts"],

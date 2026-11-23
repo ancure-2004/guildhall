@@ -166,3 +166,10 @@ test("a second install changes nothing and says so", async () => {
   assert.equal(second.code, 0, second.stderr);
   assert.equal(second.stdout.trim(), "no changes");
 });
+
+test("the installed plugin carries the Home's version, so `agy plugin validate --strict` passes", async () => {
+  const r = await runGuild(["adapter", "install", "agy"]);
+  const manifest = readJson(join(r.home, ".gemini/config/plugins/guildhall/plugin.json"));
+  const pkg = JSON.parse(readFileSync(join(HOME_ROOT, "package.json"), "utf8"));
+  assert.equal(manifest.version, pkg.version);
+});

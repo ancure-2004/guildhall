@@ -14,7 +14,7 @@ import { InstallLog } from "../install-log.ts";
 import { linkClaudeCodeSkills } from "../claude-code/skills.ts";
 import { AGY_TOOLS } from "../../guild/src/hook/tool-call.ts";
 import { isReadOnly } from "../../guild/src/roles.ts";
-import { asObject } from "../../guild/src/json.ts";
+import { asObject, readJson } from "../../guild/src/json.ts";
 
 /** The hook name guild owns inside hooks.json; other names are left alone. */
 const HOOK_NAME = "guild";
@@ -90,6 +90,9 @@ export function installAgy(ctx: InstallContext, log: InstallLog): void {
   const pluginDir = join(ctx.userHome, ".gemini/config/plugins", PLUGIN_DIR_NAME);
   log.mergeJson(join(pluginDir, "plugin.json"), (manifest) => {
     manifest.name ??= PLUGIN_DIR_NAME;
+    // agy's strict validation wants a version; follow the Home's package version.
+    const version = asObject(readJson(join(ctx.homeRoot, "package.json")))?.version;
+    if (typeof version === "string") manifest.version = version;
     manifest.description ??= "Guildhall: Rails as hooks and one agent per Role, installed by `guild adapter install agy`.";
   });
   log.mergeJson(join(pluginDir, "hooks.json"), (hooks) => {

@@ -32,7 +32,7 @@ You are the Master's planning partner in this Home. Your work:
 
 ## Privacy
 
-This repo is committed and may go public. Private material stays in the gitignored paths: `ABOUT_ME.md`, `cards/`, `backlog/`, `evidence/`, `state/`, `projects/`, `.env`. Write committed files in generic terms, with no names, clients, prices or settings taken from those paths.
+This repo is committed and may go public. Private material stays in the gitignored paths: `ABOUT_ME.md`, `cards/`, `backlog/`, `evidence/`, `state/`, `projects/`, `.env`. Write committed files in generic terms, with no names, clients, prices or settings taken from those paths. The pre-commit hook refuses staged words listed in the gitignored `.private-words` (`guild privacy-check`).
 
 ## Where things live
 

@@ -2,6 +2,10 @@
 # Guardrail: no commit unless the whole check passes (typecheck, lint, tests).
 # Wired by `npm install` (the prepare script sets core.hooksPath to .githooks).
 cd "$(git rev-parse --show-toplevel)" || exit 1
+# Privacy first, while GIT_INDEX_FILE still names the index this commit uses (`git commit -a` uses a temporary one).
+if ! node guild/bin/guild.ts privacy-check; then
+  exit 1
+fi
 # git exports GIT_INDEX_FILE and friends to hooks; the tests' fixture repos must not inherit them.
 unset $(git rev-parse --local-env-vars)
 if ! npm test --silent; then

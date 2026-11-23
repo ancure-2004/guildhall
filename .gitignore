@@ -6,6 +6,7 @@ evidence/
 projects/
 state/
 .env
+.private-words
 
 # Build output
 node_modules/

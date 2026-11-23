@@ -54,8 +54,8 @@ function readLintCommand(root: string): string[] | undefined {
 
 /** Lint one file; returns its findings, one short line each, paths relative to the Project. */
 function lint(command: string[], root: string, file: string): string[] {
-  const [bin, ...args] = command.map((a) => a.replaceAll("{file}", file));
-  const r = spawnSync(bin!, args, { cwd: root, encoding: "utf8", timeout: LINT_TIMEOUT_MS });
+  const [bin = "", ...args] = command.map((a) => a.replaceAll("{file}", file));
+  const r = spawnSync(bin, args, { cwd: root, encoding: "utf8", timeout: LINT_TIMEOUT_MS });
   if (r.error) return [`${file}: lint could not run (${command[0]}: ${r.error.message})`];
   if (r.status === 0) return [];
   const lines = `${r.stdout}\n${r.stderr}`

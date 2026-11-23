@@ -5,6 +5,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { Command } from "./cli.ts";
 import { HOME_ROOT } from "./home-root.ts";
+import { asObject } from "./json.ts";
 const PROJECT_NAME = /^[a-z0-9][a-z0-9._-]*$/;
 
 /** The Backlog file: $GUILD_BACKLOG, else the Home's gitignored backlog/backlog.md. */
@@ -65,8 +66,9 @@ function listItems(): Item[] {
   const out = tasksAxi(["list", "--fields", "held,blocked"]);
   const lines = out.split("\n");
   const header = lines.findIndex((l) => /^tasks\[\d+\]\{/.test(l));
-  if (header === -1) return [];
-  const fields = lines[header].match(/\{(.*)\}/)![1].split(",");
+  const fieldList = lines[header]?.match(/\{(.*)\}/)?.[1];
+  if (fieldList === undefined) return [];
+  const fields = fieldList.split(",");
   const items: Item[] = [];
   for (const line of lines.slice(header + 1)) {
     if (!line.startsWith("  ")) break;
@@ -114,7 +116,8 @@ function addRequest(args: string[]): number {
     return 1;
   }
   const out = tasksAxi(["add", "--mint", "--prefix", "rq", titleFor(text), "--kind", "request", "--repo", project, "--body", text, "--json"]);
-  const id = JSON.parse(out).task.id;
+  const id = asObject(asObject(JSON.parse(out) as unknown)?.task)?.id;
+  if (typeof id !== "string") throw new BacklogError("tasks-axi add printed no task id");
   console.log(`Saved Request ${id} for ${project}.`);
   return 0;
 }
@@ -127,11 +130,11 @@ function today(): number {
   if (items.length === 0) {
     lines.push("Nothing active in the Backlog.");
   } else {
-    const byProject = Map.groupBy(items, (it) => it.project);
-    const projects = [...byProject.keys()].sort((a, b) => (a === "home" ? -1 : b === "home" ? 1 : a.localeCompare(b)));
-    for (const p of projects) {
+    const byProject = [...Map.groupBy(items, (it) => it.project)];
+    byProject.sort(([a], [b]) => (a === "home" ? -1 : b === "home" ? 1 : a.localeCompare(b)));
+    for (const [p, group] of byProject) {
       lines.push(p);
-      const group = byProject.get(p)!.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
+      group.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
       for (const it of group) {
         lines.push(`  ${it.state.replace("_", " ").padEnd(9)} ${it.kind.padEnd(7)} ${it.id}  ${it.title}`);
       }

@@ -14,6 +14,7 @@ import { InstallLog } from "../install-log.ts";
 import { linkClaudeCodeSkills } from "../claude-code/skills.ts";
 import { AGY_TOOLS } from "../../guild/src/hook/tool-call.ts";
 import { isReadOnly } from "../../guild/src/roles.ts";
+import { asObject } from "../../guild/src/json.ts";
 
 /** The hook name guild owns inside hooks.json; other names are left alone. */
 const HOOK_NAME = "guild";
@@ -101,8 +102,9 @@ export function installAgy(ctx: InstallContext, log: InstallLog): void {
   // Documented, unlike symlinked skill folders, and the Master's own entries stay.
   const skillsDir = join(ctx.homeRoot, "skills");
   log.mergeJson(join(ctx.userHome, ".gemini/config/skills.json"), (config) => {
-    if (!Array.isArray(config.entries)) config.entries = [];
-    if (!config.entries.some((e: { path?: string }) => e?.path === skillsDir)) config.entries.push({ path: skillsDir });
+    const entries: unknown[] = Array.isArray(config.entries) ? config.entries : [];
+    if (!entries.some((e) => asObject(e)?.path === skillsDir)) entries.push({ path: skillsDir });
+    config.entries = entries;
   });
   // The Master also works in Claude Code, so the same skills are linked there.
   linkClaudeCodeSkills(ctx.homeRoot, ctx.userHome, log);

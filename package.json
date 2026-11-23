@@ -11,6 +11,11 @@
     "node": ">=26"
   },
   "scripts": {
-    "test": "node --test --test-isolation=none \"guild/test/**/*.test.ts\""
+    "typecheck": "tsc -p .",
+    "test": "npm run typecheck && node --test --test-isolation=none \"guild/test/**/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
   }
 }

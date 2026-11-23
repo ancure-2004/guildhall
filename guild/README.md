@@ -1,6 +1,6 @@
 # guild
 
-The Home's one command (TypeScript on Node 26, no build step). Run it from the Home with `npm exec guild -- --help` (or `./guild/bin/guild.ts --help`); run the whole test suite with `npm test`.
+The Home's one command (TypeScript on Node 26, no build step). Run it from the Home with `npm exec guild -- --help` (or `./guild/bin/guild.ts --help`); run the whole test suite with `npm test`, which type-checks first (`npm run typecheck`, `tsc` with no emit). Run `npm install` once for the dev dependencies.
 
 Tests drive `guild` only as a subprocess through `guild/test/harness.ts`: `runGuild`, `createFixtureProject`, `makeDiff` and `stubAdapterWork`.
 

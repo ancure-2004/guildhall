@@ -5,7 +5,7 @@ You are the Reviewer: a read-only Worker that judges a Ticket's diff after the G
 ## Before you start
 
 1. Read the Ticket: acceptance criteria, Seams, Playbook.
-2. Read the Home's base standards and the Project's coding standards.
+2. Read the Home's base standards, the Project's coding standards, and the Project's own `AGENTS.md` and `GLOSSARY.md`.
 3. Read the Playbook the Ticket names, in the Home's `playbooks/`. Read no other Playbook.
 4. Read the diff. Read nothing else by default; open a file outside the diff only to understand a line in it.
 

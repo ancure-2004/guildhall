@@ -34,7 +34,7 @@ Guildhall is a Home repo the Master opens every day. It holds shared skills, Rol
 14. As the Master, I want to approve Seams and locked checks before any Worker starts, so that my judgment goes in once, cheaply, up front.
 15. As the Master, I want behaviour with exact expected values to get a locked Verifier check written at planning time, so that a Worker can't weaken its own acceptance test.
 16. As the Master, I want new-UI Tickets to rely on screenshot Evidence I judge, so that work with nothing to point at beforehand still gets checked.
-17. As the Master, I want each Ticket to name its Role and a model hint, so that the right Worker and model are chosen without my attention.
+17. As the Master, I want each Ticket to name its Role, its Playbook and a model hint, so that the right Worker and model are chosen without my attention.
 18. As the Master, I want related small fixes grouped into one Ticket when they fit the budget, so that Workers don't lose the thread between them.
 
 ### Running work
@@ -125,9 +125,10 @@ Guildhall is a Home repo the Master opens every day. It holds shared skills, Rol
 - **Coordination.** No supervising agent. The Runner is a script that starts Workers headless (agy print mode) in worktrees, enforces concurrency, keeps the Verifier queue, and records outcomes in an append-only log (ADR 0003). Each log entry carries Project, Role, model, turns, attempts, Verifier exit codes, final state and reason, and Reviewer must-fix count. Landed and reverted are appended when they happen. `guild stats` summarises the log; it is the data source for the retro, the trust-ladder suggestion and any public write-up. The Chief is the Master's interactive session and is idle while Workers run.
 - **Evidence.** The Gate, not the Worker, produces Evidence (ADR 0002). Scripts decide pass or fail. Red-on-base runs new Seam tests on the base commit (must fail) and on the branch (must pass).
 - **Verifier contract.** Each Project's Verifier is a script in the Project repo, wrapped by a short Project-local skill. It has five jobs: launch, health-check, drive behaviour, capture Evidence, clean up. Exit `0` means pass, `1` product failed, `2` couldn't run. It takes ports and database path from the environment, uses a fresh seed database per run, and records page, API responses and console errors per step. It has two tiers: quick (every attempt) and full (once before the PR).
-- **Ticket contents.** Acceptance criteria, Seams with one-line notes, locked Verifier checks where values are exact, Role, model hint, and whether red-on-base applies. Workers can't edit Tickets.
+- **Ticket contents.** Acceptance criteria, Seams with one-line notes, locked Verifier checks where values are exact, Role, Playbook, model hint, and whether red-on-base applies. Workers can't edit Tickets.
 - **Attempts and budget.** Three attempts per Ticket, a soft warning at about 40 turns, a hard stop at about 80. All three are config values tuned after the pilot. Exit-2 runs don't count as attempts.
 - **Roles.** Builder, Check-maker, Verifier-keeper and Reviewer, each about 30 lines of instructions plus an allowed-files list enforced by a PreToolUse hook. For agy, Roles are custom agents started with `agy --agent <role>`.
+- **Playbooks.** One short file per kind of work in `playbooks/`, starting with feature and bug-fix, adapted from pstack's `poteto-mode` playbooks. The Worker reads only the Playbook its Ticket names (ADR 0004).
 - **Rails via agy hooks.** PreToolUse denies edits outside the Role's allowed files and to the Backlog. PostToolUse lints the edited file with terse output. Stop hands completion to the Gate. Hooks register globally or in a workspace's agent hooks file. The Adapter owns that wiring.
 - **Reviewer.** Flash Medium, diff only, after the Gate. It reads the Home's base standards plus the Project's coding standards. Must-fix blocks for one round only; suggestions become PR notes.
 - **Delivery.** A script opens the PR with gh-axi, with text results and a link to the local Evidence page (lavish-axi). Ready means the PR is open; Landed means merged. No automatic merging in the pilot. A merge-without-Master setting may be enabled per Project later.
@@ -138,7 +139,7 @@ Guildhall is a Home repo the Master opens every day. It holds shared skills, Rol
 - **Skills.** One copy in the Home, linked into each harness's global skill folder by the Adapter. Kept small. Project-specific skills live in the Project.
 - **Glossaries.** The Home's glossary holds environment terms only. Each Project has its own. In herald, "Lead" is a sales lead, which is why the main agent is called the Chief.
 - **Migration.** During the pilot, the Home links to the existing herald clone and firstmate stays installed but unused. After the pilot: move the clones, migrate preferences and the queued herald Tickets, retire firstmate.
-- **Build order.** Day 1: skeleton, Chief instructions, herald Card, Backlog, Roles, agy Adapter with Rails. Day 2: herald Verifier, built interactively with the Master watching. Day 3: Runner, Gate, Verifier queue, red-on-base, no-suppression Rail. Day 4: herald safety Checks, eslint, base standards and Reviewer; first unattended Tickets. Day 5: two real herald Tickets. Day 6: first retro, tune budgets, board. Day 7: buffer and firstmate retirement decision.
+- **Build order.** Day 1: skeleton, Chief instructions, herald Card, Backlog, Roles and Playbooks, agy Adapter with Rails. Day 2: herald Verifier, built interactively with the Master watching. Day 3: Runner, Gate, Verifier queue, red-on-base, no-suppression Rail. Day 4: herald safety Checks, eslint, base standards and Reviewer; first unattended Tickets. Day 5: two real herald Tickets. Day 6: first retro, tune budgets, board. Day 7: buffer and firstmate retirement decision.
 - **Who builds.** The Home is built in Claude Code during the trial. herald work runs through agy, so Gemini quota goes to product work.
 
 ## Testing Decisions
@@ -178,4 +179,4 @@ Guildhall is a Home repo the Master opens every day. It holds shared skills, Rol
 
 - Sources: the Matt Pocock and Lauren Tan (Poteto) livestream "shipping 1,000s of PRs a month" (2026-10-02, via timestamped summaries), pstack (create- and maintain-verification-skill, swarm, tdd), Matt Pocock's Home Repo pattern (2026-11-12), and Matt's `tdd`, `retro` and unreleased `chief-of-staff` skills. Also Cloudroom, studied as a reference and rejected as a base, and reports of Google banning Antigravity accounts.
 - Key ideas: trust before parallel; course-correct the environment, not the agent; every correction becomes a Check; the pit of success.
-- Glossary: the Home's `GLOSSARY.md`. Decisions: ADRs 0001-0003.
+- Glossary: the Home's `GLOSSARY.md`. Decisions: ADRs 0001-0004.

@@ -56,6 +56,10 @@ _Avoid_: task, idea, todo
 One small vertical slice of work with acceptance criteria, sized to fit inside one Worker's turn budget.
 _Avoid_: task, issue, job
 
+**Playbook**:
+The short steps for one kind of work (such as feature or bug-fix) that a Worker follows; each Ticket names one, and steps that matter are enforced by the Gate or a Rail, not by the Playbook (ADR 0004).
+_Avoid_: recipe, procedure, workflow
+
 **Ready**:
 A Ticket that passed the Gate and the Reviewer and has an open PR with Evidence; the Worker's job is over.
 _Avoid_: done, complete

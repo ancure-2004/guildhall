@@ -11,6 +11,7 @@
     "node": ">=26"
   },
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks",
     "typecheck": "node node_modules/typescript7/bin/tsc -p .",
     "lint": "eslint .",
     "test": "npm run typecheck && npm run lint && node --test --test-isolation=none \"guild/test/**/*.test.ts\" \"checks/**/*.test.ts\""

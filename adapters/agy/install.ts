@@ -30,17 +30,20 @@ export type InstallContext = {
   userHome: string;
 };
 
+/** What writing one Worker's hooks needs: only the Home, never the user's home folder. */
+export type WorkerHooksContext = Pick<InstallContext, "homeRoot">;
+
 function shellQuote(s: string): string {
   return `'${s.replaceAll("'", `'\\''`)}'`;
 }
 
 /** The command agy runs for one Rail: absolute node + absolute guild bin. */
-function guildHookCommand(ctx: Pick<InstallContext, "homeRoot">, event: string): string {
+function guildHookCommand(ctx: WorkerHooksContext, event: string): string {
   const bin = join(ctx.homeRoot, "guild/bin/guild.ts");
   return `${shellQuote(process.execPath)} ${shellQuote(bin)} hook ${event}`;
 }
 
-function rails(ctx: Pick<InstallContext, "homeRoot">) {
+function rails(ctx: WorkerHooksContext) {
   const handler = (event: string, timeout: number) => ({ type: "command", command: guildHookCommand(ctx, event), timeout });
   return {
     // Match every tool: guild decides which calls write files (guild/src/hook/tool-call.ts).
@@ -64,7 +67,7 @@ const WORKER_HOOKS_FILE = ".agents/hooks.json";
  * holding hooks.json as working dir; guild takes the Project from
  * GUILD_PROJECT_DIR, set at launch, not from that folder or agy's `cwd`.
  */
-export function writeAgyWorkerHooks(ctx: Pick<InstallContext, "homeRoot">, workerDir: string, log: InstallLog): void {
+export function writeAgyWorkerHooks(ctx: WorkerHooksContext, workerDir: string, log: InstallLog): void {
   const root = checkoutRoot(workerDir);
   // Hide first, so a failure between the two never leaves a visible file.
   hideFromGit(root, WORKER_HOOKS_FILE, log);

@@ -5,13 +5,13 @@
 import { homedir } from "node:os";
 import type { Command } from "./cli.ts";
 import { InstallLog } from "../../adapters/install-log.ts";
-import { installAgy, writeAgyWorkerHooks, type InstallContext } from "../../adapters/agy/install.ts";
+import { installAgy, writeAgyWorkerHooks, type InstallContext, type WorkerHooksContext } from "../../adapters/agy/install.ts";
 import { HOME_ROOT } from "./home-root.ts";
 
 type Adapter = {
   install(ctx: InstallContext, log: InstallLog): void;
   /** Throws when `workerDir` can't take the hooks (e.g. not a git checkout). */
-  workerHooks(ctx: Pick<InstallContext, "homeRoot">, workerDir: string, log: InstallLog): void;
+  workerHooks(ctx: WorkerHooksContext, workerDir: string, log: InstallLog): void;
 };
 
 const ADAPTERS: Record<string, Adapter> = {
@@ -21,29 +21,39 @@ const ADAPTERS: Record<string, Adapter> = {
 const harnesses = Object.keys(ADAPTERS).join("|");
 const USAGE = `usage: guild adapter install <${harnesses}> | guild adapter worker-hooks <${harnesses}> <worker-dir>`;
 
+type Request = { verb: "install"; adapter: Adapter } | { verb: "worker-hooks"; adapter: Adapter; dir: string };
+
+/** The request `args` make, or undefined when they don't make one. */
+function parse(args: string[]): Request | undefined {
+  const [verb, harness, dir] = args;
+  const adapter = harness === undefined ? undefined : ADAPTERS[harness];
+  if (!adapter) return undefined;
+  if (verb === "install" && dir === undefined) return { verb, adapter };
+  if (verb === "worker-hooks" && dir) return { verb, adapter, dir };
+  return undefined;
+}
+
 export const adapterCommand: Command = {
   name: "adapter",
   usage: "adapter install|worker-hooks <harness> [dir]",
   summary: "Wire the Home into a harness, or write the Rails into one Worker's folder; safe to rerun",
   run(args) {
-    const [verb, harness, dir] = args;
-    const adapter = harness === undefined ? undefined : ADAPTERS[harness];
-    const ok = adapter && ((verb === "install" && dir === undefined) || (verb === "worker-hooks" && dir));
-    if (!adapter || !ok) {
+    const request = parse(args);
+    if (!request) {
       console.error(`guild adapter: ${USAGE}`);
       return 1;
     }
     const log = new InstallLog();
     try {
-      if (verb === "install") {
+      if (request.verb === "install") {
         // HOME first, so tests (and the Master) choose which home folder is written.
-        adapter.install({ homeRoot: HOME_ROOT, userHome: process.env.HOME || homedir() }, log);
+        request.adapter.install({ homeRoot: HOME_ROOT, userHome: process.env.HOME || homedir() }, log);
       } else {
-        adapter.workerHooks({ homeRoot: HOME_ROOT }, dir!, log);
+        request.adapter.workerHooks({ homeRoot: HOME_ROOT }, request.dir, log);
       }
     } catch (err) {
       if (log.changes.length > 0) console.log(log.report());
-      console.error(`guild adapter ${verb}: ${err instanceof Error ? err.message : String(err)}`);
+      console.error(`guild adapter ${request.verb}: ${err instanceof Error ? err.message : String(err)}`);
       return 1;
     }
     console.log(log.report());

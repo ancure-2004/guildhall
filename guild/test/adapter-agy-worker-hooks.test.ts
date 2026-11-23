@@ -57,9 +57,9 @@ test("worker-hooks writes .agents/hooks.json whose every command reaches guild's
   assert.equal(runHook(pre, hooksDir, lintEdit, worker).decision, "deny");
   const read = { ...common, hookEventName: "PreToolUse", toolCall: { id: "2", name: "read_file", args: { Path: "src/app.ts" } } };
   assert.deepEqual(runHook(pre, hooksDir, read, worker), { decision: "allow" });
-  const noBadge = runHook(pre, hooksDir, read, { ...worker, GUILD_TICKET: "" });
-  assert.equal(noBadge.decision, "deny");
-  assert.match(noBadge.reason, /Runner/);
+  const notWorker = runHook(pre, hooksDir, read, { ...worker, GUILD_TICKET: "" });
+  assert.equal(notWorker.decision, "deny");
+  assert.match(notWorker.reason, /Runner/);
 
   const post = hooks.PostToolUse[0].hooks[0].command;
   assert.deepEqual(runHook(post, hooksDir, { ...read, hookEventName: "PostToolUse" }, worker), {});
@@ -70,10 +70,10 @@ test("worker-hooks writes .agents/hooks.json whose every command reaches guild's
   const records = readFileSync(join(state, "gate-requests.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
   assert.equal(records.length, 1);
   assert.equal(records[0].ticket, "T-14");
-  assert.equal(records[0].status, "gate requested", "the guard file itself is not a change the Gate refuses");
+  assert.equal(records[0].status, "gate requested", "the Worker hooks file itself is not a change the Gate refuses");
 });
 
-test("the guard file never shows in git status, and a commit of everything leaves it out", async () => {
+test("the Worker hooks file never shows in git status, and a commit of everything leaves it out", async () => {
   const dir = workerFolder(project);
   const r = await runGuild(["adapter", "worker-hooks", "agy", dir]);
   assert.equal(r.code, 0, r.stderr);

@@ -1,14 +1,16 @@
 // Lint notes waiting for a Worker's next model call (ticket 15). PostToolUse
-// saves each edited file's findings here; PostInvocation takes them all and
-// hands them to the model (agy drops what PostToolUse answers, ticket 12).
+// notes each edited file that had findings; PostInvocation takes the noted
+// files, lints them again and hands the current findings to the model (agy
+// drops what PostToolUse answers, ticket 12); Stop clears the conversation's notes.
 //
-// Layout: <state>/lint-notes/<conversationId>/<encoded file>.note, the
-// findings for one Project file, one per line. One file per (conversation,
+// Layout: <state>/lint-notes/<conversationId>/<encoded file>.note, holding the
+// findings for one Project file as PostToolUse saw them, one per line (kept
+// for debugging; delivery lints the file again). One file per (conversation,
 // edited file) means overlapping hook processes never read-modify-write a
 // shared file: a save writes a temp file and renames it into place (readers
 // see the old or the new note, never half of one), and a take renames each
-// note to a private name before reading it, so a note is delivered at most once.
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+// note to a private name before removing it, so a note is taken at most once.
+import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { stateDir } from "../state.ts";
@@ -44,7 +46,7 @@ export function saveLintNotes(conversationId: string, file: string, findings: st
   renameSync(tmp, path);
 }
 
-/** Take (read and remove) every saved finding of this conversation, ordered by file. */
+/** Take (remove) every note of this conversation; returns the noted Project files, sorted. */
 export function takeLintNotes(conversationId: string): string[] {
   const dir = conversationDir(conversationId);
   let names: string[];
@@ -54,8 +56,8 @@ export function takeLintNotes(conversationId: string): string[] {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw err;
   }
-  const findings: string[] = [];
-  for (const name of names.sort((a, b) => decodeURIComponent(a).localeCompare(decodeURIComponent(b)))) {
+  const files: string[] = [];
+  for (const name of names) {
     const taken = join(dir, name + unique() + ".taken");
     try {
       renameSync(join(dir, name), taken);
@@ -63,8 +65,13 @@ export function takeLintNotes(conversationId: string): string[] {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") continue; // cleared or taken meanwhile
       throw err;
     }
-    findings.push(...readFileSync(taken, "utf8").split("\n").filter((l) => l !== ""));
+    files.push(decodeURIComponent(name.slice(0, -NOTE.length)));
     rmSync(taken, { force: true });
   }
-  return findings;
+  return files.sort((a, b) => a.localeCompare(b));
+}
+
+/** Drop every note of this conversation (its Worker stopped). */
+export function clearLintNotes(conversationId: string): void {
+  rmSync(conversationDir(conversationId), { recursive: true, force: true });
 }

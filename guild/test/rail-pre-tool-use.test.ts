@@ -31,7 +31,7 @@ async function preToolUse(
     toolCall: { id: "call-1", name: tool, args },
   };
   // An empty GUILD_ROLE stands for "unset", so the test runner's own env can't leak a Role in.
-  // GUILD_TICKET is the Worker badge: these tests are all about Workers.
+  // GUILD_TICKET is set only for Workers: these tests are all about Workers.
   const r = await runGuild(["hook", "pre-tool-use"], {
     cwd: projectDir || project.dir,
     input: JSON.stringify(payload),
@@ -85,10 +85,10 @@ test("every Role is denied the Home's own machinery, even when working in the Ho
   assertDenied(await preToolUse("builder", "write_to_file", { TargetFile: "guild/src/cli.ts" }, HOME_ROOT), /Home's machinery/);
 });
 
-test("every Role is denied editing the Worker folder's guard file .agents/hooks.json, but not .agents/skills", async () => {
+test("every Role is denied editing the Worker hooks file .agents/hooks.json, but not .agents/skills", async () => {
   for (const role of ROLES) {
-    assertDenied(await edit(role, join(project.dir, ".agents/hooks.json")), /guard/);
-    assertDenied(await preToolUse(role, "edit_file", { Path: ".agents/hooks.json" }), /guard/);
+    assertDenied(await edit(role, join(project.dir, ".agents/hooks.json")), /Worker hooks file/);
+    assertDenied(await preToolUse(role, "edit_file", { Path: ".agents/hooks.json" }), /Worker hooks file/);
   }
   assert.equal((await edit("builder", join(project.dir, ".agents/skills/deploy/SKILL.md"))).decision, "allow");
 });
@@ -169,6 +169,13 @@ test("unreadable hook input is denied, still exiting 0 with one JSON line", asyn
   assertDenied(JSON.parse(r.stdout), /could not read the hook input/);
 });
 
+test("a stdin that fails to read is denied too, still exiting 0 with one JSON line", async () => {
+  const r = await runGuild(["hook", "pre-tool-use"], { unreadableStdin: true, env: { GUILD_ROLE: "builder", GUILD_TICKET: "T-1" } });
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.stdout.trim().split("\n").length, 1, `stdout must be one JSON line, got: ${r.stdout}`);
+  assertDenied(JSON.parse(r.stdout), /could not read the hook input/);
+});
+
 const run = (role: string | undefined, command: string) =>
   preToolUse(role, "run_command", { CommandLine: command, Cwd: project.dir });
 
@@ -196,9 +203,9 @@ test("every Role is denied a shell command that touches agy's hook, plugin or ag
   }
 });
 
-test("the guard file is denied to every Role's shell, but the Project's own .agents/skills are not", async () => {
+test("the Worker hooks file is denied to every Role's shell, but the Project's own .agents/skills are not", async () => {
   for (const role of ROLES) {
-    assertDenied(await run(role, "echo '{}' > .agents/hooks.json"), /Rails/);
+    assertDenied(await run(role, "echo '{}' > .agents/hooks.json"), /Worker hooks file \.agents\/hooks\.json.*Rails/);
     assertDenied(await run(role, `sed -i 's/guild/x/' "${join(project.dir, ".agents/hooks.json")}"`), /Rails/);
     assertDenied(await run(role, "mv .agents /tmp/gone"), /Rails/);
   }
@@ -220,8 +227,8 @@ test("an unknown hook event exits 1 and names the known ones", async () => {
   assert.match(r.stderr, /unknown event: no-such-event.*pre-tool-use/);
 });
 
-test("without the Worker badge (GUILD_TICKET), PreToolUse denies every tool and says Workers are started by the Runner", async () => {
-  // Hooks now live only in Worker folders, so a session there without the badge was not started by the Runner.
+test("without GUILD_TICKET (set only for Workers), PreToolUse denies every tool and says Workers are started by the Runner", async () => {
+  // Hooks now live only in Worker folders, so a session there without GUILD_TICKET was not started by the Runner.
   const payload = JSON.stringify({ cwd: project.dir, toolCall: { name: "read_file", args: { Path: join(project.dir, "src/app.ts") } } });
   for (const input of [payload, "not json"]) {
     const r = await runGuild(["hook", "pre-tool-use"], { cwd: project.dir, input, env: { GUILD_TICKET: "", GUILD_ROLE: "builder", GUILD_PROJECT_DIR: project.dir } });
@@ -230,7 +237,7 @@ test("without the Worker badge (GUILD_TICKET), PreToolUse denies every tool and 
   }
 });
 
-test("without the Worker badge, PostToolUse, PostInvocation and Stop answer {}", async () => {
+test("without GUILD_TICKET, PostToolUse, PostInvocation and Stop answer {}", async () => {
   const payload = JSON.stringify({ cwd: project.dir, toolCall: { name: "write_to_file", args: { TargetFile: join(project.dir, "eslint.config.js") } } });
   for (const event of ["post-tool-use", "post-invocation", "stop"]) {
     for (const input of [payload, "not json"]) {

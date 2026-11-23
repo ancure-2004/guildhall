@@ -8,8 +8,6 @@ export type ToolCall = { id?: string; name: string; args: Record<string, unknown
 
 /** A harness-neutral view of one hook call. */
 export type HookInput = {
-  /** agy's reported working folder; recorded only, never trusted as the Project (ticket 12). */
-  cwd: string;
   /** From GUILD_ROLE; undefined when unset or empty. */
   role: string | undefined;
   /** From GUILD_PROJECT_DIR: the Worker's folder, the Project root for every Rail and the Gate. */
@@ -17,7 +15,7 @@ export type HookInput = {
   conversationId?: string;
   /** Present for PreToolUse and PostToolUse. */
   toolCall?: ToolCall;
-  /** The raw payload, for fields a handler needs that aren't mapped yet. */
+  /** The raw payload, for fields a handler needs that aren't mapped yet (agy's `cwd` stays here: never trusted as the Project, ticket 12). */
   raw: Record<string, unknown>;
 };
 
@@ -27,7 +25,6 @@ export function readHookInput(stdin: string): HookInput {
     throw new Error("hook input is not a JSON object");
   }
   const p = raw as Record<string, unknown>;
-  const cwd = typeof p.cwd === "string" && p.cwd ? p.cwd : process.cwd();
   let toolCall: ToolCall | undefined;
   const tc = p.toolCall as Record<string, unknown> | undefined;
   if (tc && typeof tc === "object" && typeof tc.name === "string") {
@@ -35,7 +32,6 @@ export function readHookInput(stdin: string): HookInput {
     toolCall = { id: typeof tc.id === "string" ? tc.id : undefined, name: tc.name, args };
   }
   return {
-    cwd,
     role: process.env.GUILD_ROLE || undefined,
     projectDir: process.env.GUILD_PROJECT_DIR || undefined,
     conversationId: typeof p.conversationId === "string" ? p.conversationId : undefined,

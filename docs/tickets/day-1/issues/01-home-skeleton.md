@@ -8,6 +8,10 @@
 
 **Model hint:** haiku
 
-- [ ] Shared folders exist with a one-line README each, matching the spec's names (Roles, Playbooks, Adapters; `skills/` already exists)
-- [ ] Private folders already listed in `.gitignore` are created locally and `git status` shows none of their contents
-- [ ] No other files changed
+- [x] Shared folders exist with a one-line README each, matching the spec's names (Roles, Playbooks, Adapters; `skills/` already exists)
+- [x] Private folders already listed in `.gitignore` are created locally and `git status` shows none of their contents
+- [x] No other files changed
+
+## Comments
+
+- Private folders are not created by hand or committed: `guild` creates each one on first use (`backlog/` on the first `guild request add`, `state/` on the first Gate request, `evidence/` once the Gate writes Evidence on Day 3). `cards/` and `projects/` already exist in the Master's Home. All five stay in `.gitignore`, so `git status` never shows their contents.

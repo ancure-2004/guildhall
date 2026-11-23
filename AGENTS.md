@@ -50,7 +50,7 @@ This repo is committed and may go public. Private material stays in the gitignor
 
 ## Built so far, and stubs
 
-Built (Day 1): `guild request add`, `guild today`, the Rails (`guild hook pre-tool-use | post-tool-use | stop`, active only in Worker folders), the agy Adapter, four Roles, two Playbooks.
+Built (Day 1): `guild request add`, `guild today`, the Rails (`guild hook pre-tool-use | post-tool-use | post-invocation | stop`, active only in Worker folders), the agy Adapter, four Roles, two Playbooks.
 
 Not built yet (Day 2+). Tell the Master plainly when a plan depends on one:
 

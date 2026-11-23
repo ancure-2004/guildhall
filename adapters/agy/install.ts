@@ -1,16 +1,19 @@
-// agy Adapter install (ticket 10). Everything agy-specific lives here.
+// agy Adapter (tickets 10, 14). Everything agy-specific lives here.
+// - installAgy: the Role agents in the global plugin, and the skills.
+// - writeAgyWorkerHooks: the Rails, as workspace hooks in one Worker's folder.
 //
 // Formats, from agy's built-in docs (~/.gemini/antigravity-cli/builtin/skills/):
 // - Plugin: `~/.gemini/config/plugins/<dir>/plugin.json` marks the folder; a
 //   hand-placed plugin is discovered and enabled by default
 //   (agy-customizations/docs/plugins.md, plugin/SKILL.md "Step 3").
-// - Hooks: `<plugin>/hooks.json`, top-level key = hook name; PreToolUse and
-//   PostToolUse take `[{matcher, hooks: [handler]}]`, Stop takes `[handler]`;
-//   commands run via `sh -c` in the folder holding hooks.json
-//   (agy-customizations/docs/hooks.md).
+// - Hooks: `hooks.json` (workspace: `<folder>/.agents/hooks.json`), top-level
+//   key = hook name; PreToolUse and PostToolUse take `[{matcher, hooks: [handler]}]`,
+//   Stop takes `[handler]`; commands run via `sh -c` in the folder holding
+//   hooks.json (agy-customizations/docs/hooks.md).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { InstallLog } from "../install-log.ts";
+import { checkoutRoot, hideFromGit } from "../git-hide.ts";
 import { linkClaudeCodeSkills } from "../claude-code/skills.ts";
 import { AGY_TOOLS } from "../../guild/src/hook/tool-call.ts";
 import { isReadOnly } from "../../guild/src/roles.ts";
@@ -32,12 +35,12 @@ function shellQuote(s: string): string {
 }
 
 /** The command agy runs for one Rail: absolute node + absolute guild bin. */
-function guildHookCommand(ctx: InstallContext, event: string): string {
+function guildHookCommand(ctx: Pick<InstallContext, "homeRoot">, event: string): string {
   const bin = join(ctx.homeRoot, "guild/bin/guild.ts");
   return `${shellQuote(process.execPath)} ${shellQuote(bin)} hook ${event}`;
 }
 
-function rails(ctx: InstallContext) {
+function rails(ctx: Pick<InstallContext, "homeRoot">) {
   const handler = (event: string, timeout: number) => ({ type: "command", command: guildHookCommand(ctx, event), timeout });
   return {
     // Match every tool: guild decides which calls write files (guild/src/hook/tool-call.ts).
@@ -46,6 +49,26 @@ function rails(ctx: InstallContext) {
     PostToolUse: [{ matcher: "*", hooks: [handler("post-tool-use", 30)] }],
     Stop: [handler("stop", 30)],
   };
+}
+
+/** agy's workspace hooks file, relative to the Worker's folder (agy-customizations/docs/hooks.md). */
+const WORKER_HOOKS_FILE = ".agents/hooks.json";
+
+/**
+ * Write the Rails into one Worker's folder (its worktree) as agy workspace
+ * hooks: `<worker>/.agents/hooks.json`, merged with any hooks the Project
+ * already has there (only the `guild` entry is guild's), and hidden from git so
+ * it is never in a diff or a commit. agy runs these hooks with the folder
+ * holding hooks.json as working dir; guild takes the Project from
+ * GUILD_PROJECT_DIR, set at launch, not from that folder or agy's `cwd`.
+ */
+export function writeAgyWorkerHooks(ctx: Pick<InstallContext, "homeRoot">, workerDir: string, log: InstallLog): void {
+  const root = checkoutRoot(workerDir);
+  // Hide first, so a failure between the two never leaves a visible file.
+  hideFromGit(root, WORKER_HOOKS_FILE, log);
+  log.mergeJson(join(root, WORKER_HOOKS_FILE), (hooks) => {
+    hooks[HOOK_NAME] = rails(ctx);
+  });
 }
 
 /** The Roles: every `roles/<role>.md` that has its allowed-files `roles/<role>.json`. */
@@ -95,9 +118,11 @@ export function installAgy(ctx: InstallContext, log: InstallLog): void {
     if (typeof version === "string") manifest.version = version;
     manifest.description ??= "Guildhall: Rails as hooks and one agent per Role, installed by `guild adapter install agy`.";
   });
-  log.mergeJson(join(pluginDir, "hooks.json"), (hooks) => {
-    hooks[HOOK_NAME] = rails(ctx);
-  });
+  // No hooks here: the Rails go only into Worker folders (writeWorkerHooks), so
+  // the Master's and the Chief's agy sessions never meet them. Remove the entry
+  // an earlier install wrote; other hooks in the plugin stay.
+  const pluginHooks = join(pluginDir, "hooks.json");
+  if (existsSync(pluginHooks)) log.mergeJson(pluginHooks, (hooks) => void delete hooks[HOOK_NAME]);
   for (const role of roles(ctx)) log.writeFile(join(pluginDir, "agents", `${role}.md`), agentFile(ctx, role));
 
   // Skills: one entry in the global skills.json pointing at the Home's

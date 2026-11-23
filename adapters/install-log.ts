@@ -4,11 +4,16 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, symlinkSy
 import { dirname } from "node:path";
 import { readJson } from "../guild/src/json.ts";
 
-export type Change = { action: "created" | "updated" | "linked"; path: string };
+export type Change = { action: "created" | "updated" | "linked" | "hid"; path: string };
 
 export class InstallLog {
   readonly changes: Change[] = [];
   readonly conflicts: string[] = [];
+
+  /** Record a change made some other way (e.g. by git). */
+  note(action: Change["action"], path: string): void {
+    this.changes.push({ action, path });
+  }
 
   /** Write `content` to `path` unless it already holds exactly that. */
   writeFile(path: string, content: string): void {

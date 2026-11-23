@@ -9,13 +9,23 @@
 
 **Blocked by:** 07, 08, 09, 10, 13
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Model hint:** opus
 
-- [ ] Installing into a temp HOME leaves no `guild` hooks in the global plugin, keeps the Role agents, and removes a `guild` hook entry left by an earlier install
-- [ ] The per-Worker command writes a working `.agents/hooks.json` (each registered command reaches guild), keeps a Project's own hooks, and the file never shows in `git status`
-- [ ] Every PreToolUse answer has a `decision`; tests cover allow, deny, no badge, unreadable input
-- [ ] Rail 1, Rail 2 and the Gate use `GUILD_PROJECT_DIR`; a payload `cwd` pointing elsewhere changes nothing
-- [ ] `.agents/hooks.json` edits denied for every Role; `ls .agents/skills` in a shell is not denied
-- [ ] Tests only through the `guild` seam, temp HOME and fixture Projects; no real agy
+- [x] Installing into a temp HOME leaves no `guild` hooks in the global plugin, keeps the Role agents, and removes a `guild` hook entry left by an earlier install
+- [x] The per-Worker command writes a working `.agents/hooks.json` (each registered command reaches guild), keeps a Project's own hooks, and the file never shows in `git status`
+- [x] Every PreToolUse answer has a `decision`; tests cover allow, deny, no badge, unreadable input
+- [x] Rail 1, Rail 2 and the Gate use `GUILD_PROJECT_DIR`; a payload `cwd` pointing elsewhere changes nothing
+- [x] `.agents/hooks.json` edits denied for every Role; `ls .agents/skills` in a shell is not denied
+- [x] Tests only through the `guild` seam, temp HOME and fixture Projects; no real agy
+
+## Comments
+
+- **Command:** `guild adapter worker-hooks agy <worker-dir>` (`guild/src/adapter.ts`; agy parts in `writeAgyWorkerHooks`, `adapters/agy/install.ts`; git hiding in `adapters/git-hide.ts`, shared by any future Adapter). `<worker-dir>` must be the top folder of a git checkout, else exit 1 and nothing is written. Writes only `<worker-dir>/.agents/hooks.json` (hook name `guild`, same handlers and timeouts as ticket 10, absolute node + guild bin) and the exclude line; never touches HOME. Prints `created`/`updated`/`hid` lines or `no changes`. Run it from the Home's main checkout: the hook commands point at the `guild` that wrote them.
+- **Hiding from git:** untracked file: a `/.agents/hooks.json` line in `git rev-parse --git-path info/exclude` (the common dir, shared by all worktrees; same path in each, so harmless). If the Project tracks its own `.agents/hooks.json`, an exclude can't hide changes, so guild sets `skip-worktree` on it in that worktree's index instead: the merge never shows in `git status`, is never staged by `git add -A`, and the Gate's `git diff` doesn't see it. The Project's other checkouts keep their file unchanged. Limit: a skip-worktree file can make a later `git checkout`/`rebase` that touches it in that worktree complain; Worker worktrees are throwaway, so acceptable.
+- **`install agy`** no longer writes the plugin's `hooks.json`; if one exists it removes only the `guild` entry (other hook names stay). The Master's machine still has the run-1 entry (`"enabled": false`) until the next `guild adapter install agy`.
+- **Decisions:** PreToolUse answers `{"decision":"allow"}` for everything it doesn't deny (non-write tools, harmless shell commands, a payload with no tool call). No badge: PreToolUse denies every tool with "this folder belongs to a Guildhall Worker ... Workers are started by the Runner", even with unreadable input; PostToolUse and Stop answer `{}`.
+- **`GUILD_PROJECT_DIR`:** read in `readHookInput` (`HookInput.projectDir`). Rail 1 resolves relative paths against it and uses it as the Project boundary; Rail 2 lints there; the Gate diffs there and records `projectDir` (was `cwd`) in `state/gate-requests.jsonl`. agy's `cwd` is kept on the input but no longer used for any decision. Unset, relative or missing folder: writes denied, no lint (stderr says why), Gate `not checked`. The folder is taken as given, not its git top level.
+- **Guard file deny as data:** `roles/project.json` holds Project-relative denies for every Role (today only `.agents/hooks.json`), checked after the Project boundary and before the Role's own denies; `loadRole` treats `project` like `home` (not a Role). The shell pattern stays in `DENIED_COMMANDS` (code): it now matches `.agents/hooks.json` and the bare `.agents` folder as one argument (`rm -rf .agents`, `mv .agents x`), since removing the folder removes the guard file; any `.agents/<other>` path such as `.agents/skills/` is allowed. That second match is slightly wider than "only `.agents/hooks.json`"; `ls .agents` is denied too, `ls .agents/skills` is not.
+- **Still unconfirmed (ticket 12 run 2):** that agy loads `<worktree>/.agents/hooks.json` when the worktree is only the second workspace (agy's `default-cli-project` pin put another folder first in run 1). If it doesn't, the launch must make the worktree the first workspace, or the Runner must override the pin.

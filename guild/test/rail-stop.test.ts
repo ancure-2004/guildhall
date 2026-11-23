@@ -22,8 +22,10 @@ function workerBranch(files: Record<string, string>): string {
 
 type StopOptions = {
   ticket?: string;
-  /** The Worker's checkout; defaults to the fixture itself. */
+  /** The Worker's checkout (GUILD_PROJECT_DIR); defaults to the fixture itself. "" stands for unset. */
   cwd?: string;
+  /** The `cwd` agy reports; defaults to the Worker's checkout. */
+  agyCwd?: string;
   /** GUILD_BASE; defaults to the fixture's base commit. "" stands for unset. */
   base?: string;
   role?: string;
@@ -34,11 +36,13 @@ type StopOptions = {
 /** Send one Stop payload as agy shapes it; returns the answer and the Gate's records. */
 async function stop(opts: StopOptions = {}) {
   const state = tempDir("guild-state-");
+  const projectDir = opts.cwd ?? project.dir;
+  const agyCwd = opts.agyCwd ?? (projectDir || project.dir);
   const payload = {
     conversationId: "conv-1",
     hookEventName: "Stop",
-    workspacePaths: [opts.cwd ?? project.dir],
-    cwd: opts.cwd ?? project.dir,
+    workspacePaths: [agyCwd],
+    cwd: agyCwd,
     executionNum: 1,
     terminationReason: "NO_TOOL_CALL",
     fullyIdle: true,
@@ -47,9 +51,15 @@ async function stop(opts: StopOptions = {}) {
   };
   // Empty strings stand for "unset", so the test runner's own env can't leak in.
   const r = await runGuild(["hook", "stop"], {
-    cwd: opts.cwd ?? project.dir,
+    cwd: projectDir || project.dir,
     input: opts.rawInput ?? JSON.stringify(payload),
-    env: { GUILD_STATE: state, GUILD_TICKET: opts.ticket ?? "", GUILD_ROLE: opts.role ?? "builder", GUILD_BASE: opts.base ?? project.baseSha },
+    env: {
+      GUILD_STATE: state,
+      GUILD_TICKET: opts.ticket ?? "",
+      GUILD_ROLE: opts.role ?? "builder",
+      GUILD_BASE: opts.base ?? project.baseSha,
+      GUILD_PROJECT_DIR: projectDir,
+    },
   });
   assert.equal(r.code, 0, r.stderr);
   const lines = r.stdout.trim().split("\n");
@@ -170,4 +180,21 @@ test("without a usable GUILD_BASE the check can't run: nothing passes and the re
     assert.match(records[0].reason, /GUILD_BASE/);
     assert.match(stderr, /GUILD_BASE/);
   }
+});
+
+test("the Gate judges GUILD_PROJECT_DIR: agy's cwd pointing at a clean folder does not hide the Worker's changes", async () => {
+  const dir = workerBranch({ "eslint.config.js": "export default [3];\n" });
+  const { answer, records } = await stop({ ticket: "T-14", cwd: dir, agyCwd: project.dir });
+  assert.equal(answer.decision, "continue");
+  assert.equal(records[0].status, "refused");
+  assert.equal(records[0].projectDir, dir);
+});
+
+test("without GUILD_PROJECT_DIR the Gate answers not checked, and the Worker may stop", async () => {
+  const { answer, records, stderr } = await stop({ ticket: "T-14", cwd: "", agyCwd: project.dir });
+  assert.deepEqual(answer, {});
+  assert.equal(records.length, 1);
+  assert.equal(records[0].status, "not checked");
+  assert.match(records[0].reason, /GUILD_PROJECT_DIR/);
+  assert.match(stderr, /GUILD_PROJECT_DIR/);
 });

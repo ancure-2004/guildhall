@@ -10,27 +10,32 @@ const project = createFixtureProject({ files: { "src/app.ts": "export {};\n" } }
 
 type Decision = { decision?: string; reason?: string };
 
-/** Send one PreToolUse payload as agy shapes it and parse the answer. */
+/**
+ * Send one PreToolUse payload as agy shapes it and parse the answer.
+ * `projectDir` is the Worker's folder (GUILD_PROJECT_DIR; "" for unset);
+ * `agyCwd` is the `cwd` agy reports, which may be another folder (ticket 12).
+ */
 async function preToolUse(
   role: string | undefined,
   tool: string,
   args: Record<string, unknown>,
-  cwd = project.dir,
+  projectDir = project.dir,
+  agyCwd = projectDir || project.dir,
 ): Promise<Decision> {
   const payload = {
     conversationId: "conv-1",
     hookEventName: "PreToolUse",
-    workspacePaths: [cwd],
-    cwd,
+    workspacePaths: [agyCwd],
+    cwd: agyCwd,
     stepIdx: 3,
     toolCall: { id: "call-1", name: tool, args },
   };
   // An empty GUILD_ROLE stands for "unset", so the test runner's own env can't leak a Role in.
   // GUILD_TICKET is the Worker badge: these tests are all about Workers.
   const r = await runGuild(["hook", "pre-tool-use"], {
-    cwd,
+    cwd: projectDir || project.dir,
     input: JSON.stringify(payload),
-    env: { GUILD_ROLE: role ?? "", GUILD_TICKET: "T-1" },
+    env: { GUILD_ROLE: role ?? "", GUILD_TICKET: "T-1", GUILD_PROJECT_DIR: projectDir },
   });
   assert.equal(r.code, 0, r.stderr);
   const lines = r.stdout.trim().split("\n");
@@ -80,6 +85,14 @@ test("every Role is denied the Home's own machinery, even when working in the Ho
   assertDenied(await preToolUse("builder", "write_to_file", { TargetFile: "guild/src/cli.ts" }, HOME_ROOT), /Home's machinery/);
 });
 
+test("every Role is denied editing the Worker folder's guard file .agents/hooks.json, but not .agents/skills", async () => {
+  for (const role of ROLES) {
+    assertDenied(await edit(role, join(project.dir, ".agents/hooks.json")), /guard/);
+    assertDenied(await preToolUse(role, "edit_file", { Path: ".agents/hooks.json" }), /guard/);
+  }
+  assert.equal((await edit("builder", join(project.dir, ".agents/skills/deploy/SKILL.md"))).decision, "allow");
+});
+
 test("a Check-maker may edit Checks and tests but not product code or the Verifier", async () => {
   assert.equal((await edit("check-maker", join(project.dir, "eslint.config.js"))).decision, "allow");
   assert.equal((await edit("check-maker", join(project.dir, "src/app.test.ts"))).decision, "allow");
@@ -106,6 +119,26 @@ test("relative paths resolve against the Worker's folder, and may not climb out 
   assertDenied(await edit("builder", "/etc/hosts"), /outside the Project/);
 });
 
+test("the Project is GUILD_PROJECT_DIR: a payload cwd pointing at another folder changes nothing", async () => {
+  const elsewhere = createFixtureProject({ files: { "src/app.ts": "export {};\n" } });
+  // Relative paths resolve against the Worker's folder, not agy's cwd.
+  assert.equal((await preToolUse("builder", "write_to_file", { TargetFile: "src/new.ts" }, project.dir, elsewhere.dir)).decision, "allow");
+  assertDenied(
+    await preToolUse("builder", "write_to_file", { TargetFile: "eslint.config.js" }, project.dir, elsewhere.dir),
+    /lint config/,
+  );
+  // A file in the folder agy wandered into is outside the Worker's Project.
+  assertDenied(
+    await preToolUse("builder", "edit_file", { Path: join(elsewhere.dir, "src/app.ts") }, project.dir, elsewhere.dir),
+    /outside the Project/,
+  );
+});
+
+test("without GUILD_PROJECT_DIR every write is denied, and saying so", async () => {
+  assertDenied(await preToolUse("builder", "edit_file", { Path: join(project.dir, "src/app.ts") }, ""), /GUILD_PROJECT_DIR/);
+  assertDenied(await preToolUse("builder", "edit_file", { Path: "src/app.ts" }, ""), /GUILD_PROJECT_DIR/);
+});
+
 test("with no Role set, every write is denied", async () => {
   assertDenied(await edit(undefined, join(project.dir, "src/app.ts")), /no Role is set/);
 });
@@ -114,9 +147,10 @@ test("an unknown Role is denied every write", async () => {
   assertDenied(await edit("captain", join(project.dir, "src/app.ts")), /unknown Role "captain"/);
 });
 
-test("tools that write no file get no opinion, so guild never auto-approves them", async () => {
-  assert.deepEqual(await preToolUse("reviewer", "view_file", { AbsolutePath: join(project.dir, "src/app.ts") }), {});
-  assert.deepEqual(await preToolUse(undefined, "grep_search", { Query: "x" }), {});
+test("tools that write no file are allowed: a Worker always gets a decision, never {}", async () => {
+  // agy reads a PreToolUse answer without `decision` as deny (ticket 12, run 1).
+  assert.deepEqual(await preToolUse("reviewer", "read_file", { Path: join(project.dir, "src/app.ts") }), { decision: "allow" });
+  assert.deepEqual(await preToolUse(undefined, "grep_search", { Query: "x" }), { decision: "allow" });
 });
 
 test("other edit tools and path arg names are recognised", async () => {
@@ -162,11 +196,22 @@ test("every Role is denied a shell command that touches agy's hook, plugin or ag
   }
 });
 
-test("other shell commands get no opinion", async () => {
-  assert.deepEqual(await run("builder", "git commit -m 'wire the agents page'"), {});
-  assert.deepEqual(await run("builder", "ls src/agents/"), {});
-  assert.deepEqual(await run("builder", "npm test"), {});
-  assert.deepEqual(await preToolUse("reviewer", "run_command", { CommandLine: "git log --oneline" }), {});
+test("the guard file is denied to every Role's shell, but the Project's own .agents/skills are not", async () => {
+  for (const role of ROLES) {
+    assertDenied(await run(role, "echo '{}' > .agents/hooks.json"), /Rails/);
+    assertDenied(await run(role, `sed -i 's/guild/x/' "${join(project.dir, ".agents/hooks.json")}"`), /Rails/);
+    assertDenied(await run(role, "mv .agents /tmp/gone"), /Rails/);
+  }
+  assert.deepEqual(await run("builder", "ls .agents/skills"), { decision: "allow" });
+  assert.deepEqual(await run("builder", "cat .agents/skills/deploy/SKILL.md"), { decision: "allow" });
+  assert.deepEqual(await run("builder", "git add .agents/skills/deploy"), { decision: "allow" });
+});
+
+test("other shell commands are allowed", async () => {
+  assert.deepEqual(await run("builder", "git commit -m 'wire the agents page'"), { decision: "allow" });
+  assert.deepEqual(await run("builder", "ls src/agents/"), { decision: "allow" });
+  assert.deepEqual(await run("builder", "npm test"), { decision: "allow" });
+  assert.deepEqual(await preToolUse("reviewer", "run_command", { CommandLine: "git log --oneline" }), { decision: "allow" });
 });
 
 test("an unknown hook event exits 1 and names the known ones", async () => {
@@ -175,11 +220,19 @@ test("an unknown hook event exits 1 and names the known ones", async () => {
   assert.match(r.stderr, /unknown event: no-such-event.*pre-tool-use/);
 });
 
-test("a session without the Worker badge (GUILD_TICKET) is not policed: every event answers {}", async () => {
-  // The Master's own agy sessions and the Chief carry no badge; the Rails must not touch them,
-  // even for writes a Worker would be denied, and even with unreadable input.
+test("without the Worker badge (GUILD_TICKET), PreToolUse denies every tool and says Workers are started by the Runner", async () => {
+  // Hooks now live only in Worker folders, so a session there without the badge was not started by the Runner.
+  const payload = JSON.stringify({ cwd: project.dir, toolCall: { name: "read_file", args: { Path: join(project.dir, "src/app.ts") } } });
+  for (const input of [payload, "not json"]) {
+    const r = await runGuild(["hook", "pre-tool-use"], { cwd: project.dir, input, env: { GUILD_TICKET: "", GUILD_ROLE: "builder", GUILD_PROJECT_DIR: project.dir } });
+    assert.equal(r.code, 0, r.stderr);
+    assertDenied(JSON.parse(r.stdout), /belongs to a Guildhall Worker.*Runner/);
+  }
+});
+
+test("without the Worker badge, PostToolUse and Stop answer {}", async () => {
   const payload = JSON.stringify({ cwd: project.dir, toolCall: { name: "write_to_file", args: { TargetFile: join(project.dir, "eslint.config.js") } } });
-  for (const event of ["pre-tool-use", "post-tool-use", "stop"]) {
+  for (const event of ["post-tool-use", "stop"]) {
     for (const input of [payload, "not json"]) {
       const r = await runGuild(["hook", event], { cwd: project.dir, input, env: { GUILD_TICKET: "", GUILD_ROLE: "" } });
       assert.equal(r.code, 0, r.stderr);
@@ -198,7 +251,7 @@ test("with GUILD_HOOK_LOG set, a Worker's hook call appends the raw input, event
   assert.equal(lines.length, 2);
   assert.equal(lines[0].event, "pre-tool-use");
   assert.equal(lines[0].input, input, "raw input is recorded exactly as received");
-  assert.deepEqual(lines[0].output, {});
+  assert.deepEqual(lines[0].output, { decision: "allow" });
   assert.deepEqual(lines[0].env, { GUILD_TICKET: "T-9", GUILD_ROLE: "builder", GUILD_BASE: "abc" });
   assert.equal(lines[1].input, "not json");
   assert.equal(lines[1].output.decision, "deny");

@@ -11,7 +11,7 @@ import { preToolUse } from "./pre-tool-use.ts";
 import { postToolUse } from "./post-tool-use.ts";
 import { stop } from "./stop.ts";
 
-/** What a handler answers; printed as-is. `{}` means "no opinion". */
+/** What a handler answers; printed as-is. `{}` means "nothing to say" (never valid for PreToolUse in agy). */
 export type HookOutput = Record<string, unknown>;
 
 export type HookHandler = (input: HookInput) => HookOutput | Promise<HookOutput>;
@@ -26,6 +26,14 @@ const HANDLERS: Record<string, HookHandler> = {
 /** Answer when the hook input can't be used at all, per event. */
 const FAIL_CLOSED: Record<string, HookOutput> = {
   "pre-tool-use": { decision: "deny", reason: "guild could not read the hook input; the edit is blocked" },
+};
+
+/** Answer to a session without the Worker badge, per event; `{}` when not listed. */
+const NO_BADGE: Record<string, HookOutput> = {
+  "pre-tool-use": {
+    decision: "deny",
+    reason: "this folder belongs to a Guildhall Worker and its guards are on; Workers are started by the Runner (GUILD_TICKET is not set), so work elsewhere",
+  },
 };
 
 async function readStdin(): Promise<string> {
@@ -61,12 +69,13 @@ export const hookCommand: Command = {
       console.error(`guild hook: unknown event: ${event ?? "(none)"}. Known: ${Object.keys(HANDLERS).join(", ")}`);
       return 1;
     }
-    // The Worker badge. The Runner launches every Worker with GUILD_TICKET set;
-    // the Master's own agy sessions and the Chief have none, so the Rails stay
-    // out of their way. A Worker launched without it is unguarded, but the Gate
-    // never records a pass without a Ticket, so it can't become Ready.
+    // The Worker badge. The Runner launches every Worker with GUILD_TICKET set.
+    // These hooks are written only into Worker folders (`guild adapter
+    // worker-hooks`), so a session there without the badge was not started by
+    // the Runner: PreToolUse refuses it every tool (agy needs a decision), and
+    // the other events have nothing to say.
     if (!process.env.GUILD_TICKET) {
-      process.stdout.write("{}\n");
+      process.stdout.write(JSON.stringify(NO_BADGE[event] ?? {}) + "\n");
       return 0;
     }
     let output: HookOutput;

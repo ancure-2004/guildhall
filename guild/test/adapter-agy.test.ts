@@ -19,36 +19,22 @@ function runHookCommand(command: string, cwd: string, input: string, env: Record
   return spawnSync("sh", ["-c", command], { cwd, input, encoding: "utf8", env: { ...process.env, ...env } });
 }
 
-test("install registers the three Rails as agy hooks that run guild", async () => {
-  const r = await runGuild(["adapter", "install", "agy"]);
+test("install leaves no guild hooks in the global plugin, keeps the Role agents, and removes a guild hook an earlier install left", async () => {
+  const home = tempDir("guild-home-");
+  const pluginHooks = join(home, PLUGIN, "hooks.json");
+  mkdirSync(dirname(pluginHooks), { recursive: true });
+  const mine = { Stop: [{ type: "command", command: "mine.sh" }] };
+  writeFileSync(pluginHooks, JSON.stringify({ guild: { PreToolUse: [{ matcher: "*", hooks: [{ command: "guild hook pre-tool-use" }] }] }, mine }));
+
+  const r = await runGuild(["adapter", "install", "agy"], { env: { HOME: home } });
   assert.equal(r.code, 0, r.stderr);
-  const pluginDir = join(r.home, PLUGIN);
-  const hooks = readJson(join(pluginDir, "hooks.json")).guild;
+  assert.deepEqual(readJson(pluginHooks), { mine }, "the guild hook is gone; other hooks in the plugin stay");
+  assert.ok(existsSync(join(home, PLUGIN, "agents/builder.md")));
 
-  const pre = hooks.PreToolUse[0];
-  const post = hooks.PostToolUse[0];
-  assert.equal(pre.matcher, "*");
-  assert.equal(post.matcher, "*");
-  assert.equal(hooks.Stop.length, 1);
-
-  // The PreToolUse command really reaches guild's Rail: a Worker (badge set) with no Role is denied a write.
-  const write = JSON.stringify({
-    hookEventName: "PreToolUse",
-    cwd: tempDir("agy-cwd-"),
-    toolCall: { id: "1", name: "write_file", args: { TargetFile: "/tmp/x.ts" } },
-  });
-  const out = runHookCommand(pre.hooks[0].command, pluginDir, write, { GUILD_ROLE: "", GUILD_TICKET: "T-1" });
-  assert.equal(out.status, 0, out.stderr);
-  assert.equal(JSON.parse(out.stdout).decision, "deny");
-
-  // PostToolUse and Stop reach guild too: a non-write tool and a stop with no Ticket answer {}.
-  const read = JSON.stringify({ hookEventName: "PostToolUse", cwd: pluginDir, toolCall: { id: "2", name: "view_file", args: {} } });
-  assert.deepEqual(JSON.parse(runHookCommand(post.hooks[0].command, pluginDir, read, {}).stdout), {});
-  const stopOut = runHookCommand(hooks.Stop[0].command, pluginDir, JSON.stringify({ terminationReason: "NO_TOOL_CALL" }), { GUILD_TICKET: "" });
-  assert.equal(stopOut.status, 0, stopOut.stderr);
-  assert.deepEqual(JSON.parse(stopOut.stdout), {});
-  assert.match(hooks.Stop[0].command, /hook stop$/);
-  assert.match(post.hooks[0].command, /hook post-tool-use$/);
+  // A fresh install writes no hooks file at all.
+  const fresh = await runGuild(["adapter", "install", "agy"]);
+  assert.equal(fresh.code, 0, fresh.stderr);
+  assert.ok(!existsSync(join(fresh.home, PLUGIN, "hooks.json")));
 });
 
 /** Split an agent .md into its frontmatter lines and body. */
@@ -107,7 +93,6 @@ test("install merges into the Master's own config and never replaces what isn't 
   const globalHooks = JSON.stringify({ herdr: { PreInvocation: [{ type: "command", command: "herdr.sh" }] } });
   write(".gemini/config/hooks.json", globalHooks);
   write(".gemini/config/skills.json", JSON.stringify({ entries: [{ path: "~/my-skills" }] }));
-  write(`${PLUGIN}/hooks.json`, JSON.stringify({ mine: { Stop: [{ type: "command", command: "mine.sh" }] } }));
   write(".claude/skills/pstack-swarm/SKILL.md", "the Master's own swarm\n");
   mkdirSync(join(home, ".claude/skills/no-mistakes"));
 
@@ -124,9 +109,6 @@ test("install merges into the Master's own config and never replaces what isn't 
     { path: "~/my-skills" },
     { path: join(HOME_ROOT, "skills") },
   ]);
-  const pluginHooks = readJson(join(home, PLUGIN, "hooks.json"));
-  assert.deepEqual(pluginHooks.mine, { Stop: [{ type: "command", command: "mine.sh" }] });
-  assert.ok(pluginHooks.guild.Stop);
 });
 
 test("install writes only the plugin, skills.json and skill links, and no credentials", async () => {
@@ -152,7 +134,6 @@ test("install writes only the plugin, skills.json and skill links, and no creden
     ".gemini/config/plugins/guildhall/agents/check-maker.md",
     ".gemini/config/plugins/guildhall/agents/reviewer.md",
     ".gemini/config/plugins/guildhall/agents/verifier-keeper.md",
-    ".gemini/config/plugins/guildhall/hooks.json",
     ".gemini/config/plugins/guildhall/plugin.json",
     ".gemini/config/skills.json",
   ]);

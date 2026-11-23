@@ -4,14 +4,13 @@
 
 **Blocked by:** 01-11
 
-**Status:** ready-for-human
+**Status:** done
 
-**On hold:** the Master decides whether and when to run this after 01-11 are done.
 
-- [ ] Plan for the run agreed with the Master first
-- [ ] Hooks still run in the mode headless Workers use (auto-approve / `--dangerously-skip-permissions`)
-- [ ] Does `agy --sandbox` stop shell commands from writing outside the workspace (e.g. into `~/.gemini`)? If yes, Workers always launch with it: that is the real lock on the guards, not the text pattern
-- [ ] Does agy read hooks once at session start, or re-read them on every call? (decides whether deleting the hook file mid-run switches the guards off)
+- [x] Plan for the run agreed with the Master first
+- [x] Hooks still run in the mode headless Workers use (auto-approve / `--dangerously-skip-permissions`)
+- [x] Does `agy --sandbox` stop shell commands from writing outside the workspace (e.g. into `~/.gemini`)? If yes, Workers always launch with it: that is the real lock on the guards, not the text pattern
+- [x] Does agy read hooks once at session start, or re-read them on every call? (decides whether deleting the hook file mid-run switches the guards off)
 
 ## Comments
 
@@ -48,3 +47,7 @@ Not working:
 - `--sandbox` with `--dangerously-skip-permissions`, with or without `allowNonWorkspaceAccess: false` and `toolPermission: "proceed-in-sandbox"`: shell `touch $HOME/…` succeeded and `/proc/self/status` showed `NoNewPrivs: 0`, so no Landlock sandbox was applied at all. Auto-approve appears to bypass it.
 - Without `--dangerously-skip-permissions` and with `proceed-in-sandbox`, headless agy refused every command ("a tool required the command permission that headless mode cannot prompt for… add an allow-rule under permissions.allow").
 - So agy's sandbox is not usable for unattended Workers as tried. Options for later: a per-Worker `permissions.allow` list of exact commands passed through `--settings` (no skip-permissions), or wrapping the Worker in our own `bwrap` (installed). Until then, the guards' protection rests on the Rail, fresh guard files per Worker, and the Day 3 fingerprint alarm.
+
+**Lint notes check after ticket 15, 2026-11-23** (one Flash Low run): the Worker edited `src/app.txt`, PostToolUse saved the finding, and PostInvocation delivered it. The Worker quoted it word for word: "lint findings in files you edited; fix them now: src/app.txt:2: TODO found (fake linter)". It did not remove the TODO because the Ticket itself asked for that line, so the test shows delivery, not fixing. The Worker also committed its step (`git commit -am …`), a curious `ls -la .agents` was denied by the guard-file rule, and the Gate recorded `gate requested`.
+
+Ticket 12 is done: every question it set is answered, and the fixes it led to are tickets 13-15 plus the Day 3 decision on locking Workers' shell commands.

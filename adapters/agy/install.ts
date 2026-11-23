@@ -118,9 +118,10 @@ export function installAgy(ctx: InstallContext, log: InstallLog): void {
     // agy's strict validation wants a version; follow the Home's package version.
     const version = asObject(readJson(join(ctx.homeRoot, "package.json")))?.version;
     if (typeof version === "string") manifest.version = version;
-    manifest.description ??= "Guildhall: Rails as hooks and one agent per Role, installed by `guild adapter install agy`.";
+    // Always overwritten, so a reinstall replaces an earlier install's text.
+    manifest.description = "Guildhall: one agent per Role, installed by `guild adapter install agy`.";
   });
-  // No hooks here: the Rails go only into Worker folders (writeWorkerHooks), so
+  // No hooks here: the Rails go only into Worker folders (writeAgyWorkerHooks), so
   // the Master's and the Chief's agy sessions never meet them. Remove the entry
   // an earlier install wrote; other hooks in the plugin stay.
   const pluginHooks = join(pluginDir, "hooks.json");

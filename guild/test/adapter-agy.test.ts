@@ -154,3 +154,15 @@ test("the installed plugin carries the Home's version, so `agy plugin validate -
   const pkg = JSON.parse(readFileSync(join(HOME_ROOT, "package.json"), "utf8"));
   assert.equal(manifest.version, pkg.version);
 });
+
+test("the plugin describes what it holds now (Role agents, no hooks), replacing an earlier install's description", async () => {
+  const home = tempDir("guild-home-");
+  const manifestPath = join(home, PLUGIN, "plugin.json");
+  mkdirSync(dirname(manifestPath), { recursive: true });
+  writeFileSync(manifestPath, JSON.stringify({ name: "guildhall", description: "Guildhall: Rails as hooks and one agent per Role" }));
+  const r = await runGuild(["adapter", "install", "agy"], { env: { HOME: home } });
+  assert.equal(r.code, 0, r.stderr);
+  const { description } = readJson(manifestPath);
+  assert.match(description, /one agent per Role/);
+  assert.doesNotMatch(description, /hooks|Rails/);
+});

@@ -7,6 +7,7 @@
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { Command } from "../cli.ts";
 import { HOME_ROOT } from "../home-root.ts";
+import { shellCommand, writeTargets } from "../hook/tool-call.ts";
 
 const REASON =
   "the Backlog is the Home's memory and only guild may touch it: add a Request with `guild request add`, see the day with `guild today`";
@@ -46,8 +47,29 @@ function answerClaudeCode(reason: string | undefined): string {
   return JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } }) + "\n";
 }
 
+/** agy's PreToolUse payload: `toolCall {name, args}`, read through the Worker Rails' one map of agy tools. */
+function readAgy(stdin: string): Call {
+  const p = JSON.parse(stdin) as { cwd?: unknown; toolCall?: { name?: unknown; args?: unknown } };
+  const name = typeof p.toolCall?.name === "string" ? p.toolCall.name : "";
+  const args = p.toolCall?.args && typeof p.toolCall.args === "object" ? (p.toolCall.args as Record<string, unknown>) : {};
+  const call = { name, args };
+  const targets = writeTargets(call);
+  return { files: targets === "none" ? [] : targets, command: shellCommand(call), cwd: typeof p.cwd === "string" ? p.cwd : HOME_ROOT };
+}
+
+/**
+ * agy has no "no opinion" answer: `{}` is deny and `allow` approves without asking
+ * (adapters/agy/FACTS.md, Hook answers), so anything not denied is `ask`. Whether
+ * `ask` keeps the Master's normal prompt is the open question of ticket 07.
+ */
+function answerAgy(reason: string | undefined): string {
+  return JSON.stringify(reason === undefined ? { decision: "ask" } : { decision: "deny", reason }) + "\n";
+}
+
+/** Per harness: how to read a call and how to answer; a call that can't be read gets the no-deny answer (fail open). */
 const HARNESSES: Record<string, { read(stdin: string): Call; answer(reason: string | undefined): string }> = {
   "claude-code": { read: readClaudeCode, answer: answerClaudeCode },
+  agy: { read: readAgy, answer: answerAgy },
 };
 
 async function readStdin(): Promise<string> {
@@ -71,6 +93,7 @@ const homeRail: Command = {
       process.stdout.write(harness.answer(judge(harness.read(await readStdin()))));
     } catch (err) {
       console.error(`guild home-rail: could not read the hook input, so nothing was checked: ${err instanceof Error ? err.message : String(err)}`);
+      process.stdout.write(harness.answer(undefined));
     }
     return 0;
   },

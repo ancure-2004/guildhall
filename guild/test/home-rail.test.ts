@@ -63,6 +63,40 @@ test("unreadable input fails open: no opinion, one stderr line, exit 0", async (
   assert.match(r.stderr, /guild home-rail/);
 });
 
+/** Run the Rail on one agy PreToolUse payload; agy always needs a decision back. */
+async function agy(name: string, args: Record<string, unknown>, cwd = HOME_ROOT): Promise<{ decision?: string; reason?: string }> {
+  const payload = { hookEventName: "PreToolUse", cwd, toolCall: { id: "1", name, args } };
+  const r = await runGuild(["home-rail", "agy"], { input: JSON.stringify(payload) });
+  assert.equal(r.code, 0, r.stderr);
+  return JSON.parse(r.stdout) as { decision?: string; reason?: string };
+}
+
+test("agy: a Backlog edit or command is denied; anything else is ask, so the Master's prompt stays", async () => {
+  const deny = [
+    await agy("edit_file", { Path: join(HOME_ROOT, "backlog/backlog.md"), Target: "a", Replacement: "b" }),
+    await agy("write_file", { Path: "backlog/x.md" }),
+    await agy("run_command", { CommandLine: "cat backlog/backlog.md" }),
+  ];
+  for (const answer of deny) {
+    assert.equal(answer.decision, "deny");
+    assert.match(answer.reason ?? "", /guild request add/);
+  }
+  for (const answer of [
+    await agy("edit_file", { Path: join(HOME_ROOT, "guild/src/cli.ts"), Target: "a", Replacement: "b" }),
+    await agy("run_command", { CommandLine: "git status" }),
+    await agy("read_file", { Path: join(HOME_ROOT, "backlog/backlog.md") }),
+  ]) {
+    assert.deepEqual(answer, { decision: "ask" });
+  }
+});
+
+test("agy: unreadable input still gets ask, never {} (which agy reads as deny)", async () => {
+  const r = await runGuild(["home-rail", "agy"], { input: "not json" });
+  assert.equal(r.code, 0);
+  assert.deepEqual(JSON.parse(r.stdout), { decision: "ask" });
+  assert.match(r.stderr, /guild home-rail/);
+});
+
 test("an unknown harness exits 1 and names the known ones", async () => {
   const r = await runGuild(["home-rail", "vim"], { input: "{}" });
   assert.equal(r.code, 1);

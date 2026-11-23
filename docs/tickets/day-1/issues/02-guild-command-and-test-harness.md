@@ -4,11 +4,11 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Model hint:** opus
 
-- [ ] `guild --help` and `guild --version` run from the Home and exit 0
-- [ ] One command runs the whole test suite; a smoke test drives `guild` as a subprocess (the seam) and passes
-- [ ] Tests can create a fresh fixture Project and use the stub Adapter without network or agy
-- [ ] Minimal dependencies; nothing that needs more than one Node process per test run
+- [x] `guild --help` and `guild --version` run from the Home and exit 0
+- [x] One command runs the whole test suite; a smoke test drives `guild` as a subprocess (the seam) and passes
+- [x] Tests can create a fresh fixture Project and use the stub Adapter without network or agy
+- [x] Minimal dependencies; nothing that needs more than one Node process per test run

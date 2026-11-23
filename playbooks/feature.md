@@ -11,7 +11,7 @@ Steps marked **Enforced** are checked by the Gate or a Rail, so skipping them fa
    - **Shared state:** data or files more than one part writes.
    - **Smallest safe split:** why this fits one Ticket. If it does not, finish Blocked with the checkpoint as your diagnosis; the Chief splits it.
 3. Choose the data shape before writing logic: one typed model, a table over branching, a state machine over scattered flags.
-4. Build in small units, first steps first. Write each unit's Seam test, make it pass, commit, then the next.
+4. Build in small units, first steps first. Write each unit's Seam test, make it pass, commit with a message saying what the step does, then the next. Never squash your own history.
 5. **Enforced (Gate):** each new Seam test fails on the base commit and passes on your branch.
 6. **Enforced (Rail):** edits stay inside your Role's allowed files; each edited file is linted as you go.
 7. **Enforced (Gate):** no lint suppressions and no lint-config changes, unless this is a Check Ticket.

@@ -7,11 +7,20 @@
 import { requestGate } from "../gate.ts";
 import type { HookOutput } from "./index.ts";
 import type { HookInput } from "./input.ts";
+import { clearLintNotes } from "./lint-notes.ts";
 
 /** agy's terminationReason when the agent ended its turn itself; anything else is not a done claim. */
 const FINISHED = "NO_TOOL_CALL";
 
 export function stop(input: HookInput): HookOutput {
+  const answer = gate(input);
+  // A Worker that stops won't make another model call, so its lint notes can
+  // never be delivered: drop them. On `continue` it carries on and keeps them.
+  if (answer.decision !== "continue" && input.conversationId) clearLintNotes(input.conversationId);
+  return answer;
+}
+
+function gate(input: HookInput): HookOutput {
   const reason = input.raw.terminationReason;
   if (reason !== undefined && reason !== FINISHED) return {};
 

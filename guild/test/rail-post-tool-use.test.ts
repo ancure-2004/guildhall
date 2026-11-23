@@ -5,7 +5,7 @@
 // before its next call (agy drops anything PostToolUse answers, ticket 12).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { createFixtureProject, runGuild, tempDir, type FixtureProject } from "./harness.ts";
 
@@ -70,15 +70,15 @@ function postToolUse(
   return hook("post-tool-use", JSON.stringify(payload), { ...WORKER_ENV, GUILD_PROJECT_DIR: opts.projectDir ?? p.dir });
 }
 
-/** agy's PostInvocation (after the turn's tool calls finish, before the next model call). */
-function postInvocation(conversationId = conv, env: Record<string, string> = WORKER_ENV): Promise<Record<string, any>> {
-  const payload = { conversationId, hookEventName: "PostInvocation", cwd: project.dir, invocationNum: 3, initialNumSteps: 10 };
-  return hook("post-invocation", JSON.stringify(payload), { ...env, GUILD_PROJECT_DIR: project.dir });
+/** agy's PostInvocation (after the turn's tool calls finish, before the next model call), in the Worker folder `p`. */
+function postInvocation(conversationId = conv, env: Record<string, string> = WORKER_ENV, p: FixtureProject = project): Promise<Record<string, any>> {
+  const payload = { conversationId, hookEventName: "PostInvocation", cwd: p.dir, invocationNum: 3, initialNumSteps: 10 };
+  return hook("post-invocation", JSON.stringify(payload), { ...env, GUILD_PROJECT_DIR: p.dir });
 }
 
 /** What the Worker's model is told before its next call (one injected system message), or undefined. */
-async function feedback(conversationId = conv): Promise<string | undefined> {
-  const out = await postInvocation(conversationId);
+async function feedback(conversationId = conv, p: FixtureProject = project): Promise<string | undefined> {
+  const out = await postInvocation(conversationId, WORKER_ENV, p);
   if (Object.keys(out).length === 0) return undefined;
   assert.equal(out.injectSteps?.length, 1, `findings arrive as one system message, got ${JSON.stringify(out)}`);
   const text = out.injectSteps[0].systemMessage?.systemMessage;
@@ -159,18 +159,48 @@ test("without the Worker badge, post-invocation answers {} and leaves saved find
   assert.match((await feedback()) ?? "", /src\/badge\.ts:1/);
 });
 
-test("delivered findings leave no files behind in the state folder", async () => {
+test("delivered findings are gone: the next post-invocation has nothing to say", async () => {
   await editAndLint(project, "src/tidy.ts", "// TODO\n");
-  await feedback();
-  const leftovers = readdirSync(STATE, { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && e.parentPath.includes(conv));
-  assert.deepEqual(leftovers.map((e) => e.name), []);
+  await editAndLint(project, "src/tidy-too.ts", "// TODO\n");
+  assert.ok(await feedback());
+  assert.deepEqual(await postInvocation(), {});
+});
+
+test("a noted file fixed by a shell command before the next model call gets nothing", async () => {
+  await editAndLint(project, "src/shell-fixed.ts", "// TODO\n");
+  await editAndLint(project, "src/still-bad.ts", "// TODO\n");
+  project.write("src/shell-fixed.ts", "export const fixed = 1;\n"); // e.g. `sed -i`, which PostToolUse never sees
+  const text = await feedback();
+  assert.doesNotMatch(text ?? "", /shell-fixed/);
+  assert.match(text ?? "", /^src\/still-bad\.ts:1: no TODOs/m);
+});
+
+test("a noted file deleted before the next model call gets nothing", async () => {
+  await editAndLint(project, "src/deleted.ts", "// TODO\n");
+  rmSync(join(project.dir, "src/deleted.ts"));
+  assert.deepEqual(await postInvocation(), {});
+});
+
+test("a noted file changed by a shell command gets its current findings, not the saved ones", async () => {
+  await editAndLint(project, "src/moved.ts", "// TODO\n");
+  project.write("src/moved.ts", "ok\nok\n// TODO\n");
+  const text = await feedback();
+  assert.doesNotMatch(text ?? "", /moved\.ts:1:/);
+  assert.match(text ?? "", /^src\/moved\.ts:3: no TODOs/m);
+});
+
+test("a Worker that stops leaves no findings for its conversation", async () => {
+  await editAndLint(project, "src/stopped.ts", "// TODO\n");
+  const payload = { conversationId: conv, hookEventName: "Stop", cwd: project.dir, terminationReason: "NO_TOOL_CALL", continuationActive: false };
+  assert.deepEqual(await hook("stop", JSON.stringify(payload), { ...WORKER_ENV, GUILD_PROJECT_DIR: project.dir, GUILD_BASE: "" }), {});
+  assert.deepEqual(await postInvocation(), {});
 });
 
 test("the lint command comes from the Project's checks/lint.json", async () => {
   // A Project whose config runs a different linter gets that linter's findings.
   const other = lintedProject({ command: ["sh", "-c", 'echo "$0:1: flagged by the other linter"; exit 1', "{file}"] });
   await editAndLint(other, "src/app.ts", "export const ok = 1;\n");
-  assert.equal((await feedback())?.split("\n").at(-1), "src/app.ts:1: flagged by the other linter");
+  assert.equal((await feedback(conv, other))?.split("\n").at(-1), "src/app.ts:1: flagged by the other linter");
 });
 
 test("a Project with no lint config gets no per-edit lint", async () => {
@@ -206,5 +236,5 @@ test("without GUILD_PROJECT_DIR nothing is linted", async () => {
 test("a lint command that can't run says so in one line instead of passing silently", async () => {
   const broken = lintedProject({ command: ["no-such-linter-xyz", "{file}"] });
   await editAndLint(broken, "src/app.ts", "export {};\n");
-  assert.match((await feedback()) ?? "", /src\/app\.ts: lint could not run/);
+  assert.match((await feedback(conv, broken)) ?? "", /src\/app\.ts: lint could not run/);
 });

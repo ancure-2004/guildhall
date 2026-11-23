@@ -1,6 +1,6 @@
 // `guild hook <event>`: the one entry point every Rail runs through.
 // The Adapter registers `guild hook pre-tool-use` (ticket 07), `post-tool-use`
-// (ticket 08) and `stop` (ticket 09) as harness hooks. This file owns the
+// (ticket 08), `post-invocation` (ticket 15) and `stop` (ticket 09) as harness hooks. This file owns the
 // harness contract: read JSON on stdin, print exactly one JSON line on stdout,
 // exit 0. agy's exit codes are undocumented and a failing hook is skipped
 // (fail-open), so errors become a JSON answer, never a non-zero exit.
@@ -9,6 +9,7 @@ import type { Command } from "../cli.ts";
 import { readHookInput, type HookInput } from "./input.ts";
 import { preToolUse } from "./pre-tool-use.ts";
 import { postToolUse } from "./post-tool-use.ts";
+import { postInvocation } from "./post-invocation.ts";
 import { stop } from "./stop.ts";
 
 /** What a handler answers; printed as-is. `{}` means "nothing to say" (never valid for PreToolUse in agy). */
@@ -20,6 +21,7 @@ export type HookHandler = (input: HookInput) => HookOutput | Promise<HookOutput>
 const HANDLERS: Record<string, HookHandler> = {
   "pre-tool-use": preToolUse,
   "post-tool-use": postToolUse,
+  "post-invocation": postInvocation,
   stop,
 };
 

@@ -6,13 +6,21 @@ So: PostToolUse keeps linting the edited file, but instead of answering with the
 
 **Blocked by:** 08, 14
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Model hint:** opus
 
-- [ ] PostToolUse with findings answers `{}` and saves them for that conversation; a clean re-edit of the same file clears that file's findings
-- [ ] `guild hook post-invocation` delivers saved findings once, as a single `injectSteps` system message, then clears them; nothing saved means `{}`
-- [ ] Findings of one conversation never reach another
-- [ ] Without the Worker badge, post-invocation answers `{}` (no state touched)
-- [ ] The Worker hooks file registers PostInvocation; existing worker-hooks tests updated
-- [ ] Tests only through the `guild` seam; no real agy
+- [x] PostToolUse with findings answers `{}` and saves them for that conversation; a clean re-edit of the same file clears that file's findings
+- [x] `guild hook post-invocation` delivers saved findings once, as a single `injectSteps` system message, then clears them; nothing saved means `{}`
+- [x] Findings of one conversation never reach another
+- [x] Without the Worker badge, post-invocation answers `{}` (no state touched)
+- [x] The Worker hooks file registers PostInvocation; existing worker-hooks tests updated
+- [x] Tests only through the `guild` seam; no real agy
+
+## Comments
+
+- **Store:** `guild/src/hook/lint-notes.ts`. `<state>/lint-notes/<conversationId>/<encodeURIComponent(file)>.note`, one note per (conversation, Project file), findings one per line; `<state>` is `GUILD_STATE` or the Home's `state/` (`stateDir()` moved from `gate.ts` to `guild/src/state.ts`). A save writes a temp file and renames it into place; a clean re-edit or a deleted file removes that file's note. A take renames each note to a private name before reading and deleting it, so overlapping hooks never lose a finding (test: six PostToolUse at once) and never deliver one twice. Empty conversation folders stay behind (removing them could race a save); they are tiny.
+- **Delivery:** `guild hook post-invocation` (`guild/src/hook/post-invocation.ts`) takes all notes, sorted by file, capped at 10 lines plus "...and N more" (the cap moved here from PostToolUse), as one `messageToWorker` system message: "lint findings in files you edited; fix them now:". No `terminationBehavior`: PostInvocation runs after tool calls, and the loop continues anyway then. `messageToWorker` in `input.ts` stays the only place with agy's `injectSteps` shape.
+- **Edge cases:** PostToolUse with no `conversationId` lints nothing and says so on stderr (findings could never be delivered). A `conversationId` that isn't a safe folder name (`[A-Za-z0-9][A-Za-z0-9._-]*`; agy sends UUIDs) is an error, so the hook answers `{}`. Without the badge, post-invocation answers `{}` without running, so saved notes stay for the real Worker.
+- **Worker hooks:** `PostInvocation: [handler("post-invocation", 10)]` (flat list, like Stop).
+- **Still unconfirmed in real agy:** that PostInvocation's `injectSteps` reaches the model. The next smoke run (ticket 12 style) should edit a file with a TODO and check the Worker fixes it.

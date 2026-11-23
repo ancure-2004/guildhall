@@ -45,12 +45,11 @@ export function readHookInput(stdin: string): HookInput {
 }
 
 /**
- * The output that hands `text` back to the Worker as context.
- * UNCONFIRMED for agy: its docs say PostToolUse "expects `{}`" and document no
- * feedback field; `injectSteps` is documented for Pre/PostInvocation only. We
- * send it from PostToolUse anyway (simplest path); ticket 12 checks it reaches
- * the model. If it doesn't, this is the one place to change (e.g. queue the
- * text and inject it from a `post-invocation` handler).
+ * The output that hands `text` to the Worker's model as context: one agy
+ * system message (its `systemMessage` step needs a nested object). agy honours
+ * `injectSteps` only from SessionStart, PreInvocation and PostInvocation, not
+ * from PostToolUse (ticket 12 run 2), so lint findings are saved by PostToolUse
+ * and sent from `post-invocation` (ticket 15). The one place that knows this shape.
  */
 export function messageToWorker(text: string): Record<string, unknown> {
   return { injectSteps: [{ systemMessage: { systemMessage: text } }] };

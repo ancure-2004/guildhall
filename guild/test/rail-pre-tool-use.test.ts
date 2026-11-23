@@ -230,9 +230,9 @@ test("without the Worker badge (GUILD_TICKET), PreToolUse denies every tool and 
   }
 });
 
-test("without the Worker badge, PostToolUse and Stop answer {}", async () => {
+test("without the Worker badge, PostToolUse, PostInvocation and Stop answer {}", async () => {
   const payload = JSON.stringify({ cwd: project.dir, toolCall: { name: "write_to_file", args: { TargetFile: join(project.dir, "eslint.config.js") } } });
-  for (const event of ["post-tool-use", "stop"]) {
+  for (const event of ["post-tool-use", "post-invocation", "stop"]) {
     for (const input of [payload, "not json"]) {
       const r = await runGuild(["hook", event], { cwd: project.dir, input, env: { GUILD_TICKET: "", GUILD_ROLE: "" } });
       assert.equal(r.code, 0, r.stderr);

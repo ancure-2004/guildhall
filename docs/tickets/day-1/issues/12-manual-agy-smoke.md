@@ -30,3 +30,15 @@ Found, must fix before Workers run:
 2. **Wrong workspace.** agy's `default-cli-project` is pinned to `/mnt/database/Developing/firstmate`, so the session's `cwd` and first workspace were firstmate, with the launch folder only added second. The Worker tried to edit firstmate's files, and guild judged paths against firstmate. Gate correctly answered "not checked".
 3. PostToolUse never fired (every tool was denied), so lint feedback and the hooks-reload check are still untested. `--sandbox` not tried yet.
 4. The Worker saw about 130 skills (Google plugins and old firstmate skills): a per-turn token cost. The four pstack skills are `disable-model-invocation`, so not listing them is expected.
+
+**Run 2, 2026-11-23** (after ticket 14: guards written into the Worker folder with `guild adapter worker-hooks agy`, all five GUILD_* badges, `agy --new-project --agent builder --model gemini-3.8-flash-low --dangerously-skip-permissions -p …` from inside the folder). Evidence in the session scratchpad (`t12/`).
+
+Confirmed:
+- `--new-project` makes the Worker folder the only workspace and the `cwd`. It leaves a project file in `~/.gemini/config/projects/` (named after the folder): the Runner must delete it when the Worker ends. The two from these runs were deleted.
+- Workspace guards in `.agents/hooks.json` load and run; allowed actions get `allow` and go through, the lint-config edit and the `cat .agents/hooks.json` command are denied with their reasons. The guard file stayed out of `git status`.
+- **agy reads hooks once, at session start.** The watcher set `"enabled": false` right after the first tool call; every later call still went through the guards.
+- Stop reached the Gate, whose diff check passed (`src/app.txt` only): status `gate requested`.
+
+Not working:
+- **Lint feedback does not reach the Worker.** PostToolUse returned the `injectSteps` system message twice ("src/app.txt:2: TODO found"), but the Worker never mentioned or fixed it. Follow-up: queue findings per `conversationId` and inject them from a `post-invocation` hook (where agy documents `injectSteps`).
+- **`--sandbox` is not a lock here.** Run 2b, with `--sandbox` and `--dangerously-skip-permissions`, ran `touch $HOME/guild-sandbox-probe` successfully (probe deleted). agy's `nonWorkspaceFileAccessPolicy` is `ALLOW` in the Master's settings, and skip-permissions may override it too. So the guards' own protection rests on the Rail, fresh guard files per Worker, and the Day 3 fingerprint alarm, not on the sandbox.

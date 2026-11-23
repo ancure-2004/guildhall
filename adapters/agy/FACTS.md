@@ -1,0 +1,71 @@
+# agy facts Guildhall depends on
+
+Confirmed only (agy 1.5.15). Each fact cites its source; a fact with no source belongs under "Unconfirmed". When agy behaves differently, fix the fact here with the new evidence in the same diff as the code change.
+
+Sources: docs under `~/.gemini/antigravity-cli/builtin/skills/`: **[hooks]** `agy-customizations/docs/hooks.md`, **[plugins]** `agy-customizations/docs/plugins.md`, **[json]** `agy-customizations/docs/json_configs.md`, **[skills]** `agy-customizations/docs/skills.md`, **[cust]** `agy-customizations/SKILL.md`, **[migrate]** `migrate-agent-settings/SKILL.md`. **[help]** `agy --help`. **[R1]**, **[R2]**, **[SB]**, **[LN]**: ticket 12's Run 1, Run 2, Sandbox follow-up and Lint notes check (`docs/tickets/day-1/issues/12-manual-agy-smoke.md`). **[T06]**: ticket 06 Comments (tasks-axi runs).
+
+## Hook files and loading
+
+- One `hooks.json` per customization root. Top-level key = hook name; `"enabled": false` switches one off. Same event across hook names: merged, run in sequence. [hooks]
+- Locations: global `~/.gemini/config/hooks.json`; plugin root `<plugin>/hooks.json` (runtime reads only the root, not `hooks/hooks.json`) [plugins]; workspace `.agents/hooks.json` (also `.agent/`, `_agents/`, `_agent/`), found by walking from the cwd up to the repo root. [cust]
+- An enabled plugin's hooks run in every agy session, the Master's included [plugins] [R1]; so the Rails live only in `<worker>/.agents/hooks.json`.
+- Workspace `.agents/hooks.json` loads and runs when the Worker folder is the only workspace (`--new-project`). [R2]
+- **Hooks are read once, at session start.** Setting `"enabled": false` mid-run changed nothing. [R2]
+- PreToolUse/PostToolUse take `[{matcher, hooks: [handler]}]` (`matcher` = regex on tool name; `*` or `""` = all); SessionStart, PreInvocation, PostInvocation, Stop take `[handler]`. Handler: `type: "command"`, `command` (run via `sh -c`, `~` expanded, working dir = folder holding `hooks.json`), `timeout` seconds (default 30). [hooks]
+- Hooks run under `--dangerously-skip-permissions`. [R1]
+- Env vars from the launch reach hook processes (`GUILD_ROLE`, `GUILD_TICKET`, `GUILD_BASE`, `GUILD_STATE` seen). [R1]
+- Plugin hook commands also get `PLUGIN_ROOT` (and `PLUGIN_DATA` if installed). [hooks]
+
+## Payloads (stdin, camelCase JSON)
+
+- Every event: `artifactDirectoryPath, conversationId, cwd, hookEventName, lastUserInput, modelName, transcriptPath, workspacePaths`. No agent name, no Role. [R1]
+- PreToolUse / PostToolUse add `toolCall {id, name, args}`, `stepIdx`; PostToolUse adds `error` when the tool failed. [R1] [hooks]
+- Stop adds `continuationActive, error, executionNum, fullyIdle, terminationReason`. A normal finish is `NO_TOOL_CALL`. [R1] Other documented reasons: `MAX_INVOCATIONS`, `ERROR`, `USER_CANCELED`. [hooks]
+- `cwd` is the session's first workspace, which need not be the launch folder (see Projects). [R1]
+
+## Tool names and arg keys (seen in real payloads) [R1]
+
+- `read_file {Path, StartLine, EndLine}`
+- `edit_file {Path, Target, Replacement}`
+- `run_command {CommandLine, WaitMsBeforeAsync}`
+- Agent `tools:` list: omit it and the agent gets a small read-only set; full grant `[read_file, edit_file, write_file, run_command, manage_task, search_web]`. [migrate]
+
+## Hook answers (stdout JSON)
+
+- **PreToolUse needs a `decision`.** `{}` is read as deny: every tool was blocked. `allow` approves without asking; `deny` blocks and its `reason` reaches the model word for word. Also `ask`, `force_ask`. [hooks] [R1]
+- **PostToolUse: `injectSteps` is ignored.** Docs expect `{}`; findings returned there never reached the model. [hooks] [R2]
+- **PostInvocation delivers `injectSteps`** (`[{systemMessage: {systemMessage: "<text>"}}]`); the model quoted it word for word. Runs after a turn's tool calls, before the next model call. SessionStart and PreInvocation accept `injectSteps` too. [hooks] [LN]
+- Stop: `{"decision":"continue","reason":…}` blocks the stop and re-enters the loop with the reason as a system message; anything else lets it stop. `continuationActive` is `true` inside such a continuation. [hooks]
+
+## Agents, plugins, skills
+
+- A folder under `~/.gemini/config/plugins/` is discovered and enabled by default; `agy plugin disable <name>` switches it off; state in `~/.gemini/config/config.json` `plugins.<dir>.enabled`. [plugins]
+- Plugin agents: `<plugin>/agents/<agent>.md`, YAML frontmatter (`name, description, tools, mainAgent, subagent`) then the system prompt. [plugins] `plugin/SKILL.md` "Step 3"
+- `agy --agent builder` starts a plugin agent; plugin agents are listed without a prefix. [R1]
+- Skills: `skills/<name>/SKILL.md`, frontmatter `name` and `description` required; the description decides activation. [skills] `skills.json` `{"entries":[{"path":…}]}` scans each entry one level deep; global config allows absolute paths. [json]
+- `disable-model-invocation: true` skills are not listed to the model (agy's own `native_swarm` ships with it; the Home's four never appeared in a Worker's list). [R1]
+- A Worker saw about 130 skills (global and plugin), a per-turn token cost. [R1]
+
+## CLI and projects
+
+- `-p` (`--print`) takes the prompt as its value: put it last. [help] [R1]
+- Without `--new-project`, the session uses `~/.gemini/config/projects/default-cli-project.json`'s folder as first workspace and `cwd`, and the launch folder only second. [R1]
+- `--new-project` makes the launch folder the only workspace and the `cwd`, and leaves a project file in `~/.gemini/config/projects/`; the Runner deletes it when the Worker ends. [R2]
+- `--settings '<json|path>'` applies settings for that session only, never saved. [help] [SB]
+- **`--sandbox` is not applied to unattended Workers.** With `--dangerously-skip-permissions` (with or without `allowNonWorkspaceAccess: false`, `toolPermission: "proceed-in-sandbox"`), `touch $HOME/…` succeeded and `/proc/self/status` showed `NoNewPrivs: 0`. Without skip-permissions, headless agy refuses every command that needs a permission prompt. [R2] [SB]
+
+## tasks-axi (the Backlog tool) [T06]
+
+- Flags go after the command. Pass `--file` (or env `TASKS_AXI_FILE`) on every call, or it picks up a `.tasks.toml` or `backlog.md` from the cwd.
+- Titles are one line; full text goes in `--body`. `--kind` and `--repo` are free-form, never validated. `add` of an existing id is a no-op (`already: true`).
+- Output is TOON; `--json` only on mutations (`list --json` is rejected). Held and blocked items list as `queued`: ask `--fields held,blocked`.
+- `tasks-axi setup hooks` edits `~/.claude`: never run it.
+
+## Unconfirmed
+
+- Whether `.agents/hooks.json` loads when the Worker folder is only the second workspace (run 1's layout). Launch with `--new-project` until tested.
+- Hook exit codes: undocumented. A failing hook is assumed skipped (fail-open), so guild always exits 0 with JSON.
+- `write_file` and other file-write tool names, and their arg keys: only `edit_file` was seen.
+- That agy honours the global `skills.json` entry for the Home's `skills/` (hidden by `disable-model-invocation`, so not yet observable).
+- Stop `terminationReason` values other than `NO_TOOL_CALL`: documented, never seen.
+- Whether `allowNonWorkspaceAccess: false` blocks file tools (not shell) outside the workspace.

@@ -70,8 +70,8 @@ export function runGuild(args: string[], opts: GuildOptions = {}): Promise<Guild
     if (typeof stdin === "number") closeSync(stdin);
     let stdout = "";
     let stderr = "";
-    child.stdout.on("data", (d) => (stdout += d));
-    child.stderr.on("data", (d) => (stderr += d));
+    child.stdout?.on("data", (d) => (stdout += d));
+    child.stderr?.on("data", (d) => (stderr += d));
     child.on("error", fail);
     child.on("close", (code) => done({ code, stdout, stderr, home }));
     child.stdin?.end(opts.input ?? "");

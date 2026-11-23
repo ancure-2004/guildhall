@@ -95,9 +95,11 @@ export function installAgy(ctx: InstallContext, log: InstallLog): void {
     if (typeof version === "string") manifest.version = version;
     manifest.description ??= "Guildhall: Rails as hooks and one agent per Role, installed by `guild adapter install agy`.";
   });
-  log.mergeJson(join(pluginDir, "hooks.json"), (hooks) => {
-    hooks[HOOK_NAME] = rails(ctx);
-  });
+  // No hooks here: the Rails go only into Worker folders (writeWorkerHooks), so
+  // the Master's and the Chief's agy sessions never meet them. Remove the entry
+  // an earlier install wrote; other hooks in the plugin stay.
+  const pluginHooks = join(pluginDir, "hooks.json");
+  if (existsSync(pluginHooks)) log.mergeJson(pluginHooks, (hooks) => void delete hooks[HOOK_NAME]);
   for (const role of roles(ctx)) log.writeFile(join(pluginDir, "agents", `${role}.md`), agentFile(ctx, role));
 
   // Skills: one entry in the global skills.json pointing at the Home's

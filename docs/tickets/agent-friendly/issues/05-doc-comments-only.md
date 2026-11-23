@@ -18,3 +18,4 @@
 
 - The Master chose a local rule (A) over a Check-only script (B, never seen at edit time) and skipping the ban (C), and the stricter "doc comments only" over allowing pointers and disable reasons as separate kinds: one shape, nothing to judge.
 - Cleanup done by two Haiku subagents on disjoint folders, reviewed by the Chief: only comment lines changed; every reason kept as a doc comment; one narration comment deleted (`// closing quote and comma` in `backlog.ts`). Rule switched to error.
+- Review fix: a doc comment directly above a closing `}`, `)` or `]` is reported too, since it explains no code. Edge cases tested: above a closing brace, above another comment, after a shebang, in a `.js` file.

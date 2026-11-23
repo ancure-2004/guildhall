@@ -82,13 +82,14 @@ const docCommentsOnly = {
   },
   create(context) {
     const source = context.sourceCode;
-    /** A doc comment with code, not a blank line or another comment, on the very next line, and nothing before it on its own line. */
+    /** A doc comment with code, not a blank line, another comment or a closing bracket, on the very next line, and nothing before it on its own line. */
     function isDocAbove(comment) {
       if (comment.type !== "Block" || !comment.value.startsWith("*")) return false;
       const before = source.getTokenBefore(comment, { includeComments: true });
       if (before && before.loc.end.line === comment.loc.start.line) return false;
       const after = source.getTokenAfter(comment, { includeComments: true });
-      return Boolean(after) && after.type !== "Block" && after.type !== "Line" && after.loc.start.line === comment.loc.end.line + 1;
+      const closes = after?.type === "Punctuator" && ["}", ")", "]"].includes(after.value);
+      return Boolean(after) && !closes && after.type !== "Block" && after.type !== "Line" && after.loc.start.line === comment.loc.end.line + 1;
     }
     return {
       Program() {

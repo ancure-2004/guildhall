@@ -49,3 +49,16 @@ test("a disable comment does nothing: exceptions live in eslint.config.js", asyn
   const rules = results.flatMap((r) => r.messages).map((m) => m.ruleId);
   assert.ok(rules.includes("no-restricted-imports"), "the restricted import is still reported");
 });
+
+test("edge cases: above a closing brace or another comment is reported; a shebang is fine; .js files are checked", async () => {
+  const aboveBrace = `export function f(): number {\n  return 1;\n  /** stale */\n}\n`;
+  assert.equal((await commentFindings(aboveBrace)).length, 1, "a doc comment above a closing brace explains no code");
+  const aboveComment = `/** first */\n/** second */\nexport const a = 1;\n`;
+  assert.equal((await commentFindings(aboveComment)).length, 1, "only the doc comment touching the code counts");
+  const results = await eslint.lintText(`#!/usr/bin/env node\n/** Run guild. */\nexport const a = 1;\n`, {
+    filePath: join(HOME, "guild/bin/guild.ts"),
+  });
+  assert.deepEqual(results.flatMap((r) => r.messages).filter((m) => m.ruleId === RULE), []);
+  const js = await eslint.lintText(`// narration\nexport const a = 1;\n`, { filePath: join(HOME, "eslint.config.js") });
+  assert.equal(js.flatMap((r) => r.messages).filter((m) => m.ruleId === RULE).length, 1);
+});

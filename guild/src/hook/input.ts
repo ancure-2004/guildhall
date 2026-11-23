@@ -40,3 +40,15 @@ export function readHookInput(stdin: string): HookInput {
     raw: p,
   };
 }
+
+/**
+ * The output that hands `text` back to the Worker as context.
+ * UNCONFIRMED for agy: its docs say PostToolUse "expects `{}`" and document no
+ * feedback field; `injectSteps` is documented for Pre/PostInvocation only. We
+ * send it from PostToolUse anyway (simplest path); ticket 12 checks it reaches
+ * the model. If it doesn't, this is the one place to change (e.g. queue the
+ * text and inject it from a `post-invocation` handler).
+ */
+export function messageToWorker(text: string): Record<string, unknown> {
+  return { injectSteps: [{ systemMessage: { systemMessage: text } }] };
+}

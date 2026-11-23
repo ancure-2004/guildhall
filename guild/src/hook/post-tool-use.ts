@@ -7,10 +7,11 @@
 // root, and the command runs there. Exit 0 = clean. Any other exit = findings
 // on stdout/stderr, one per line, ideally `file:line: message`.
 // No `checks/lint.json` means the Project has no per-edit lint: no output.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, relative, resolve, sep } from "node:path";
 import { projectRoot } from "./allowed-files.ts";
+import { asObject, readJson } from "../json.ts";
 import { messageToWorker, type HookInput } from "./input.ts";
 import type { HookOutput } from "./index.ts";
 import { writeTargets } from "./tool-call.ts";
@@ -44,8 +45,8 @@ export function postToolUse(input: HookInput): HookOutput {
 function readLintCommand(root: string): string[] | undefined {
   const path = join(root, LINT_CONFIG);
   if (!existsSync(path)) return undefined;
-  const command = JSON.parse(readFileSync(path, "utf8")).command;
-  if (!Array.isArray(command) || command.length === 0 || !command.every((a) => typeof a === "string")) {
+  const command = asObject(readJson(path))?.command;
+  if (!Array.isArray(command) || command.length === 0 || !command.every((a): a is string => typeof a === "string")) {
     throw new Error(`${LINT_CONFIG}: "command" must be a non-empty array of strings`);
   }
   return command;
@@ -53,8 +54,8 @@ function readLintCommand(root: string): string[] | undefined {
 
 /** Lint one file; returns its findings, one short line each, paths relative to the Project. */
 function lint(command: string[], root: string, file: string): string[] {
-  const [bin, ...args] = command.map((a) => a.replaceAll("{file}", file));
-  const r = spawnSync(bin!, args, { cwd: root, encoding: "utf8", timeout: LINT_TIMEOUT_MS });
+  const [bin = "", ...args] = command.map((a) => a.replaceAll("{file}", file));
+  const r = spawnSync(bin, args, { cwd: root, encoding: "utf8", timeout: LINT_TIMEOUT_MS });
   if (r.error) return [`${file}: lint could not run (${command[0]}: ${r.error.message})`];
   if (r.status === 0) return [];
   const lines = `${r.stdout}\n${r.stderr}`

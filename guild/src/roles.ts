@@ -1,0 +1,42 @@
+// The Roles' allowed files: roles/<role>.json and the Home-wide roles/home.json.
+// Format and rules: roles/README.md.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { HOME_ROOT } from "./home-root.ts";
+import { asObject, readJson } from "./json.ts";
+
+const ROLES_DIR = join(HOME_ROOT, "roles");
+
+export type DenyRule = { glob: string; reason: string };
+export type RoleFiles = { role: string; allow: string[]; deny: DenyRule[] };
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+}
+
+function denyRules(value: unknown): DenyRule[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((v) => {
+    const o = asObject(v);
+    return o && typeof o.glob === "string" && typeof o.reason === "string" ? [{ glob: o.glob, reason: o.reason }] : [];
+  });
+}
+
+/** Known Roles are the `roles/*.json` files other than home.json. */
+export function loadRole(role: string): RoleFiles | undefined {
+  if (!/^[a-z][a-z-]*$/.test(role) || role === "home") return undefined;
+  const path = join(ROLES_DIR, `${role}.json`);
+  if (!existsSync(path)) return undefined;
+  const data = asObject(readJson(path)) ?? {};
+  return { role, allow: strings(data.allow), deny: denyRules(data.deny) };
+}
+
+/** Denies that apply to every Role, relative to the Home root. */
+export function loadHomeDeny(): DenyRule[] {
+  return denyRules(asObject(readJson(join(ROLES_DIR, "home.json")))?.deny);
+}
+
+/** A known Role with an empty `allow` list may edit no file. */
+export function isReadOnly(role: string): boolean {
+  return loadRole(role)?.allow.length === 0;
+}

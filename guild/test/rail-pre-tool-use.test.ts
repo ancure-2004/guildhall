@@ -68,6 +68,16 @@ test("the Backlog is denied even when the Worker works in the Home itself", asyn
   assertDenied(d, /Backlog/);
 });
 
+test("every Role is denied the Home's own machinery, even when working in the Home", async () => {
+  const machinery = ["roles/builder.json", "playbooks/feature.md", "guild/src/cli.ts", "adapters/agy/install.ts", "skills/tdd/SKILL.md"];
+  for (const role of ROLES) {
+    for (const file of machinery) {
+      assertDenied(await edit(role, join(HOME_ROOT, file)), /Home's machinery/);
+    }
+  }
+  assertDenied(await preToolUse("builder", "write_to_file", { TargetFile: "guild/src/cli.ts" }, HOME_ROOT), /Home's machinery/);
+});
+
 test("a Check-maker may edit Checks and tests but not product code or the Verifier", async () => {
   assert.equal((await edit("check-maker", join(project.dir, "eslint.config.js"))).decision, "allow");
   assert.equal((await edit("check-maker", join(project.dir, "src/app.test.ts"))).decision, "allow");
@@ -121,6 +131,22 @@ test("unreadable hook input is denied, still exiting 0 with one JSON line", asyn
   const r = await runGuild(["hook", "pre-tool-use"], { input: "not json", env: { GUILD_ROLE: "builder" } });
   assert.equal(r.code, 0);
   assertDenied(JSON.parse(r.stdout), /could not read the hook input/);
+});
+
+const run = (role: string | undefined, command: string) =>
+  preToolUse(role, "run_command", { CommandLine: command, Cwd: project.dir });
+
+test("every Role is denied a shell command that touches the Backlog or runs tasks-axi", async () => {
+  for (const role of ROLES) {
+    assertDenied(await run(role, `cat ${join(HOME_ROOT, "backlog/backlog.md")}`), /Backlog/);
+    assertDenied(await run(role, "sed -i 's/todo/done/' backlog/backlog.md"), /Backlog/);
+    assertDenied(await run(role, "tasks-axi done rq-1 --file x.md"), /Backlog/);
+  }
+});
+
+test("other shell commands get no opinion", async () => {
+  assert.deepEqual(await run("builder", "npm test"), {});
+  assert.deepEqual(await preToolUse("reviewer", "run_command", { CommandLine: "git log --oneline" }), {});
 });
 
 test("an unknown hook event exits 1 and names the known ones", async () => {

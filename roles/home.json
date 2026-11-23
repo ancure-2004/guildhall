@@ -1,5 +1,10 @@
 {
   "deny": [
-    { "glob": "backlog/**", "reason": "the Backlog holds your Ticket; only guild may change it" }
+    { "glob": "backlog/**", "reason": "the Backlog holds your Ticket; only guild may change it" },
+    { "glob": "roles/**", "reason": "Roles are the Home's machinery, built in Claude Code during the pilot, not by Workers" },
+    { "glob": "playbooks/**", "reason": "Playbooks are the Home's machinery, built in Claude Code during the pilot, not by Workers" },
+    { "glob": "guild/**", "reason": "guild is the Home's machinery, built in Claude Code during the pilot, not by Workers" },
+    { "glob": "adapters/**", "reason": "Adapters are the Home's machinery, built in Claude Code during the pilot, not by Workers" },
+    { "glob": "skills/**", "reason": "the Home's skills are the Home's machinery, built in Claude Code during the pilot, not by Workers" }
   ]
 }

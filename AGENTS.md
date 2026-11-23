@@ -65,7 +65,7 @@ Build order and what's next: the spec's "Build order" and `docs/tickets/<day>/RE
 
 ## Agent skills
 
-### Issue tracker
+### Build tickets
 
 Local markdown: build tickets live in `docs/tickets/<feature>/issues/`, specs in `docs/specs/`. See `docs/agents/issue-tracker.md`.
 

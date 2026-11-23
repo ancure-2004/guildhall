@@ -166,7 +166,7 @@ Guildhall is a Home repo the Master opens every day. It holds shared skills, Rol
 ## Out of Scope
 
 - Building or forking a harness (Cloudroom-style), and any use of the subscription login outside official harnesses.
-- Adapters other than agy (Claude Code, Codex, opencode, pi) during the pilot.
+- Adapters other than agy (Claude Code, Codex, opencode, pi) during the pilot. Exception: linking the Home's skills into Claude Code, where the Home itself is built.
 - CI for herald. It comes later, when herald is in daily use. CI for the full verification tier is the future path off the laptop.
 - Automatic merging, and automatic raising of concurrency.
 - Outer-loop triggers (Slack, Sentry, issue trackers starting work).

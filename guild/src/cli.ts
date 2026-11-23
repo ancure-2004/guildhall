@@ -1,10 +1,9 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { backlogCommands } from "./backlog.ts";
 import { hookCommand } from "./hook/index.ts";
 import { adapterCommand } from "./adapter.ts";
-
-const HOME_ROOT = join(import.meta.dirname, "../..");
+import { HOME_ROOT } from "./home-root.ts";
+import { asObject, readJson } from "./json.ts";
 
 /**
  * One top-level `guild` command. Later tickets add theirs to COMMANDS
@@ -26,8 +25,8 @@ const COMMANDS: Command[] = [
 ];
 
 function version(): string {
-  const pkg = JSON.parse(readFileSync(join(HOME_ROOT, "package.json"), "utf8"));
-  return pkg.version;
+  const version = asObject(readJson(join(HOME_ROOT, "package.json")))?.version;
+  return typeof version === "string" ? version : "unknown";
 }
 
 function help(): string {

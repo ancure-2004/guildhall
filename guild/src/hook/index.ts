@@ -81,8 +81,10 @@ export const hookCommand: Command = {
       return 0;
     }
     let output: HookOutput;
-    const stdin = await readStdin();
+    // Reading is inside the try too: a stdin that fails to read still gets an answer.
+    let stdin = "";
     try {
+      stdin = await readStdin();
       output = await handler(readHookInput(stdin));
     } catch (err) {
       console.error(`guild hook ${event}: ${err instanceof Error ? err.message : String(err)}`);

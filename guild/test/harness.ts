@@ -1,7 +1,7 @@
 // Shared test harness. Tests drive `guild` only as a subprocess (the Seam),
 // against a fixture Project and the stub Adapter. No network, no agy.
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { HOME_ROOT } from "../src/home-root.ts";
@@ -49,6 +49,8 @@ export type GuildOptions = {
   env?: Record<string, string>;
   /** Written to guild's stdin (e.g. hook JSON). */
   input?: string;
+  /** Give guild a stdin that fails when read (a write-only file), instead of `input`. */
+  unreadableStdin?: boolean;
 };
 
 /**
@@ -58,19 +60,21 @@ export type GuildOptions = {
 export function runGuild(args: string[], opts: GuildOptions = {}): Promise<GuildResult> {
   const home = opts.env?.HOME ?? tempDir("guild-home-");
   const env = { ...process.env, ...isolatedEnv(home), ...opts.env };
+  const stdin = opts.unreadableStdin ? openSync(join(tempDir("guild-stdin-"), "write-only"), "w") : "pipe";
   return new Promise((done, fail) => {
     const child = spawn(process.execPath, [GUILD_BIN, ...args], {
       cwd: opts.cwd ?? HOME_ROOT,
       env,
-      stdio: ["pipe", "pipe", "pipe"],
+      stdio: [stdin, "pipe", "pipe"],
     });
+    if (typeof stdin === "number") closeSync(stdin);
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (d) => (stdout += d));
     child.stderr.on("data", (d) => (stderr += d));
     child.on("error", fail);
     child.on("close", (code) => done({ code, stdout, stderr, home }));
-    child.stdin.end(opts.input ?? "");
+    child.stdin?.end(opts.input ?? "");
   });
 }
 

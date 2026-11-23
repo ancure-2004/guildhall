@@ -169,6 +169,13 @@ test("unreadable hook input is denied, still exiting 0 with one JSON line", asyn
   assertDenied(JSON.parse(r.stdout), /could not read the hook input/);
 });
 
+test("a stdin that fails to read is denied too, still exiting 0 with one JSON line", async () => {
+  const r = await runGuild(["hook", "pre-tool-use"], { unreadableStdin: true, env: { GUILD_ROLE: "builder", GUILD_TICKET: "T-1" } });
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.stdout.trim().split("\n").length, 1, `stdout must be one JSON line, got: ${r.stdout}`);
+  assertDenied(JSON.parse(r.stdout), /could not read the hook input/);
+});
+
 const run = (role: string | undefined, command: string) =>
   preToolUse(role, "run_command", { CommandLine: command, Cwd: project.dir });
 

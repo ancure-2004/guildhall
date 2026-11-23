@@ -8,6 +8,7 @@ import type { Command } from "../cli.ts";
 import { readHookInput, type HookInput } from "./input.ts";
 import { preToolUse } from "./pre-tool-use.ts";
 import { postToolUse } from "./post-tool-use.ts";
+import { stop } from "./stop.ts";
 
 /** What a handler answers; printed as-is. `{}` means "no opinion". */
 export type HookOutput = Record<string, unknown>;
@@ -18,6 +19,7 @@ export type HookHandler = (input: HookInput) => HookOutput | Promise<HookOutput>
 const HANDLERS: Record<string, HookHandler> = {
   "pre-tool-use": preToolUse,
   "post-tool-use": postToolUse,
+  stop,
 };
 
 /** Answer when the hook input can't be used at all, per event. */

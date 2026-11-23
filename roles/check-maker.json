@@ -1,0 +1,24 @@
+{
+  "role": "check-maker",
+  "allow": [
+    "**/eslint.config.*",
+    "**/.eslintrc*",
+    "**/ruff.toml",
+    "**/.ruff.toml",
+    "**/pyproject.toml",
+    "**/tsconfig*.json",
+    "**/mypy.ini",
+    "**/sgconfig.yml",
+    "checks/**",
+    "**/tests/**",
+    "**/__tests__/**",
+    "**/test_*.py",
+    "**/*_test.py",
+    "**/*.test.*",
+    "**/*.spec.*"
+  ],
+  "deny": [
+    { "glob": "verifier/**", "reason": "only a Verifier-keeper Ticket may change the Verifier" },
+    { "glob": "**/skills/verify-*/**", "reason": "only a Verifier-keeper Ticket may change the Verifier" }
+  ]
+}

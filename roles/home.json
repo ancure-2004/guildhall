@@ -1,0 +1,5 @@
+{
+  "deny": [
+    { "glob": "backlog/**", "reason": "the Backlog holds your Ticket; only guild may change it" }
+  ]
+}

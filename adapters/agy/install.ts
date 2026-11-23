@@ -2,6 +2,7 @@
  * agy Adapter (tickets 10, 14). Everything agy-specific lives here.
  * - installAgy: the Role agents in the global plugin, and the skills.
  * - writeAgyWorkerHooks: the Rails, as workspace hooks in one Worker's folder.
+ * - writeAgyHomeHooks: the Chief's Backlog Rail, as workspace hooks in the Home (ticket 07).
  *
  * agy's file formats (hooks, plugins, agents, skills) are in adapters/agy/FACTS.md.
  * - Plugin: `~/.gemini/config/plugins/<dir>/plugin.json` marks the folder
@@ -70,6 +71,28 @@ export function writeAgyWorkerHooks(ctx: WorkerHooksContext, workerDir: string, 
   hideFromGit(root, WORKER_HOOKS_FILE, log);
   log.mergeJson(join(root, WORKER_HOOKS_FILE), (hooks) => {
     hooks[HOOK_NAME] = rails(ctx);
+  });
+}
+
+/** The hook name of the Chief's Backlog Rail inside the Home's hooks.json. */
+const HOME_HOOK_NAME = "guild-home";
+
+/** Only tools that write files or run a shell: read tools never meet the Rail, so they keep agy's normal flow. */
+const CHIEF_RAIL_TOOLS = `^(${[...AGY_TOOLS.fileWrite, ...AGY_TOOLS.shell].join("|")})$`;
+
+/**
+ * Write the Chief's Backlog Rail into the Home as agy workspace hooks:
+ * `<home>/.agents/hooks.json`, merged with what is there and hidden from git.
+ * agy loads it in every session whose first workspace is the Home, which is
+ * every plain `agy` when the Home is agy's default project (see adapters/agy/FACTS.md).
+ */
+export function writeAgyHomeHooks(ctx: WorkerHooksContext, homeDir: string, log: InstallLog): void {
+  const root = checkoutRoot(homeDir);
+  hideFromGit(root, WORKER_HOOKS_FILE, log);
+  const bin = join(ctx.homeRoot, "guild/bin/guild.ts");
+  const handler = { type: "command", command: `${shellQuote(process.execPath)} ${shellQuote(bin)} home-rail agy`, timeout: 10 };
+  log.mergeJson(join(root, WORKER_HOOKS_FILE), (hooks) => {
+    hooks[HOME_HOOK_NAME] = { PreToolUse: [{ matcher: CHIEF_RAIL_TOOLS, hooks: [handler] }] };
   });
 }
 

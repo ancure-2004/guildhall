@@ -2,7 +2,7 @@
 
 Confirmed only (agy 1.5.15). Each fact cites its source; a fact with no source belongs under "Unconfirmed". When agy behaves differently, fix the fact here with the new evidence in the same diff as the code change.
 
-Sources: docs under `~/.gemini/antigravity-cli/builtin/skills/`: **[hooks]** `agy-customizations/docs/hooks.md`, **[plugins]** `agy-customizations/docs/plugins.md`, **[json]** `agy-customizations/docs/json_configs.md`, **[skills]** `agy-customizations/docs/skills.md`, **[cust]** `agy-customizations/SKILL.md`, **[migrate]** `migrate-agent-settings/SKILL.md`. **[help]** `agy --help`. **[R1]**, **[R2]**, **[SB]**, **[LN]**: ticket 12's Run 1, Run 2, Sandbox follow-up and Lint notes check (`docs/tickets/day-1/issues/12-manual-agy-smoke.md`). **[T06]**: ticket 06 Comments (tasks-axi runs).
+Sources: docs under `~/.gemini/antigravity-cli/builtin/skills/`: **[hooks]** `agy-customizations/docs/hooks.md`, **[plugins]** `agy-customizations/docs/plugins.md`, **[json]** `agy-customizations/docs/json_configs.md`, **[skills]** `agy-customizations/docs/skills.md`, **[cust]** `agy-customizations/SKILL.md`, **[migrate]** `migrate-agent-settings/SKILL.md`. **[help]** `agy --help`. **[R1]**, **[R2]**, **[SB]**, **[LN]**: ticket 12's Run 1, Run 2, Sandbox follow-up and Lint notes check (`docs/tickets/day-1/issues/12-manual-agy-smoke.md`). **[T06]**: ticket 06 Comments (tasks-axi runs). **[CH]**: the Chief's Backlog Rail check, 2026-11-24 (`docs/tickets/agent-friendly/issues/07-chief-backlog-rail.md`).
 
 ## Hook files and loading
 
@@ -10,6 +10,7 @@ Sources: docs under `~/.gemini/antigravity-cli/builtin/skills/`: **[hooks]** `ag
 - Locations: global `~/.gemini/config/hooks.json`; plugin root `<plugin>/hooks.json` (runtime reads only the root, not `hooks/hooks.json`) [plugins]; workspace `.agents/hooks.json` (also `.agent/`, `_agents/`, `_agent/`), found by walking from the cwd up to the repo root. [cust]
 - An enabled plugin's hooks run in every agy session, the Master's included [plugins] [R1]; so the Rails live only in `<worker>/.agents/hooks.json`.
 - Workspace `.agents/hooks.json` loads and runs when the Worker folder is the only workspace (`--new-project`). [R2]
+- It also loads in a plain `agy` started in a folder that is agy's default project (`default-cli-project.json` points at it): the Home's `.agents/hooks.json` ran, and its PreToolUse `deny` reason reached the model word for word. [CH]
 - **Hooks are read once, at session start.** Setting `"enabled": false` mid-run changed nothing. [R2]
 - PreToolUse/PostToolUse take `[{matcher, hooks: [handler]}]` (`matcher` = regex on tool name; `*` or `""` = all); SessionStart, PreInvocation, PostInvocation, Stop take `[handler]`. Handler: `type: "command"`, `command` (run via `sh -c`, `~` expanded, working dir = folder holding `hooks.json`), `timeout` seconds (default 30). [hooks]
 - Hooks run under `--dangerously-skip-permissions`. [R1]
@@ -33,6 +34,7 @@ Sources: docs under `~/.gemini/antigravity-cli/builtin/skills/`: **[hooks]** `ag
 ## Hook answers (stdout JSON)
 
 - **PreToolUse needs a `decision`.** `{}` is read as deny: every tool was blocked. `allow` approves without asking; `deny` blocks and its `reason` reaches the model word for word. Also `ask`, `force_ask`. [hooks] [R1]
+- Under the `AGENT_PERMISSION_PRESET_TURBO` permission preset, `ask` let `run_command` and a file write run with no prompt, as that preset does anyway. [CH] (Under a stricter preset: see Unconfirmed.)
 - **PostToolUse: `injectSteps` is ignored.** Docs expect `{}`; findings returned there never reached the model. [hooks] [R2]
 - **PostInvocation delivers `injectSteps`** (`[{systemMessage: {systemMessage: "<text>"}}]`); the model quoted it word for word. Runs after a turn's tool calls, before the next model call. SessionStart and PreInvocation accept `injectSteps` too. [hooks] [LN]
 - Stop: `{"decision":"continue","reason":…}` blocks the stop and re-enters the loop with the reason as a system message; anything else lets it stop. `continuationActive` is `true` inside such a continuation. [hooks]
@@ -63,6 +65,7 @@ Sources: docs under `~/.gemini/antigravity-cli/builtin/skills/`: **[hooks]** `ag
 
 ## Unconfirmed
 
+- Whether PreToolUse `ask` keeps the normal permission prompt under a preset stricter than TURBO, or acts like `allow`. The Chief's Backlog Rail answers `ask`; retest it when the preset changes.
 - Whether `.agents/hooks.json` loads when the Worker folder is only the second workspace (run 1's layout). Launch with `--new-project` until tested.
 - Hook exit codes: undocumented. A failing hook is assumed skipped (fail-open), so guild always exits 0 with JSON.
 - `write_file` and other file-write tool names, and their arg keys: only `edit_file` was seen.

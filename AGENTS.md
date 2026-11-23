@@ -21,7 +21,7 @@ You are the Master's planning partner in this Home. Your work:
 
 - Add a Request: `guild request add "<the Master's words>" --project <name|home>`. One Request per ask, tagged with its Project or `home`.
 - See the day: `guild today` (also runs from any terminal at zero tokens).
-- `guild` is the only way into the Backlog (`backlog/`, private). Rails deny direct edits: `guild hook` for Workers, `guild home-rail` for the Chief in Claude Code (`.claude/settings.json`). Not yet for the Chief in agy.
+- `guild` is the only way into the Backlog (`backlog/`, private). Rails deny direct edits: `guild hook` for Workers, `guild home-rail` for the Chief (Claude Code: `.claude/settings.json`; agy: the Home's `.agents/hooks.json`, written by `guild adapter home-hooks agy <Home>`).
 - Full command list: `npm exec guild -- --help`.
 
 ## Projects

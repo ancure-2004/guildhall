@@ -4,6 +4,20 @@ import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
+// The seam (spec, Testing Decisions): tests drive `guild` only through guild/test/harness.ts,
+// so a test file may not import guild/src or adapters/ itself (examples: checks/seam-rule.test.ts).
+const seamRule = [
+  "error",
+  {
+    patterns: [
+      {
+        regex: "(^|/)(src|adapters)(/|$)",
+        message: "Tests go through the guild seam: import from ./harness.ts, not guild/src or adapters/.",
+      },
+    ],
+  },
+];
+
 export default defineConfig(
   { ignores: ["node_modules/", "projects/", "state/", "backlog/", "evidence/", ".claude/"] },
   {
@@ -19,5 +33,10 @@ export default defineConfig(
         { allowForKnownSafeCalls: [{ from: "package", package: "node:test", name: ["test", "describe", "it"] }] },
       ],
     },
+  },
+  {
+    files: ["guild/test/**/*.ts"],
+    ignores: ["guild/test/harness.ts", "guild/test/fixtures/**"],
+    rules: { "no-restricted-imports": seamRule },
   },
 );

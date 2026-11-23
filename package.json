@@ -13,7 +13,7 @@
   "scripts": {
     "typecheck": "node node_modules/typescript7/bin/tsc -p .",
     "lint": "eslint .",
-    "test": "npm run typecheck && npm run lint && node --test --test-isolation=none \"guild/test/**/*.test.ts\""
+    "test": "npm run typecheck && npm run lint && node --test --test-isolation=none \"guild/test/**/*.test.ts\" \"checks/**/*.test.ts\""
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

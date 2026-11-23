@@ -1,0 +1,10 @@
+#!/bin/sh
+# Guardrail: no commit unless the whole check passes (typecheck, lint, tests).
+# Wired by `npm install` (the prepare script sets core.hooksPath to .githooks).
+cd "$(git rev-parse --show-toplevel)" || exit 1
+# git exports GIT_INDEX_FILE and friends to hooks; the tests' fixture repos must not inherit them.
+unset $(git rev-parse --local-env-vars)
+if ! npm test --silent; then
+  echo "pre-commit: npm test failed; commit blocked. Fix the code, never the Check." >&2
+  exit 1
+fi

@@ -15,7 +15,7 @@ grep -n TODO "$1" | cut -d: -f1 | while read -r n; do echo "$1:$n: no TODOs left
 exit 0
 `;
 
-function lintedProject(lintConfig: unknown | null = { command: ["sh", "checks/fake-lint.sh", "{file}"] }): FixtureProject {
+function lintedProject(lintConfig: unknown = { command: ["sh", "checks/fake-lint.sh", "{file}"] }): FixtureProject {
   return createFixtureProject({
     files: {
       "src/app.ts": "export {};\n",
@@ -39,13 +39,16 @@ test.beforeEach(() => {
   conv = newConversation();
 });
 
+/** A hook's answer: `{}`, or post-invocation's injected system message. */
+type HookAnswer = { injectSteps?: { systemMessage?: { systemMessage?: unknown } }[] };
+
 /** Run one hook; assert it exited 0 and printed exactly one JSON line; return the answer. */
-async function hook(event: string, input: string, env: Record<string, string>): Promise<Record<string, any>> {
+async function hook(event: string, input: string, env: Record<string, string>): Promise<HookAnswer> {
   const r = await runGuild(["hook", event], { cwd: project.dir, input, env });
   assert.equal(r.code, 0, r.stderr);
   const lines = r.stdout.trim().split("\n");
   assert.equal(lines.length, 1, `stdout must be one JSON line, got: ${r.stdout}`);
-  return JSON.parse(lines[0]);
+  return JSON.parse(lines[0]) as HookAnswer;
 }
 
 /**
@@ -57,7 +60,7 @@ function postToolUse(
   tool: string,
   args: Record<string, unknown>,
   opts: { agyCwd?: string; projectDir?: string; conversationId?: string } = {},
-): Promise<Record<string, any>> {
+): Promise<HookAnswer> {
   const agyCwd = opts.agyCwd ?? p.dir;
   const payload = {
     conversationId: opts.conversationId ?? conv,
@@ -71,7 +74,7 @@ function postToolUse(
 }
 
 /** agy's PostInvocation (after the turn's tool calls finish, before the next model call), in the Worker folder `p`. */
-function postInvocation(conversationId = conv, env: Record<string, string> = WORKER_ENV, p: FixtureProject = project): Promise<Record<string, any>> {
+function postInvocation(conversationId = conv, env: Record<string, string> = WORKER_ENV, p: FixtureProject = project): Promise<HookAnswer> {
   const payload = { conversationId, hookEventName: "PostInvocation", cwd: p.dir, invocationNum: 3, initialNumSteps: 10 };
   return hook("post-invocation", JSON.stringify(payload), { ...env, GUILD_PROJECT_DIR: p.dir });
 }
@@ -81,8 +84,8 @@ async function feedback(conversationId = conv, p: FixtureProject = project): Pro
   const out = await postInvocation(conversationId, WORKER_ENV, p);
   if (Object.keys(out).length === 0) return undefined;
   assert.equal(out.injectSteps?.length, 1, `findings arrive as one system message, got ${JSON.stringify(out)}`);
-  const text = out.injectSteps[0].systemMessage?.systemMessage;
-  assert.equal(typeof text, "string", "agy's systemMessage step needs a nested object");
+  const text = out.injectSteps?.[0]?.systemMessage?.systemMessage;
+  assert.ok(typeof text === "string", "agy's systemMessage step needs a nested object");
   return text;
 }
 

@@ -3,21 +3,19 @@
 // skills into Claude Code. Always run against a fresh temp HOME; agy never runs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { HOME_ROOT, runGuild, tempDir } from "./harness.ts";
 
 const PLUGIN = ".gemini/config/plugins/guildhall";
 
-function readJson(path: string): any {
-  return JSON.parse(readFileSync(path, "utf8"));
+/** Parse a JSON file as the shape the test expects. */
+function readJson<T>(path: string): T {
+  return JSON.parse(readFileSync(path, "utf8")) as T;
 }
 
-/** Run one registered hook command the way agy does (`sh -c`, cwd = folder of hooks.json). */
-function runHookCommand(command: string, cwd: string, input: string, env: Record<string, string>) {
-  return spawnSync("sh", ["-c", command], { cwd, input, encoding: "utf8", env: { ...process.env, ...env } });
-}
+type SkillsJson = { entries: { path: string }[] };
+type Manifest = { version: string; description: string };
 
 test("install leaves no guild hooks in the global plugin, keeps the Role agents, and removes a guild hook an earlier install left", async () => {
   const home = tempDir("guild-home-");
@@ -70,7 +68,7 @@ test("install points agy at the Home's skills and links them into Claude Code as
   const r = await runGuild(["adapter", "install", "agy"]);
   assert.equal(r.code, 0, r.stderr);
 
-  const skillsJson = readJson(join(r.home, ".gemini/config/skills.json"));
+  const skillsJson = readJson<SkillsJson>(join(r.home, ".gemini/config/skills.json"));
   assert.deepEqual(skillsJson, { entries: [{ path: join(HOME_ROOT, "skills") }] });
 
   const claudeSkills = join(r.home, ".claude/skills");
@@ -105,7 +103,7 @@ test("install merges into the Master's own config and never replaces what isn't 
   assert.ok(existsSync(join(home, ".claude/skills/no-mistakes")));
 
   assert.equal(readFileSync(join(home, ".gemini/config/hooks.json"), "utf8"), globalHooks);
-  assert.deepEqual(readJson(join(home, ".gemini/config/skills.json")).entries, [
+  assert.deepEqual(readJson<SkillsJson>(join(home, ".gemini/config/skills.json")).entries, [
     { path: "~/my-skills" },
     { path: join(HOME_ROOT, "skills") },
   ]);
@@ -150,8 +148,8 @@ test("a second install changes nothing and says so", async () => {
 
 test("the installed plugin carries the Home's version, so `agy plugin validate --strict` passes", async () => {
   const r = await runGuild(["adapter", "install", "agy"]);
-  const manifest = readJson(join(r.home, ".gemini/config/plugins/guildhall/plugin.json"));
-  const pkg = JSON.parse(readFileSync(join(HOME_ROOT, "package.json"), "utf8"));
+  const manifest = readJson<Manifest>(join(r.home, ".gemini/config/plugins/guildhall/plugin.json"));
+  const pkg = readJson<{ version: string }>(join(HOME_ROOT, "package.json"));
   assert.equal(manifest.version, pkg.version);
 });
 
@@ -162,7 +160,7 @@ test("the plugin describes what it holds now (Role agents, no hooks), replacing 
   writeFileSync(manifestPath, JSON.stringify({ name: "guildhall", description: "Guildhall: Rails as hooks and one agent per Role" }));
   const r = await runGuild(["adapter", "install", "agy"], { env: { HOME: home } });
   assert.equal(r.code, 0, r.stderr);
-  const { description } = readJson(manifestPath);
+  const { description } = readJson<Manifest>(manifestPath);
   assert.match(description, /one agent per Role/);
   assert.doesNotMatch(description, /hooks|Rails/);
 });

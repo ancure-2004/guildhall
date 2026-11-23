@@ -7,7 +7,7 @@ import { globMatch } from "./glob.ts";
 import { HOME_ROOT } from "../home-root.ts";
 import { loadHomeDeny, loadRole } from "../roles.ts";
 
-export type Verdict = { allowed: true } | { allowed: false; reason: string };
+export type WriteVerdict = { allowed: true } | { allowed: false; reason: string };
 
 /** Resolve symlinks on the longest existing prefix, so a link can't smuggle a path in or out. */
 function realish(path: string): string {
@@ -39,7 +39,7 @@ export function projectRoot(cwd: string): string {
  * May `role` write `file`? Order: Home-wide denies (the Backlog), then the
  * Project boundary, then the Role's denies, then the Role's allows.
  */
-export function judgeWrite(role: string | undefined, file: string, cwd: string): Verdict {
+export function judgeWrite(role: string | undefined, file: string, cwd: string): WriteVerdict {
   const path = realish(resolve(cwd, file));
   const fromHome = inside(realish(HOME_ROOT), path);
   if (fromHome !== undefined) {

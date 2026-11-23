@@ -18,22 +18,38 @@ export type Command = {
   run(args: string[]): Promise<number> | number;
 };
 
-const COMMANDS_DIR = join(import.meta.dirname, "commands");
+/** The commands folder; GUILD_COMMANDS_DIR replaces it in tests. */
+function commandsDir(): string {
+  return process.env.GUILD_COMMANDS_DIR || join(import.meta.dirname, "commands");
+}
 
-/** Every command file, sorted by name. A file that isn't a Command named after it is an error naming the file. */
+/** The Command in one file, or why the file is not one. */
+async function loadCommand(dir: string, file: string): Promise<Command | string> {
+  const name = file.slice(0, -".ts".length);
+  try {
+    const mod = (await import(pathToFileURL(join(dir, file)).href)) as { default?: Partial<Command> };
+    const command = mod.default;
+    if (command?.name === name && typeof command.run === "function") return command as Command;
+    return `must default-export the Command named "${name}"`;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
+/**
+ * Every command file, sorted by name. A bad file is skipped with a stderr line
+ * naming it, so it breaks only itself and never the Rails in `guild hook`.
+ */
 async function loadCommands(): Promise<Command[]> {
-  const files = readdirSync(COMMANDS_DIR).filter((f) => f.endsWith(".ts")).sort();
-  return Promise.all(
-    files.map(async (file) => {
-      const name = file.slice(0, -".ts".length);
-      const mod = (await import(pathToFileURL(join(COMMANDS_DIR, file)).href)) as { default?: Partial<Command> };
-      const command = mod.default;
-      if (command?.name !== name || typeof command.run !== "function") {
-        throw new Error(`guild/src/commands/${file} must default-export the Command named "${name}"`);
-      }
-      return command as Command;
-    }),
-  );
+  const dir = commandsDir();
+  const files = readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".d.ts")).sort();
+  const loaded = await Promise.all(files.map((file) => loadCommand(dir, file)));
+  const commands: Command[] = [];
+  loaded.forEach((result, i) => {
+    if (typeof result === "string") console.error(`guild: skipped commands/${files[i]}: ${result}`);
+    else commands.push(result);
+  });
+  return commands;
 }
 
 function version(): string {

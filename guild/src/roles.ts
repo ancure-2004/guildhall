@@ -22,9 +22,12 @@ function denyRules(value: unknown): DenyRule[] {
   });
 }
 
-/** Known Roles are the `roles/*.json` files other than home.json. */
+/** The shared deny files in roles/, which are not Roles. */
+const NOT_ROLES = new Set(["home", "project"]);
+
+/** Known Roles are the `roles/*.json` files other than home.json and project.json. */
 export function loadRole(role: string): RoleFiles | undefined {
-  if (!/^[a-z][a-z-]*$/.test(role) || role === "home") return undefined;
+  if (!/^[a-z][a-z-]*$/.test(role) || NOT_ROLES.has(role)) return undefined;
   const path = join(ROLES_DIR, `${role}.json`);
   if (!existsSync(path)) return undefined;
   const data = asObject(readJson(path)) ?? {};
@@ -34,6 +37,11 @@ export function loadRole(role: string): RoleFiles | undefined {
 /** Denies that apply to every Role, relative to the Home root. */
 export function loadHomeDeny(): DenyRule[] {
   return denyRules(asObject(readJson(join(ROLES_DIR, "home.json")))?.deny);
+}
+
+/** Denies that apply to every Role, relative to the Project root (roles/project.json). */
+export function loadProjectDeny(): DenyRule[] {
+  return denyRules(asObject(readJson(join(ROLES_DIR, "project.json")))?.deny);
 }
 
 /** A known Role with an empty `allow` list may edit no file. */

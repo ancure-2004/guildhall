@@ -5,4 +5,5 @@ Role files: one short file per Role (Builder, Check-maker, Verifier-keeper, Revi
 - `<role>.md` is the Role's instructions; `<role>.json` is its allowed files: `{ "role", "allow": [glob], "deny": [{ "glob", "reason" }] }`.
 - Globs are relative to the Project root, use `/`, match dotfiles, and `**` crosses folders (`**/x` also matches `x` at the root).
 - A write is allowed only if it matches an `allow` glob and no `deny` glob. The first matching `deny` gives the one-line reason; a path that matches no `allow` glob is denied as outside the Role. An empty `allow` means read-only.
+- `project.json` holds `deny` entries relative to the Project root that apply to every Role, checked before the Role's own `deny`. It denies `.agents/hooks.json`, the guard file `guild adapter worker-hooks` writes into each Worker's folder.
 - `home.json` holds `deny` entries relative to the Home root; they apply to every Role, on top of the Role's own lists. It denies the Backlog and the Home's own machinery (`roles/`, `playbooks/`, `guild/`, `adapters/`, `skills/`), since the Home is built in Claude Code during the pilot (spec "Who builds").

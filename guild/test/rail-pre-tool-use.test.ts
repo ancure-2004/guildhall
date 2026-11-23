@@ -85,6 +85,14 @@ test("every Role is denied the Home's own machinery, even when working in the Ho
   assertDenied(await preToolUse("builder", "write_to_file", { TargetFile: "guild/src/cli.ts" }, HOME_ROOT), /Home's machinery/);
 });
 
+test("every Role is denied editing the Worker folder's guard file .agents/hooks.json, but not .agents/skills", async () => {
+  for (const role of ROLES) {
+    assertDenied(await edit(role, join(project.dir, ".agents/hooks.json")), /guard/);
+    assertDenied(await preToolUse(role, "edit_file", { Path: ".agents/hooks.json" }), /guard/);
+  }
+  assert.equal((await edit("builder", join(project.dir, ".agents/skills/deploy/SKILL.md"))).decision, "allow");
+});
+
 test("a Check-maker may edit Checks and tests but not product code or the Verifier", async () => {
   assert.equal((await edit("check-maker", join(project.dir, "eslint.config.js"))).decision, "allow");
   assert.equal((await edit("check-maker", join(project.dir, "src/app.test.ts"))).decision, "allow");

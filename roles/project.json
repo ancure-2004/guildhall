@@ -1,0 +1,5 @@
+{
+  "deny": [
+    { "glob": ".agents/hooks.json", "reason": "this is the guard file that runs the Rails in your folder; no Worker may change it" }
+  ]
+}

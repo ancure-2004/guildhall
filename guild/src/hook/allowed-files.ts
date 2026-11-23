@@ -4,7 +4,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { globMatch } from "./glob.ts";
 import { HOME_ROOT } from "../home-root.ts";
-import { loadHomeDeny, loadRole } from "../roles.ts";
+import { loadHomeDeny, loadProjectDeny, loadRole } from "../roles.ts";
 
 export type WriteVerdict = { allowed: true } | { allowed: false; reason: string };
 
@@ -62,7 +62,7 @@ export function judgeWrite(role: string | undefined, file: string, projectDir: s
   if (!files) return { allowed: false, reason: `unknown Role "${role}" (GUILD_ROLE), so every write is blocked` };
   const rel = inside(root, path);
   if (rel === undefined) return { allowed: false, reason: `${path} is outside the Project (${root}); only edit files inside it` };
-  const rule = files.deny.find((d) => globMatch(d.glob, rel));
+  const rule = [...loadProjectDeny(), ...files.deny].find((d) => globMatch(d.glob, rel));
   if (rule) return { allowed: false, reason: `${rel}: ${rule.reason}` };
   if (files.allow.length === 0) return { allowed: false, reason: `${rel}: the ${role} Role is read-only; it may not edit files` };
   if (!files.allow.some((g) => globMatch(g, rel))) {

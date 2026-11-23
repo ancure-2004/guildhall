@@ -1,12 +1,16 @@
 // The Gate entry point (ADR 0002): where a Worker's "I'm done" goes.
-// **Day 1 stub:** it only records "gate requested" for the Ticket in the Home's
-// gitignored state/ folder and returns. The real Gate (Day 3) runs the Verifier
-// and Seam tests itself and decides pass or fail by script.
+// Day 1 check (ticket 13): every file the Worker's checkout changed since its
+// base commit must be inside its Role's allowed files, judged by the same code
+// as Rail 1 (judgeWrite). This catches every route a file could change by,
+// shell included. Otherwise it only records "gate requested"; the real Gate
+// (Day 3) also runs the Verifier and Seam tests and decides pass or fail by script.
 // Nothing the Worker says is passed in here, so a Worker's own claim of
 // verification can never become a recorded pass.
 import { appendFileSync, mkdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { HOME_ROOT } from "./home-root.ts";
+import { judgeWrite, projectRoot } from "./hook/allowed-files.ts";
 
 /** The Home's state folder: $GUILD_STATE, else the gitignored state/. */
 function stateDir(): string {
@@ -18,14 +22,57 @@ export type GateRequest = {
   role: string | undefined;
   /** The Worker's working folder (its worktree). */
   cwd: string;
+  /** The commit the Worker's branch started from (GUILD_BASE); undefined when unset. */
+  base: string | undefined;
   conversationId?: string;
 };
 
-/** What the Gate decided. The Day 1 stub only ever answers "gate requested"; "refused" is the real Gate's (Day 3). */
-export type GateVerdict = { status: "gate requested" } | { status: "refused"; reason: string };
+/**
+ * What the Gate decided. "gate requested": nothing wrong found, waiting for the
+ * real Gate (Day 3). "refused": the Worker must fix `reason` and stop again.
+ * "not checked": the Gate could not run, which the Worker can't fix; never a pass.
+ */
+export type GateVerdict =
+  | { status: "gate requested" }
+  | { status: "refused"; reason: string }
+  | { status: "not checked"; reason: string };
+
+function git(cwd: string, args: string[]): { ok: boolean; out: string } {
+  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
+  return { ok: r.status === 0, out: r.stdout ?? "" };
+}
+
+const nulList = (s: string) => s.split("\0").filter(Boolean);
+
+/**
+ * Files changed in the checkout since `base`: committed, staged, unstaged,
+ * deleted, both sides of a rename, and untracked (not gitignored) files.
+ * Paths are relative to `root`. Undefined when `base` is not a commit.
+ */
+function changedFiles(root: string, base: string): string[] | undefined {
+  if (!git(root, ["rev-parse", "--verify", "--quiet", `${base}^{commit}`]).ok) return undefined;
+  const diff = git(root, ["diff", "--name-only", "--no-renames", "-z", base, "--"]);
+  const untracked = git(root, ["ls-files", "--others", "--exclude-standard", "-z"]);
+  if (!diff.ok || !untracked.ok) return undefined;
+  return [...new Set([...nulList(diff.out), ...nulList(untracked.out)])].sort();
+}
+
+function judge(req: GateRequest): GateVerdict {
+  if (!req.base) return { status: "not checked", reason: "GUILD_BASE is not set, so the Gate can't see what the Worker changed; nothing passes" };
+  const root = projectRoot(req.cwd);
+  const files = changedFiles(root, req.base);
+  if (!files) return { status: "not checked", reason: `GUILD_BASE (${req.base}) is not a commit in ${root}, so the Gate can't see what the Worker changed; nothing passes` };
+  const outside = files.filter((f) => !judgeWrite(req.role, join(root, f), root).allowed);
+  if (outside.length === 0) return { status: "gate requested" };
+  const who = req.role ? `the ${req.role} Role's allowed files` : "any Role's allowed files (GUILD_ROLE is empty)";
+  return {
+    status: "refused",
+    reason: `the Gate refused: you changed files outside ${who}: ${outside.join(", ")}; undo those changes (git checkout ${req.base} -- <file>, or delete a new file) and stop again`,
+  };
+}
 
 export function requestGate(req: GateRequest): GateVerdict {
-  const verdict: GateVerdict = { status: "gate requested" };
+  const verdict = judge(req);
   const dir = stateDir();
   mkdirSync(dir, { recursive: true });
   const record = { at: new Date().toISOString(), ...req, ...verdict };

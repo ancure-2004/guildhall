@@ -30,11 +30,11 @@ const FAIL_CLOSED: Record<string, HookOutput> = {
   "pre-tool-use": { decision: "deny", reason: "guild could not read the hook input; the edit is blocked" },
 };
 
-/** Answer to a session without the Worker badge, per event; `{}` when not listed. */
-const NO_BADGE: Record<string, HookOutput> = {
+/** Answer to a session that is not a Worker (no GUILD_TICKET), per event; `{}` when not listed. */
+const NOT_A_WORKER: Record<string, HookOutput> = {
   "pre-tool-use": {
     decision: "deny",
-    reason: "this folder belongs to a Guildhall Worker and its guards are on; Workers are started by the Runner (GUILD_TICKET is not set), so work elsewhere",
+    reason: "this folder belongs to a Guildhall Worker and its Rails are on; Workers are started by the Runner (GUILD_TICKET is not set), so work elsewhere",
   },
 };
 
@@ -71,13 +71,13 @@ export const hookCommand: Command = {
       console.error(`guild hook: unknown event: ${event ?? "(none)"}. Known: ${Object.keys(HANDLERS).join(", ")}`);
       return 1;
     }
-    // The Worker badge. The Runner launches every Worker with GUILD_TICKET set.
+    // GUILD_TICKET is set only for Workers: the Runner launches every Worker with it.
     // These hooks are written only into Worker folders (`guild adapter
-    // worker-hooks`), so a session there without the badge was not started by
+    // worker-hooks`), so a session there without GUILD_TICKET was not started by
     // the Runner: PreToolUse refuses it every tool (agy needs a decision), and
     // the other events have nothing to say.
     if (!process.env.GUILD_TICKET) {
-      process.stdout.write(JSON.stringify(NO_BADGE[event] ?? {}) + "\n");
+      process.stdout.write(JSON.stringify(NOT_A_WORKER[event] ?? {}) + "\n");
       return 0;
     }
     let output: HookOutput;

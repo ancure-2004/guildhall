@@ -153,10 +153,10 @@ test("findings of one conversation never reach another", async () => {
   assert.match((await feedback(other)) ?? "", /src\/mine\.ts:1/);
 });
 
-test("without the Worker badge, post-invocation answers {} and leaves saved findings alone", async () => {
-  await editAndLint(project, "src/badge.ts", "// TODO\n");
+test("without GUILD_TICKET (set only for Workers), post-invocation answers {} and leaves saved findings alone", async () => {
+  await editAndLint(project, "src/not-worker.ts", "// TODO\n");
   assert.deepEqual(await postInvocation(conv, { ...WORKER_ENV, GUILD_TICKET: "" }), {});
-  assert.match((await feedback()) ?? "", /src\/badge\.ts:1/);
+  assert.match((await feedback()) ?? "", /src\/not-worker\.ts:1/);
 });
 
 test("delivered findings are gone: the next post-invocation has nothing to say", async () => {

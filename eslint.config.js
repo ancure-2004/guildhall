@@ -1,11 +1,16 @@
-// The Home's lint: built-in eslint and typescript-eslint rules only, nothing custom.
-// Fix the code, never this file, to make a finding go away.
+/**
+ * The Home's lint: built-in eslint and typescript-eslint rules, plus local rules
+ * defined here, each with bad and good examples in checks/. Fix the code, never
+ * this file, to make a finding go away; inline disable comments do nothing.
+ */
 import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
-// The seam (spec, Testing Decisions): tests drive `guild` only through guild/test/harness.ts,
-// so a test file may not import guild/src or adapters/ itself (examples: checks/seam-rule.test.ts).
+/**
+ * The seam (spec, Testing Decisions): tests drive `guild` only through guild/test/harness.ts,
+ * so a test file may not import guild/src or adapters/ itself (examples: checks/seam-rule.test.ts).
+ */
 const seamRule = [
   "error",
   {
@@ -18,9 +23,11 @@ const seamRule = [
   },
 ];
 
-// One writer per durable file (ADR 0006): node:fs write functions only in each file's owner.
-// A new durable file gets a new owner module, added here by a Check-maker Ticket
-// (examples: checks/one-writer-rule.test.ts).
+/**
+ * One writer per durable file (ADR 0006): node:fs write functions only in each file's owner.
+ * A new durable file gets a new owner module, added here by a Check-maker Ticket
+ * (examples: checks/one-writer-rule.test.ts).
+ */
 const FILE_OWNERS = ["guild/src/gate.ts", "guild/src/hook/lint-notes.ts", "guild/src/hook/index.ts", "adapters/install-log.ts"];
 const FS_WRITES = [
   "writeFile", "writeFileSync", "appendFile", "appendFileSync", "rename", "renameSync", "rm", "rmSync",
@@ -42,8 +49,56 @@ const oneWriterRule = [
   },
 ];
 
+/**
+ * The only comment is a doc comment directly above the code it explains (ADR 0006):
+ * no line comments, no trailing comments, no plain block comments. Its position is
+ * checked, never its words (examples: checks/doc-comments-rule.test.ts).
+ */
+const docCommentsOnly = {
+  meta: {
+    type: "suggestion",
+    schema: [],
+    messages: {
+      only:
+        "Only a /** */ doc comment directly above the code it explains (ADR 0006). " +
+        "Move the why into that doc comment, or into an ADR or adapters/agy/FACTS.md and point to it; delete narration.",
+    },
+  },
+  create(context) {
+    const source = context.sourceCode;
+    /** A doc comment with code, not a blank line or another comment, on the very next line, and nothing before it on its own line. */
+    function isDocAbove(comment) {
+      if (comment.type !== "Block" || !comment.value.startsWith("*")) return false;
+      const before = source.getTokenBefore(comment, { includeComments: true });
+      if (before && before.loc.end.line === comment.loc.start.line) return false;
+      const after = source.getTokenAfter(comment, { includeComments: true });
+      return Boolean(after) && after.type !== "Block" && after.type !== "Line" && after.loc.start.line === comment.loc.end.line + 1;
+    }
+    return {
+      Program() {
+        for (const comment of source.getAllComments()) {
+          if (comment.type === "Shebang" || isDocAbove(comment)) continue;
+          context.report({ loc: comment.loc, messageId: "only" });
+        }
+      },
+    };
+  },
+};
+
+/** node:test runs top-level tests itself; their returned promise is meant to be dropped. */
+const floatingPromisesRule = [
+  "error",
+  { allowForKnownSafeCalls: [{ from: "package", package: "node:test", name: ["test", "describe", "it"] }] },
+];
+
 export default defineConfig(
   { ignores: ["node_modules/", "projects/", "state/", "backlog/", "evidence/", ".claude/"] },
+  { linterOptions: { noInlineConfig: true } },
+  {
+    files: ["**/*.ts", "**/*.js"],
+    plugins: { guild: { rules: { "doc-comments-only": docCommentsOnly } } },
+    rules: { "guild/doc-comments-only": "warn" },
+  },
   {
     files: ["**/*.ts"],
     extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked],
@@ -51,11 +106,7 @@ export default defineConfig(
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
     },
     rules: {
-      // node:test runs top-level tests itself; their returned promise is meant to be dropped.
-      "@typescript-eslint/no-floating-promises": [
-        "error",
-        { allowForKnownSafeCalls: [{ from: "package", package: "node:test", name: ["test", "describe", "it"] }] },
-      ],
+      "@typescript-eslint/no-floating-promises": floatingPromisesRule,
     },
   },
   {

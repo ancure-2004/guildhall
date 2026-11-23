@@ -4,10 +4,10 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Model hint:** opus
 
-- [ ] Two Playbooks, about 20 lines each, no Cursor-specific references
-- [ ] Each step that the Gate or a Rail will enforce is marked as enforced, not just requested (ADR 0004)
-- [ ] Glossary terms only
+- [x] Two Playbooks, about 20 lines each, no Cursor-specific references
+- [x] Each step that the Gate or a Rail will enforce is marked as enforced, not just requested (ADR 0004)
+- [x] Glossary terms only

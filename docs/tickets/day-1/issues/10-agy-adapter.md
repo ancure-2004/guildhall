@@ -4,11 +4,22 @@
 
 **Blocked by:** 04, 07, 08, 09
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Model hint:** opus
 
-- [ ] Tested against a temporary home folder, never the real one, with no agy calls
-- [ ] Idempotent: a second run reports no changes
-- [ ] Never writes the Google login or any credentials anywhere (spec story 78)
-- [ ] agy's hook and agent file formats are confirmed from agy's own docs or files, and the source is noted in Comments
+- [x] Tested against a temporary home folder, never the real one, with no agy calls
+- [x] Idempotent: a second run reports no changes
+- [x] Never writes the Google login or any credentials anywhere (spec story 78)
+- [x] agy's hook and agent file formats are confirmed from agy's own docs or files, and the source is noted in Comments
+
+## Comments
+
+- Entry point: `guild adapter install agy` (`guild/src/adapter.ts`); the agy code is `adapters/agy/install.ts`, Claude Code skill links are `adapters/claude-code/skills.ts`, shared pieces are `adapters/install-log.ts` (idempotent writes, JSON merge, links) and `adapters/skills.ts`. The home folder comes from `HOME`. Prints one line per change (`created`/`updated`/`linked`), `no changes` when there are none, and `conflict ...` (exit 1) for anything in the way that isn't guild's; it never replaces those. agy is never run.
+- **Plugin over global config:** hooks and agents go in a plugin folder guild owns, `~/.gemini/config/plugins/guildhall/` (`plugin.json`, `hooks.json`, `agents/<role>.md`). A hand-placed plugin is discovered and on by default, and the Master can switch it off as one unit (`agy plugin disable guildhall`). The Master's own `~/.gemini/config/hooks.json` is never touched. Sources (agy built-in skills under `~/.gemini/antigravity-cli/builtin/skills/`): `agy-customizations/docs/plugins.md` (layout, discovery, hooks.json at the plugin root), `plugin/SKILL.md` "Step 3: Author the bundle" (`agents/<agent>.md` in a plugin).
+- **Hooks** (`agy-customizations/docs/hooks.md`): hook name `guild`; `PreToolUse` and `PostToolUse` as `[{matcher: "*", hooks: [handler]}]` (guild decides which tools write, `guild/src/hook/tool-call.ts`), `Stop` as `[handler]`. Commands are absolute: `'<node>' '<home>/guild/bin/guild.ts' hook <event>`, because agy runs them via `sh -c` in the plugin folder, where `guild` may not be on PATH. Timeouts: 10 s pre, 30 s post (lint has 20 s inside), 30 s stop. Other hook names in the plugin's hooks.json are kept. Rerun the install if node or the Home moves. Install from the main checkout, not a worktree, or the hooks point into the worktree.
+- **Agents:** one `agents/<role>.md` per `roles/<role>.md` that has a `roles/<role>.json`: frontmatter `name: <role>`, `description` (the Role file's first paragraph), `tools`, `mainAgent: true`, `subagent: false`; the body is the Role file verbatim. Format from `plugin/SKILL.md` and the shipped `~/.gemini/config/plugins/firebase/agents/firestore-rules-author.md`; `tools` is required because an agent without it gets only a small read-only set, and the full list `[read_file, edit_file, write_file, run_command, manage_task, search_web]` is from `migrate-agent-settings/SKILL.md`. A Role with an empty `allow` (Reviewer) gets no `edit_file`/`write_file`. Launch: `GUILD_ROLE=<role> GUILD_TICKET=<id> agy --agent <role>` (the agent can't set the env; the Rails need it).
+- **Skills:** agy gets one entry `{"path": "<home>/skills"}` merged into `~/.gemini/config/skills.json` (`agy-customizations/docs/json_configs.md`: entries scanned one level deep, absolute paths allowed globally). Chosen over symlinked skill folders, which agy's docs don't cover. Claude Code gets symlinks `~/.claude/skills/pstack-<skill>` -> `<home>/skills/<skill>` for skills whose upstream in `skills/SOURCES.md` is pstack (all four today), else `<skill>`.
+- **Credentials (story 78):** the install writes only the files above; a test lists every path written into the temp HOME. It never reads or writes `~/.gemini/antigravity-cli/`, `config.json`, or any auth file.
+- **Unconfirmed (ticket 12):** (1) that `agy agents` lists the four plugin agents un-namespaced so `agy --agent builder` works (the firebase plugin agent shows as `firestore-rules-author`, which suggests yes); (2) the native tool names: `migrate-agent-settings` says `read_file/edit_file/write_file`, the firebase agent uses `view_file/write_to_file/replace_file_content`; if the agent lacks file tools, change `AGY_TOOLS` in `guild/src/hook/tool-call.ts` (shared by the Rail and this install); (3) `commandExecutionPolicy` is not set, so headless `agy -p` may prompt for commands; (4) that the hook subprocess inherits `GUILD_ROLE`/`GUILD_TICKET`; (5) that agy honours the global `skills.json` entry (lowest priority, "Global Declared Configurations"). Check with `agy agents`, `agy plugin validate ~/.gemini/config/plugins/guildhall --strict --json`, then one real Worker run.
+- **Skills are registered, not linked, for agy:** "What to build" says the install links `skills/` into agy's skill folder. It registers it through `~/.gemini/config/skills.json` instead, because that is agy's documented mechanism (`agy-customizations/docs/json_configs.md`) and agy's docs never say it follows symlinked skill folders. Only Claude Code gets links. Ticket 12 checks that agy picks the skills up.

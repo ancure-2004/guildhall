@@ -11,3 +11,7 @@ state/
 node_modules/
 dist/
 coverage/
+
+# Claude Code local state
+.claude/worktrees/
+.claude/settings.local.json

@@ -1,0 +1,157 @@
+// Shared test harness. Tests drive `guild` only as a subprocess (the Seam),
+// against a fixture Project and the stub Adapter. No network, no agy.
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { HOME_ROOT } from "../src/home-root.ts";
+export { HOME_ROOT };
+export const GUILD_BIN = join(HOME_ROOT, "guild/bin/guild.ts");
+/** Stand-in for a real Adapter's Worker: `stub-adapter.ts <diff-file>` in a worktree. */
+export const STUB_ADAPTER_BIN = join(import.meta.dirname, "fixtures/stub-adapter.ts");
+
+// Every temp folder lives under one root, removed when the test process exits.
+const TEMP_ROOT = mkdtempSync(join(tmpdir(), "guild-tests-"));
+process.on("exit", () => rmSync(TEMP_ROOT, { recursive: true, force: true }));
+
+export function tempDir(prefix = "tmp-"): string {
+  return mkdtempSync(join(TEMP_ROOT, prefix));
+}
+
+/** Env that keeps git and any harness away from the Master's real config. */
+function isolatedEnv(home: string): Record<string, string> {
+  return {
+    HOME: home,
+    XDG_CONFIG_HOME: join(home, ".config"),
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "Fixture",
+    GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+    GIT_COMMITTER_NAME: "Fixture",
+    GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+  };
+}
+
+const FIXTURE_HOME = tempDir("guild-fixture-home-");
+const FIXTURE_ENV = { ...process.env, ...isolatedEnv(FIXTURE_HOME) };
+
+export type GuildResult = {
+  code: number | null;
+  stdout: string;
+  stderr: string;
+  /** The temp HOME guild ran with; inspect it for files guild wrote there. */
+  home: string;
+};
+
+export type GuildOptions = {
+  cwd?: string;
+  /** Extra env; `HOME` here replaces the fresh temp HOME. */
+  env?: Record<string, string>;
+  /** Written to guild's stdin (e.g. hook JSON). */
+  input?: string;
+};
+
+/**
+ * Run `guild <args>` in a child process. HOME is a fresh temp folder unless
+ * `env.HOME` is given, so a test can never touch the real ~/.gemini or ~/.claude.
+ */
+export function runGuild(args: string[], opts: GuildOptions = {}): Promise<GuildResult> {
+  const home = opts.env?.HOME ?? tempDir("guild-home-");
+  const env = { ...process.env, ...isolatedEnv(home), ...opts.env };
+  return new Promise((done, fail) => {
+    const child = spawn(process.execPath, [GUILD_BIN, ...args], {
+      cwd: opts.cwd ?? HOME_ROOT,
+      env,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (d) => (stdout += d));
+    child.stderr.on("data", (d) => (stderr += d));
+    child.on("error", fail);
+    child.on("close", (code) => done({ code, stdout, stderr, home }));
+    child.stdin.end(opts.input ?? "");
+  });
+}
+
+function sh(cmd: string, args: string[], cwd: string): string {
+  const r = spawnSync(cmd, args, { cwd, env: FIXTURE_ENV, encoding: "utf8" });
+  if (r.status !== 0) throw new Error(`${cmd} ${args.join(" ")} failed: ${r.stderr}`);
+  return r.stdout.trim();
+}
+
+// Fake Verifier: exits with the next queued code (see setVerifierExits), else 0.
+// The queue lives in the git common dir, so it is shared by worktrees and never dirties the tree.
+const FAKE_VERIFIER = `#!/bin/sh
+cd "$(dirname "$0")" || exit 2
+q="$(git rev-parse --path-format=absolute --git-common-dir)/fixture-verifier-exits"
+[ -s "$q" ] || exit 0
+code=$(head -n 1 "$q")
+if [ "$(wc -l < "$q")" -gt 1 ]; then tail -n +2 "$q" > "$q.tmp" && mv "$q.tmp" "$q"; fi
+exit "$code"
+`;
+
+export type FixtureProject = {
+  dir: string;
+  /** The single commit the fixture starts on. */
+  baseSha: string;
+  /** Run git in the fixture; returns trimmed stdout, throws on failure. */
+  git(...args: string[]): string;
+  /** Write a file (relative path), creating folders. Does not commit. */
+  write(path: string, content: string): void;
+  /** Queue the fake Verifier's (`./verify`) exit codes; the last one repeats. */
+  setVerifierExits(...codes: Array<0 | 1 | 2>): void;
+};
+
+/**
+ * A tiny git repo in a temp folder: `files` plus a fake Verifier at `./verify`,
+ * all in one base commit on branch `main`.
+ */
+export function createFixtureProject(opts: { files?: Record<string, string> } = {}): FixtureProject {
+  const dir = tempDir("guild-fixture-");
+  const git = (...args: string[]) => sh("git", args, dir);
+  const write = (path: string, content: string) => {
+    const full = join(dir, path);
+    mkdirSync(dirname(full), { recursive: true });
+    writeFileSync(full, content);
+  };
+  git("init", "-q", "-b", "main");
+  write("verify", FAKE_VERIFIER);
+  chmodSync(join(dir, "verify"), 0o755);
+  for (const [path, content] of Object.entries(opts.files ?? {})) write(path, content);
+  git("add", "-A");
+  git("commit", "-q", "-m", "fixture base");
+  const commonDir = git("rev-parse", "--path-format=absolute", "--git-common-dir");
+  return {
+    dir,
+    baseSha: git("rev-parse", "HEAD"),
+    git,
+    write,
+    setVerifierExits: (...codes) =>
+      writeFileSync(join(commonDir, "fixture-verifier-exits"), codes.map((c) => `${c}\n`).join("")),
+  };
+}
+
+/**
+ * Build a canned diff: what the tree's diff would be after writing `files`.
+ * The fixture is left as it was.
+ */
+export function makeDiff(project: FixtureProject, files: Record<string, string>): string {
+  for (const [path, content] of Object.entries(files)) project.write(path, content);
+  project.git("add", "-A");
+  const diff = project.git("diff", "--cached", "--binary") + "\n";
+  project.git("reset", "-q", "--hard", "HEAD");
+  return diff;
+}
+
+/** Have the stub Adapter "work" a Ticket in `worktreeDir` by applying `diff` and committing. */
+export function stubAdapterWork(worktreeDir: string, diff: string): { code: number | null; stderr: string } {
+  const diffFile = join(tempDir("guild-diff-"), "ticket.diff");
+  writeFileSync(diffFile, diff);
+  const r = spawnSync(process.execPath, [STUB_ADAPTER_BIN, diffFile], {
+    cwd: worktreeDir,
+    env: FIXTURE_ENV,
+    encoding: "utf8",
+  });
+  return { code: r.status, stderr: r.stderr };
+}

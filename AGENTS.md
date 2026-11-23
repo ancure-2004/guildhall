@@ -47,6 +47,7 @@ This repo is committed and may go public. Private material stays in the gitignor
 | `skills/` | Skills shared by every harness; upstreams in `skills/SOURCES.md` |
 | `adapters/` | Harness wiring; `guild adapter install agy` installs it |
 | `guild/` | The `guild` command and its tests (`npm test`) |
+| Building the Home (Claude Code) | Work from `docs/tickets/`, test-first with `npm test`; agy behaviour in `adapters/agy/FACTS.md`; review standards in `CODING_STANDARDS.md` |
 
 ## Built so far, and stubs
 

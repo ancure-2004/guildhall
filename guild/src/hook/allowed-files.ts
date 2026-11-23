@@ -1,33 +1,13 @@
-// Reads the Roles' allowed files (roles/<role>.json, roles/home.json) and
-// decides one write. Format and rules: roles/README.md.
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+// Decides one write by the Roles' allowed files (guild/src/roles.ts).
+// Format and rules: roles/README.md.
+import { existsSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { globMatch } from "./glob.ts";
 import { HOME_ROOT } from "../home-root.ts";
-const ROLES_DIR = join(HOME_ROOT, "roles");
-
-type DenyRule = { glob: string; reason: string };
-type RoleFiles = { role: string; allow: string[]; deny: DenyRule[] };
+import { loadHomeDeny, loadRole } from "../roles.ts";
 
 export type Verdict = { allowed: true } | { allowed: false; reason: string };
-
-function readJson(path: string): any {
-  return JSON.parse(readFileSync(path, "utf8"));
-}
-
-/** Known Roles are the `roles/*.json` files other than home.json. */
-function loadRole(role: string): RoleFiles | undefined {
-  if (!/^[a-z][a-z-]*$/.test(role) || role === "home") return undefined;
-  const path = join(ROLES_DIR, `${role}.json`);
-  if (!existsSync(path)) return undefined;
-  const data = readJson(path);
-  return { role, allow: data.allow ?? [], deny: data.deny ?? [] };
-}
-
-function loadHomeDeny(): DenyRule[] {
-  return readJson(join(ROLES_DIR, "home.json")).deny ?? [];
-}
 
 /** Resolve symlinks on the longest existing prefix, so a link can't smuggle a path in or out. */
 function realish(path: string): string {

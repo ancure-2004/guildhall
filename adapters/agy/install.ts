@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { InstallLog } from "../install-log.ts";
 import { linkClaudeCodeSkills } from "../claude-code/skills.ts";
 import { AGY_TOOLS } from "../../guild/src/hook/tool-call.ts";
+import { isReadOnly } from "../../guild/src/roles.ts";
 
 /** The hook name guild owns inside hooks.json; other names are left alone. */
 const HOOK_NAME = "guild";
@@ -69,8 +70,7 @@ function describe(instructions: string): string {
  */
 function agentFile(ctx: InstallContext, role: string): string {
   const instructions = readFileSync(join(ctx.homeRoot, "roles", `${role}.md`), "utf8");
-  const allowed = JSON.parse(readFileSync(join(ctx.homeRoot, "roles", `${role}.json`), "utf8"));
-  const readOnly = Array.isArray(allowed.allow) && allowed.allow.length === 0;
+  const readOnly = isReadOnly(role);
   const tools = AGY_TOOLS.all.filter((t) => !(readOnly && AGY_TOOLS.fileWrite.has(t)));
   return [
     "---",

@@ -2,6 +2,7 @@
 // whether it changed anything, so a second install reports "no changes".
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { readJson } from "../guild/src/json.ts";
 
 export type Change = { action: "created" | "updated" | "linked"; path: string };
 
@@ -28,7 +29,7 @@ export class InstallLog {
     let obj: unknown = {};
     if (existsSync(path)) {
       try {
-        obj = JSON.parse(readFileSync(path, "utf8"));
+        obj = readJson(path);
       } catch {
         obj = undefined;
       }

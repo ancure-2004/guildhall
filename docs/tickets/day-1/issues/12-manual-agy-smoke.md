@@ -42,3 +42,9 @@ Confirmed:
 Not working:
 - **Lint feedback does not reach the Worker.** PostToolUse returned the `injectSteps` system message twice ("src/app.txt:2: TODO found"), but the Worker never mentioned or fixed it. Follow-up: queue findings per `conversationId` and inject them from a `post-invocation` hook (where agy documents `injectSteps`).
 - **`--sandbox` is not a lock here.** Run 2b, with `--sandbox` and `--dangerously-skip-permissions`, ran `touch $HOME/guild-sandbox-probe` successfully (probe deleted). agy's `nonWorkspaceFileAccessPolicy` is `ALLOW` in the Master's settings, and skip-permissions may override it too. So the guards' own protection rests on the Rail, fresh guard files per Worker, and the Day 3 fingerprint alarm, not on the sandbox.
+
+**Sandbox follow-up, 2026-11-23** (four tiny Flash Low runs; probes and the agy project files they created were deleted):
+- `--settings '<json>'` works per session and is never saved, so a Worker can get its own settings without touching the Master's.
+- `--sandbox` with `--dangerously-skip-permissions`, with or without `allowNonWorkspaceAccess: false` and `toolPermission: "proceed-in-sandbox"`: shell `touch $HOME/…` succeeded and `/proc/self/status` showed `NoNewPrivs: 0`, so no Landlock sandbox was applied at all. Auto-approve appears to bypass it.
+- Without `--dangerously-skip-permissions` and with `proceed-in-sandbox`, headless agy refused every command ("a tool required the command permission that headless mode cannot prompt for… add an allow-rule under permissions.allow").
+- So agy's sandbox is not usable for unattended Workers as tried. Options for later: a per-Worker `permissions.allow` list of exact commands passed through `--settings` (no skip-permissions), or wrapping the Worker in our own `bwrap` (installed). Until then, the guards' protection rests on the Rail, fresh guard files per Worker, and the Day 3 fingerprint alarm.

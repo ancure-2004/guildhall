@@ -1,15 +1,17 @@
-// PostToolUse lint Rail (tickets 08, 15): after a Worker edits a file,
-// `guild hook post-tool-use` lints that file with the Project's own lint
-// command (`checks/lint.json`) and saves only terse file:line findings for that
-// conversation; `guild hook post-invocation` hands them to the Worker's model
-// before its next call (agy drops anything PostToolUse answers, ticket 12).
+/**
+ * PostToolUse lint Rail (tickets 08, 15): after a Worker edits a file,
+ * `guild hook post-tool-use` lints that file with the Project's own lint
+ * command (`checks/lint.json`) and saves only terse file:line findings for that
+ * conversation; `guild hook post-invocation` hands them to the Worker's model
+ * before its next call (agy drops anything PostToolUse answers, ticket 12).
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { createFixtureProject, runGuild, tempDir, type FixtureProject } from "./harness.ts";
 
-// Fake linter: flags every line containing "TODO" as `<file>:<line>: no TODOs`, exits 1 if any.
+/** Fake linter: flags every line containing "TODO" as `<file>:<line>: no TODOs`, exits 1 if any. */
 const FAKE_LINT = `#!/bin/sh
 grep -n TODO "$1" | cut -d: -f1 | while read -r n; do echo "$1:$n: no TODOs left in code"; done | grep . && exit 1
 exit 0
@@ -172,7 +174,8 @@ test("delivered findings are gone: the next post-invocation has nothing to say",
 test("a noted file fixed by a shell command before the next model call gets nothing", async () => {
   await editAndLint(project, "src/shell-fixed.ts", "// TODO\n");
   await editAndLint(project, "src/still-bad.ts", "// TODO\n");
-  project.write("src/shell-fixed.ts", "export const fixed = 1;\n"); // e.g. `sed -i`, which PostToolUse never sees
+  /** A change made by a shell command, e.g. `sed -i`, which PostToolUse never sees. */
+  project.write("src/shell-fixed.ts", "export const fixed = 1;\n");
   const text = await feedback();
   assert.doesNotMatch(text ?? "", /shell-fixed/);
   assert.match(text ?? "", /^src\/still-bad\.ts:1: no TODOs/m);
@@ -200,7 +203,7 @@ test("a Worker that stops leaves no findings for its conversation", async () => 
 });
 
 test("the lint command comes from the Project's checks/lint.json", async () => {
-  // A Project whose config runs a different linter gets that linter's findings.
+  /** A Project whose config runs a different linter gets that linter's findings. */
   const other = lintedProject({ command: ["sh", "-c", 'echo "$0:1: flagged by the other linter"; exit 1', "{file}"] });
   await editAndLint(other, "src/app.ts", "export const ok = 1;\n");
   assert.equal((await feedback(conv, other))?.split("\n").at(-1), "src/app.ts:1: flagged by the other linter");

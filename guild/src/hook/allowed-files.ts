@@ -1,5 +1,7 @@
-// Decides one write by the Roles' allowed files (guild/src/roles.ts).
-// Format and rules: roles/README.md.
+/**
+ * Decides one write by the Roles' allowed files (guild/src/roles.ts).
+ * Format and rules: roles/README.md.
+ */
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { globMatch } from "./glob.ts";

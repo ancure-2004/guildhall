@@ -1,9 +1,11 @@
-// PostToolUse lint Rail: lint each file the Worker just wrote with the
-// Project's own lint command (guild/src/hook/lint.ts) and note the files with
-// findings for the Worker's conversation; `post-invocation` lints them again
-// and hands the current findings to the model before its next call (ticket 15:
-// agy drops anything PostToolUse answers). Answers `{}`.
-// No `checks/lint.json` means the Project has no per-edit lint: no notes.
+/**
+ * PostToolUse lint Rail: lint each file the Worker just wrote with the
+ * Project's own lint command (guild/src/hook/lint.ts) and note the files with
+ * findings for the Worker's conversation; `post-invocation` lints them again
+ * and hands the current findings to the model before its next call (ticket 15:
+ * agy drops anything PostToolUse answers). Answers `{}`.
+ * No `checks/lint.json` means the Project has no per-edit lint: no notes.
+ */
 import { relative, resolve, sep } from "node:path";
 import { NO_PROJECT_DIR, projectRoot } from "./allowed-files.ts";
 import type { HookInput } from "./input.ts";
@@ -30,9 +32,10 @@ export function postToolUse(input: HookInput): HookOutput {
   }
   for (const target of targets) {
     const rel = relative(root, resolve(root, target));
-    if (rel.startsWith("..")) continue; // outside the Project
+    /** Outside the Project. */
+    if (rel.startsWith("..")) continue;
     const file = rel.split(sep).join("/");
-    // A clean or deleted file has nothing left to fix: its note is dropped.
+    /** A clean or deleted file has nothing left to fix: its note is dropped. */
     saveLintNotes(conversation, file, lintFile(command, root, file));
   }
   return {};

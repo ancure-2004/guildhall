@@ -1,5 +1,7 @@
-// The Backlog: one private markdown file in the Home, managed through tasks-axi.
-// Only `guild` touches it. Tests point GUILD_BACKLOG at a temporary file.
+/**
+ * The Backlog: one private markdown file in the Home, managed through tasks-axi.
+ * Only `guild` touches it. Tests point GUILD_BACKLOG at a temporary file.
+ */
 import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -48,7 +50,7 @@ function parseRow(row: string): string[] {
         i++;
       }
       cells.push(cell);
-      i += 2; // closing quote and comma
+      i += 2;
     } else {
       const end = row.indexOf(",", i);
       cells.push(row.slice(i, end === -1 ? row.length : end));
@@ -123,10 +125,11 @@ function addRequest(args: string[]): number {
 }
 
 function today(): number {
-  // Active = everything not done: in flight, queued, blocked and held.
+  /** Active = everything not done: in flight, queued, blocked and held. */
   const items = listItems().filter((it) => it.state !== "done");
   const order = ["in_flight", "queued", "blocked", "held"];
-  const lines = ["Runner: not running", ""]; // Stub until the Runner lands on Day 3.
+  /** Stub until the Runner lands on Day 3. */
+  const lines = ["Runner: not running", ""];
   if (items.length === 0) {
     lines.push("Nothing active in the Backlog.");
   } else {

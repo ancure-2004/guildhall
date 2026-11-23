@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// Stub Adapter: "works" a Ticket by applying a canned diff in the current
-// worktree and committing it, instead of calling agy. Usage: stub-adapter.ts <diff-file>
+/**
+ * Stub Adapter: "works" a Ticket by applying a canned diff in the current
+ * worktree and committing it, instead of calling agy. Usage: stub-adapter.ts <diff-file>
+ */
 import { spawnSync } from "node:child_process";
 
 const [diffFile] = process.argv.slice(2);

@@ -1,7 +1,9 @@
-// The one-writer rule (ADR 0006): every durable file has one owning module, so
-// node:fs write functions are allowed only in those owners. Bad and good
-// examples, run through the Home's real eslint config (eslint.config.js); paths
-// must be real files, since typed lint cannot parse one that does not exist.
+/**
+ * The one-writer rule (ADR 0006): every durable file has one owning module, so
+ * node:fs write functions are allowed only in those owners. Bad and good
+ * examples, run through the Home's real eslint config (eslint.config.js); paths
+ * must be real files, since typed lint cannot parse one that does not exist.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";

@@ -1,8 +1,10 @@
-// PostInvocation (ticket 15): after a turn's tool calls finish and before the
-// model is called again, take the files PostToolUse noted for this
-// conversation, lint each again as it is now (a shell command may have fixed,
-// changed or deleted it since), and hand the Worker the current findings,
-// once, as one message. Nothing noted, or nothing left to fix: `{}`.
+/**
+ * PostInvocation (ticket 15): after a turn's tool calls finish and before the
+ * model is called again, take the files PostToolUse noted for this
+ * conversation, lint each again as it is now (a shell command may have fixed,
+ * changed or deleted it since), and hand the Worker the current findings,
+ * once, as one message. Nothing noted, or nothing left to fix: `{}`.
+ */
 import { NO_PROJECT_DIR, projectRoot } from "./allowed-files.ts";
 import type { HookOutput } from "./index.ts";
 import { messageToWorker, type HookInput } from "./input.ts";
@@ -22,7 +24,8 @@ export function postInvocation(input: HookInput): HookOutput {
     return {};
   }
   const command = readLintCommand(root);
-  if (!command) return {}; // the Project dropped its lint since the edit
+  /** The Project dropped its lint since the edit. */
+  if (!command) return {};
   const findings = files.flatMap((file) => lintFile(command, root, file));
   if (findings.length === 0) return {};
   const shown = findings.slice(0, MAX_LINES);

@@ -1,7 +1,8 @@
-// Glob matching for allowed files (roles/README.md): paths are relative and use
-// `/`, `*` and `?` stay inside one folder, `**` crosses folders (`**/x` also
-// matches `x` at the root, `a/**` matches anything under `a`), dotfiles match.
-
+/**
+ * Glob matching for allowed files (roles/README.md): paths are relative and use
+ * `/`, `*` and `?` stay inside one folder, `**` crosses folders (`**` then `/x` also
+ * matches `x` at the root, `a/**` matches anything under `a`), dotfiles match.
+ */
 const cache = new Map<string, RegExp>();
 
 function toRegExp(glob: string): RegExp {
@@ -12,7 +13,8 @@ function toRegExp(glob: string): RegExp {
       const atStart = i === 0 || glob[i - 1] === "/";
       const slashAfter = glob[i + 2] === "/";
       if (atStart && slashAfter) {
-        re += "(?:.*/)?"; // `**/`: zero or more folders
+        /** A double star with its slash: zero or more folders. */
+        re += "(?:.*/)?";
         i += 2;
       } else {
         re += ".*";

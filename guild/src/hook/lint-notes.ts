@@ -1,15 +1,17 @@
-// Lint notes waiting for a Worker's next model call (ticket 15). PostToolUse
-// notes each edited file that had findings; PostInvocation takes the noted
-// files, lints them again and hands the current findings to the model (agy
-// drops what PostToolUse answers, ticket 12); Stop clears the conversation's notes.
-//
-// Layout: <state>/lint-notes/<conversationId>/<encoded file>.note, holding the
-// findings for one Project file as PostToolUse saw them, one per line (kept
-// for debugging; delivery lints the file again). One file per (conversation,
-// edited file) means overlapping hook processes never read-modify-write a
-// shared file: a save writes a temp file and renames it into place (readers
-// see the old or the new note, never half of one), and a take renames each
-// note to a private name before removing it, so a note is taken at most once.
+/**
+ * Lint notes waiting for a Worker's next model call (ticket 15). PostToolUse
+ * notes each edited file that had findings; PostInvocation takes the noted
+ * files, lints them again and hands the current findings to the model (agy
+ * drops what PostToolUse answers, ticket 12); Stop clears the conversation's notes.
+ *
+ * Layout: <state>/lint-notes/<conversationId>/<encoded file>.note, holding the
+ * findings for one Project file as PostToolUse saw them, one per line (kept
+ * for debugging; delivery lints the file again). One file per (conversation,
+ * edited file) means overlapping hook processes never read-modify-write a
+ * shared file: a save writes a temp file and renames it into place (readers
+ * see the old or the new note, never half of one), and a take renames each
+ * note to a private name before removing it, so a note is taken at most once.
+ */
 import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -62,7 +64,8 @@ export function takeLintNotes(conversationId: string): string[] {
     try {
       renameSync(join(dir, name), taken);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") continue; // cleared or taken meanwhile
+      /** Cleared or taken meanwhile by another hook process. */
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") continue;
       throw err;
     }
     files.push(decodeURIComponent(name.slice(0, -NOTE.length)));

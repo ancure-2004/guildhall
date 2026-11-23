@@ -4,16 +4,17 @@
 
 **Blocked by:** 01
 
-**Status:** in-progress
+**Status:** done
 
 **Model hint:** opus (rule), haiku (cleanup batches)
 
 - [x] Local rule `guild/doc-comments-only` in `eslint.config.js`, warn; `linterOptions.noInlineConfig`
 - [x] Bad and good examples in `checks/doc-comments-rule.test.ts`
 - [x] `eslint.config.js` header says local rules are allowed, each with examples in `checks/`
-- [ ] Existing comments cleared: no warnings left (200 at start, across 34 files)
-- [ ] Rule switched to error
+- [x] Existing comments cleared: no warnings left (200 at start, across 34 files)
+- [x] Rule switched to error
 
 ## Comments
 
 - The Master chose a local rule (A) over a Check-only script (B, never seen at edit time) and skipping the ban (C), and the stricter "doc comments only" over allowing pointers and disable reasons as separate kinds: one shape, nothing to judge.
+- Cleanup done by two Haiku subagents on disjoint folders, reviewed by the Chief: only comment lines changed; every reason kept as a doc comment; one narration comment deleted (`// closing quote and comma` in `backlog.ts`). Rule switched to error.

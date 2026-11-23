@@ -1,6 +1,8 @@
-// agy Adapter (ticket 10): `guild adapter install agy` wires the Home into agy
-// (Rails as hooks, one custom agent per Role, skills) and links the Home's
-// skills into Claude Code. Always run against a fresh temp HOME; agy never runs.
+/**
+ * agy Adapter (ticket 10): `guild adapter install agy` wires the Home into agy
+ * (Rails as hooks, one custom agent per Role, skills) and links the Home's
+ * skills into Claude Code. Always run against a fresh temp HOME; agy never runs.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
@@ -29,7 +31,7 @@ test("install leaves no guild hooks in the global plugin, keeps the Role agents,
   assert.deepEqual(readJson(pluginHooks), { mine }, "the guild hook is gone; other hooks in the plugin stay");
   assert.ok(existsSync(join(home, PLUGIN, "agents/builder.md")));
 
-  // A fresh install writes no hooks file at all.
+  /** A fresh install writes no hooks file at all. */
   const fresh = await runGuild(["adapter", "install", "agy"]);
   assert.equal(fresh.code, 0, fresh.stderr);
   assert.ok(!existsSync(join(fresh.home, PLUGIN, "hooks.json")));
@@ -55,7 +57,7 @@ test("install creates one agy main agent per Role, named after it, with the Role
   assert.match(builder.front, /^tools: \[.*\bwrite_file\b.*\]$/m);
   assert.equal(builder.body, readFileSync(join(HOME_ROOT, "roles/builder.md"), "utf8"));
 
-  // The Reviewer may not write files, so it gets no file-writing tools.
+  /** The Reviewer may not write files, so it gets no file-writing tools. */
   const reviewer = parseAgent(readFileSync(join(agentsDir, "reviewer.md"), "utf8"));
   assert.match(reviewer.front, /^name: reviewer$/m);
   assert.match(reviewer.front, /^tools: \[.*\bread_file\b.*\]$/m);
@@ -112,7 +114,7 @@ test("install merges into the Master's own config and never replaces what isn't 
 test("install writes only the plugin, skills.json and skill links, and no credentials", async () => {
   const r = await runGuild(["adapter", "install", "agy"]);
   assert.equal(r.code, 0, r.stderr);
-  // Every path in HOME, not descending into links (they point into the Home).
+  /** Every path in HOME, not descending into links (they point into the Home). */
   const walk = (rel: string): string[] =>
     readdirSync(join(r.home, rel)).flatMap((name) => {
       const path = rel ? `${rel}/${name}` : name;

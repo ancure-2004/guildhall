@@ -1,5 +1,7 @@
-// The Roles' allowed files: roles/<role>.json and the Home-wide roles/home.json.
-// Format and rules: roles/README.md.
+/**
+ * The Roles' allowed files: roles/<role>.json and the Home-wide roles/home.json.
+ * Format and rules: roles/README.md.
+ */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { HOME_ROOT } from "./home-root.ts";

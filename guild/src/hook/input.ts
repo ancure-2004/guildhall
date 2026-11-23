@@ -1,9 +1,10 @@
-// The one place that knows the harness's hook payload shape (agy today).
-// Source: agy built-in agy-customizations skill, docs/hooks.md. Payload is
-// camelCase JSON; PreToolUse/PostToolUse carry `toolCall: {id, name, args}`.
-// agy sends no Role, so the Role comes from GUILD_ROLE, set when the Worker
-// is launched (`GUILD_ROLE=builder agy --agent builder`).
-
+/**
+ * The one place that knows the harness's hook payload shape (agy today).
+ * Source: agy built-in agy-customizations skill, docs/hooks.md. Payload is
+ * camelCase JSON; PreToolUse/PostToolUse carry `toolCall: {id, name, args}`.
+ * agy sends no Role, so the Role comes from GUILD_ROLE, set when the Worker
+ * is launched (`GUILD_ROLE=builder agy --agent builder`).
+ */
 export type ToolCall = { id?: string; name: string; args: Record<string, unknown> };
 
 /** A harness-neutral view of one hook call. */

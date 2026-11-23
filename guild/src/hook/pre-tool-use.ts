@@ -1,8 +1,10 @@
-// PreToolUse Rail: allow or deny a file write by the current Role's allowed files,
-// and deny any shell command that reaches for the Backlog or the Rails.
-// Answers agy's PreToolUse contract: {"decision":"allow"|"deny","reason":...}.
-// Every answer carries a decision: agy reads one without it as deny (ticket 12).
-// `allow` approves without asking, which headless Workers need anyway.
+/**
+ * PreToolUse Rail: allow or deny a file write by the current Role's allowed files,
+ * and deny any shell command that reaches for the Backlog or the Rails.
+ * Answers agy's PreToolUse contract: {"decision":"allow"|"deny","reason":...}.
+ * Every answer carries a decision: agy reads one without it as deny (ticket 12).
+ * `allow` approves without asking, which headless Workers need anyway.
+ */
 import { judgeWrite } from "./allowed-files.ts";
 import type { HookInput } from "./input.ts";
 import type { HookOutput } from "./index.ts";
@@ -21,16 +23,18 @@ const component = (name: string) => new RegExp(`(^|[\\s'"=:/~}])${name.replace(/
  */
 const DENIED_COMMANDS: Array<{ pattern: RegExp; reason: string }> = [
   {
-    // The Backlog folder (`backlog/`, or `backlog` as a whole argument), or tasks-axi.
+    /** The Backlog folder (`backlog/`, or `backlog` as a whole argument), or tasks-axi. */
     pattern: new RegExp(`${component("backlog").source}|\\btasks-axi\\b`),
     reason: "the Backlog holds your Ticket; only guild may read or change it, not a shell command",
   },
   {
-    // agy's config folder (`~/.gemini`, `$HOME/.gemini`, any `.gemini` folder:
-    // plugins incl. the Home's `guildhall` plugin, agents), the Worker hooks
-    // file `.agents/hooks.json` (or the whole `.agents` folder as one argument,
-    // which would take the Worker hooks file with it), and `agy plugin(s) ...`.
-    // Paths under `.agents/` such as `.agents/skills/` are left alone.
+    /**
+     * agy's config folder (`~/.gemini`, `$HOME/.gemini`, any `.gemini` folder:
+     * plugins incl. the Home's `guildhall` plugin, agents), the Worker hooks
+     * file `.agents/hooks.json` (or the whole `.agents` folder as one argument,
+     * which would take the Worker hooks file with it), and `agy plugin(s) ...`.
+     * Paths under `.agents/` such as `.agents/skills/` are left alone.
+     */
     pattern: new RegExp(
       `${component(".gemini").source}|${component(".agents/hooks.json").source}|(^|[\\s'"=:/~}])\\.agents/?([\\s'";&|)]|$)|\\bagy\\s+plugins?\\b`,
     ),

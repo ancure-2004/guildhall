@@ -1,5 +1,7 @@
-// Shared test harness. Tests drive `guild` only as a subprocess (the Seam),
-// against a fixture Project and the stub Adapter. No network, no agy.
+/**
+ * Shared test harness. Tests drive `guild` only as a subprocess (the Seam),
+ * against a fixture Project and the stub Adapter. No network, no agy.
+ */
 import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,7 +12,7 @@ export const GUILD_BIN = join(HOME_ROOT, "guild/bin/guild.ts");
 /** Stand-in for a real Adapter's Worker: `stub-adapter.ts <diff-file>` in a worktree. */
 export const STUB_ADAPTER_BIN = join(import.meta.dirname, "fixtures/stub-adapter.ts");
 
-// Every temp folder lives under one root, removed when the test process exits.
+/** Every temp folder lives under one root, removed when the test process exits. */
 const TEMP_ROOT = mkdtempSync(join(tmpdir(), "guild-tests-"));
 process.on("exit", () => rmSync(TEMP_ROOT, { recursive: true, force: true }));
 
@@ -84,8 +86,10 @@ function sh(cmd: string, args: string[], cwd: string): string {
   return r.stdout.trim();
 }
 
-// Fake Verifier: exits with the next queued code (see setVerifierExits), else 0.
-// The queue lives in the git common dir, so it is shared by worktrees and never dirties the tree.
+/**
+ * Fake Verifier: exits with the next queued code (see setVerifierExits), else 0.
+ * The queue lives in the git common dir, so it is shared by worktrees and never dirties the tree.
+ */
 const FAKE_VERIFIER = `#!/bin/sh
 cd "$(dirname "$0")" || exit 2
 q="$(git rev-parse --path-format=absolute --git-common-dir)/fixture-verifier-exits"

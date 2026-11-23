@@ -97,7 +97,7 @@ export default defineConfig(
   {
     files: ["**/*.ts", "**/*.js"],
     plugins: { guild: { rules: { "doc-comments-only": docCommentsOnly } } },
-    rules: { "guild/doc-comments-only": "warn" },
+    rules: { "guild/doc-comments-only": "error" },
   },
   {
     files: ["**/*.ts"],

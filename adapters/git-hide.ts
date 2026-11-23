@@ -1,6 +1,8 @@
-// Keep a file guild writes into a Worker's checkout out of `git status`, diffs
-// and commits, without changing anything the Project tracks. Shared by every
-// Adapter that writes per-Worker files.
+/**
+ * Keep a file guild writes into a Worker's checkout out of `git status`, diffs
+ * and commits, without changing anything the Project tracks. Shared by every
+ * Adapter that writes per-Worker files.
+ */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";

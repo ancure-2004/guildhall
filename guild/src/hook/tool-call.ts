@@ -1,11 +1,13 @@
-// The one place that maps a harness tool call to the files it writes, or the
-// shell command it runs.
-// Which agy tool names and arg keys are confirmed, and which are not, is kept in
-// adapters/agy/FACTS.md (ticket 12 saw read_file/edit_file with `Path` and
-// run_command with `CommandLine`). Unconfirmed names stay listed as a safety net:
-// any tool whose name looks like a write is treated as one, its path args are
-// found by key name, case-insensitively, and a write tool whose path can't be
-// found is denied by the caller (fail closed).
+/**
+ * The one place that maps a harness tool call to the files it writes, or the
+ * shell command it runs.
+ * Which agy tool names and arg keys are confirmed, and which are not, is kept in
+ * adapters/agy/FACTS.md (ticket 12 saw read_file/edit_file with `Path` and
+ * run_command with `CommandLine`). Unconfirmed names stay listed as a safety net:
+ * any tool whose name looks like a write is treated as one, its path args are
+ * found by key name, case-insensitively, and a write tool whose path can't be
+ * found is denied by the caller (fail closed).
+ */
 import type { ToolCall } from "./input.ts";
 
 /**

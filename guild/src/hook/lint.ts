@@ -1,12 +1,14 @@
-// The Project's own per-edit lint, shared by PostToolUse (lints each edited
-// file) and PostInvocation (lints each noted file again before delivering).
-// The lint command lives in the Project at `checks/lint.json` (a Check, so
-// only Check-maker Tickets may change it):
-//   { "command": ["npx", "eslint", "--format", "unix", "{file}"] }
-// argv, no shell; `{file}` becomes the file's path relative to the Project
-// root, and the command runs there. Exit 0 = clean. Any other exit = findings
-// on stdout/stderr, one per line, ideally `file:line: message`.
-// No `checks/lint.json` means the Project has no per-edit lint.
+/**
+ * The Project's own per-edit lint, shared by PostToolUse (lints each edited
+ * file) and PostInvocation (lints each noted file again before delivering).
+ * The lint command lives in the Project at `checks/lint.json` (a Check, so
+ * only Check-maker Tickets may change it):
+ *   { "command": ["npx", "eslint", "--format", "unix", "{file}"] }
+ * argv, no shell; `{file}` becomes the file's path relative to the Project
+ * root, and the command runs there. Exit 0 = clean. Any other exit = findings
+ * on stdout/stderr, one per line, ideally `file:line: message`.
+ * No `checks/lint.json` means the Project has no per-edit lint.
+ */
 import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, sep } from "node:path";

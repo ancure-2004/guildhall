@@ -1,11 +1,13 @@
-// The Gate entry point (ADR 0002): where a Worker's "I'm done" goes.
-// Day 1 check (ticket 13): every file the Worker's checkout changed since its
-// base commit must be inside its Role's allowed files, judged by the same code
-// as Rail 1 (judgeWrite). This catches every route a file could change by,
-// shell included. Otherwise it only records "gate requested"; the real Gate
-// (Day 3) also runs the Verifier and Seam tests and decides pass or fail by script.
-// Nothing the Worker says is passed in here, so a Worker's own claim of
-// verification can never become a recorded pass.
+/**
+ * The Gate entry point (ADR 0002): where a Worker's "I'm done" goes.
+ * Day 1 check (ticket 13): every file the Worker's checkout changed since its
+ * base commit must be inside its Role's allowed files, judged by the same code
+ * as Rail 1 (judgeWrite). This catches every route a file could change by,
+ * shell included. Otherwise it only records "gate requested"; the real Gate
+ * (Day 3) also runs the Verifier and Seam tests and decides pass or fail by script.
+ * Nothing the Worker says is passed in here, so a Worker's own claim of
+ * verification can never become a recorded pass.
+ */
 import { appendFileSync, mkdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";

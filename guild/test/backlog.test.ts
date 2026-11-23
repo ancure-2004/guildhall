@@ -48,7 +48,7 @@ test("guild today lists active Requests and Tickets grouped by Project, not done
   const { file, env } = tempBacklog();
   await runGuild(["request", "add", "clean the herald codebase", "--project", "herald"], { env });
   await runGuild(["request", "add", "tidy the Home skills", "--project", "home"], { env });
-  // Tickets are written by planning (a later ticket); seed them with tasks-axi directly.
+  /** Tickets are written by planning (a later ticket); seed them with tasks-axi directly. */
   tasksAxi(file, "add", "tk-login", "Fix login redirect", "--kind", "ticket", "--repo", "herald", "--start");
   tasksAxi(file, "add", "tk-old", "Already shipped", "--kind", "ticket", "--repo", "herald");
   tasksAxi(file, "done", "tk-old");
@@ -59,7 +59,7 @@ test("guild today lists active Requests and Tickets grouped by Project, not done
   assert.equal(r.code, 0, r.stderr);
   const out = r.stdout;
   assert.doesNotMatch(out, /Already shipped/);
-  // Each Project is a heading line followed by its indented items.
+  /** Each Project is a heading line followed by its indented items. */
   const section = (p: string) => out.split(/^(?=\S)/m).find((s) => s.startsWith(`${p}\n`)) ?? "";
   assert.match(section("herald"), /in flight +ticket +tk-login +Fix login redirect/);
   assert.match(section("herald"), /queued +request +rq-\S+ +clean the herald codebase/);

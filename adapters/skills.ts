@@ -1,5 +1,7 @@
-// The Home's skills: one copy in `<home>/skills/<skill>/SKILL.md` (spec story
-// 73), linked into each harness's skill folder by its Adapter.
+/**
+ * The Home's skills: one copy in `<home>/skills/<skill>/SKILL.md` (spec story
+ * 73), linked into each harness's skill folder by its Adapter.
+ */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 

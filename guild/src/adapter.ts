@@ -1,7 +1,9 @@
-// `guild adapter install <harness>`: wire the Home into one harness.
-// `guild adapter worker-hooks <harness> <dir>`: put the Rails into one Worker's
-// folder (the Runner calls it for every Worker). The harness-specific code
-// lives in the Home's `adapters/<harness>/`.
+/**
+ * `guild adapter install <harness>`: wire the Home into one harness.
+ * `guild adapter worker-hooks <harness> <dir>`: put the Rails into one Worker's
+ * folder (the Runner calls it for every Worker). The harness-specific code
+ * lives in the Home's `adapters/<harness>/`.
+ */
 import { homedir } from "node:os";
 import type { Command } from "./cli.ts";
 import { InstallLog } from "../../adapters/install-log.ts";
@@ -46,7 +48,7 @@ export const adapterCommand: Command = {
     const log = new InstallLog();
     try {
       if (request.verb === "install") {
-        // HOME first, so tests (and the Master) choose which home folder is written.
+        /** HOME first, so tests (and the Master) choose which home folder is written. */
         request.adapter.install({ homeRoot: HOME_ROOT, userHome: process.env.HOME || homedir() }, log);
       } else {
         request.adapter.workerHooks({ homeRoot: HOME_ROOT }, request.dir, log);

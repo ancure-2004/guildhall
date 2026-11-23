@@ -1,6 +1,8 @@
-// Stop Rail (ticket 09): when a Worker stops, `guild hook stop` hands
-// completion to the Gate instead of accepting it (ADR 0002). Day 1's Gate is
-// a stub that only records "gate requested" for the Ticket.
+/**
+ * Stop Rail (ticket 09): when a Worker stops, `guild hook stop` hands
+ * completion to the Gate instead of accepting it (ADR 0002). Day 1's Gate is
+ * a stub that only records "gate requested" for the Ticket.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -52,7 +54,7 @@ async function stop(opts: StopOptions = {}) {
     continuationActive: false,
     ...opts.payload,
   };
-  // Empty strings stand for "unset", so the test runner's own env can't leak in.
+  /** Empty strings stand for "unset", so the test runner's own env can't leak in. */
   const r = await runGuild(["hook", "stop"], {
     cwd: projectDir || project.dir,
     input: opts.rawInput ?? JSON.stringify(payload),
@@ -125,9 +127,10 @@ test("unreadable Stop input lets the Worker stop and records nothing", async () 
   assert.deepEqual(records, []);
 });
 
-// The Gate's first real check (ticket 13): a Worker's branch may change only its
-// Role's allowed files, however the change was made (file tool or shell).
-
+/**
+ * The Gate's first real check (ticket 13): a Worker's branch may change only its
+ * Role's allowed files, however the change was made (file tool or shell).
+ */
 test("a Builder branch that changed lint config is refused at the Gate with a one-line reason naming the file", async () => {
   const dir = workerBranch({ "eslint.config.js": "export default [{ rules: {} }];\n", "src/app.ts": "export const a = 1;\n" });
   const { answer, records } = await stop({ ticket: "T-13", cwd: dir });

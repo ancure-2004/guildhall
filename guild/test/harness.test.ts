@@ -1,4 +1,4 @@
-// Contract tests for the shared fixtures later tickets build on.
+/** Contract tests for the shared fixtures later tickets build on. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

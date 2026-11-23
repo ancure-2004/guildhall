@@ -1,7 +1,9 @@
-// agy Worker hooks (ticket 14): `guild adapter worker-hooks agy <dir>` writes
-// the Rails into one Worker's folder as `<dir>/.agents/hooks.json`, agy's
-// workspace hooks file, and hides it from git. agy never runs: each registered
-// command is run the way agy runs it (`sh -c`, cwd = the folder holding hooks.json).
+/**
+ * agy Worker hooks (ticket 14): `guild adapter worker-hooks agy <dir>` writes
+ * the Rails into one Worker's folder as `<dir>/.agents/hooks.json`, agy's
+ * workspace hooks file, and hides it from git. agy never runs: each registered
+ * command is run the way agy runs it (`sh -c`, cwd = the folder holding hooks.json).
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -62,7 +64,7 @@ test("worker-hooks writes .agents/hooks.json whose every command reaches guild's
   assert.equal(hooks.Stop.length, 1);
 
   const state = tempDir("guild-state-");
-  // agy's cwd may be another folder; the Rails go by GUILD_PROJECT_DIR.
+  /** agy's cwd may be another folder; the Rails go by GUILD_PROJECT_DIR. */
   const common = { cwd: project.dir, conversationId: "c-1" };
   const worker = { GUILD_TICKET: "T-14", GUILD_ROLE: "builder", GUILD_BASE: project.baseSha, GUILD_PROJECT_DIR: dir, GUILD_STATE: state };
 
@@ -109,7 +111,7 @@ test("a Project's own tracked .agents/hooks.json keeps its entries, and the merg
   assert.equal(git(dir, "status", "--porcelain", "--untracked-files=all"), "");
   git(dir, "add", "-A");
   assert.equal(git(dir, "diff", "--cached", "--name-only"), "");
-  // The Project's other checkouts are untouched.
+  /** The Project's other checkouts are untouched. */
   assert.deepEqual(readHooksFile(join(withHooks.dir, ".agents/hooks.json")), own);
 });
 

@@ -1,4 +1,4 @@
-// The one JSON file reader. Returns `unknown`: callers check the shape they need.
+/** The one JSON file reader. Returns `unknown`: callers check the shape they need. */
 import { readFileSync } from "node:fs";
 
 export function readJson(path: string): unknown {

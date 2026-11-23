@@ -1,4 +1,4 @@
-// The Home's state folder: runtime records that are never committed.
+/** The Home's state folder: runtime records that are never committed. */
 import { join, resolve } from "node:path";
 import { HOME_ROOT } from "./home-root.ts";
 

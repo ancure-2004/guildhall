@@ -1,7 +1,9 @@
-// The seam rule (spec, Testing Decisions): a test in guild/test drives `guild`
-// only through harness.ts, so it may not import guild/src or adapters/ itself;
-// harness.ts and fixtures/ may. Bad and good examples, run through the Home's
-// real eslint config (eslint.config.js), as every Check needs.
+/**
+ * The seam rule (spec, Testing Decisions): a test in guild/test drives `guild`
+ * only through harness.ts, so it may not import guild/src or adapters/ itself;
+ * harness.ts and fixtures/ may. Bad and good examples, run through the Home's
+ * real eslint config (eslint.config.js), as every Check needs.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";

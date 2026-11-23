@@ -4,6 +4,7 @@
 // harness contract: read JSON on stdin, print exactly one JSON line on stdout,
 // exit 0. agy's exit codes are undocumented and a failing hook is skipped
 // (fail-open), so errors become a JSON answer, never a non-zero exit.
+import { appendFileSync } from "node:fs";
 import type { Command } from "../cli.ts";
 import { readHookInput, type HookInput } from "./input.ts";
 import { preToolUse } from "./pre-tool-use.ts";
@@ -33,6 +34,22 @@ async function readStdin(): Promise<string> {
   return data;
 }
 
+/**
+ * Debug recorder: with GUILD_HOOK_LOG=<file>, append what the harness sent
+ * (raw, unparsed), what guild answered, and the GUILD_* env the hook saw.
+ * Off unless set; used to confirm the harness's real payloads (ticket 12).
+ */
+function record(event: string, input: string, output: HookOutput): void {
+  const file = process.env.GUILD_HOOK_LOG;
+  if (!file) return;
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith("GUILD_") && k !== "GUILD_HOOK_LOG"));
+  try {
+    appendFileSync(file, JSON.stringify({ at: new Date().toISOString(), event, input, output, env }) + "\n");
+  } catch (err) {
+    console.error(`guild hook: could not write GUILD_HOOK_LOG: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
 export const hookCommand: Command = {
   name: "hook",
   usage: "hook <event>",
@@ -53,12 +70,14 @@ export const hookCommand: Command = {
       return 0;
     }
     let output: HookOutput;
+    const stdin = await readStdin();
     try {
-      output = await handler(readHookInput(await readStdin()));
+      output = await handler(readHookInput(stdin));
     } catch (err) {
       console.error(`guild hook ${event}: ${err instanceof Error ? err.message : String(err)}`);
       output = FAIL_CLOSED[event] ?? {};
     }
+    record(event, stdin, output);
     process.stdout.write(JSON.stringify(output) + "\n");
     return 0;
   },

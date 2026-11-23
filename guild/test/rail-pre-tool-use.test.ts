@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { createFixtureProject, HOME_ROOT, runGuild } from "./harness.ts";
 
 const project = createFixtureProject({ files: { "src/app.ts": "export {};\n" } });
@@ -185,4 +186,20 @@ test("a session without the Worker badge (GUILD_TICKET) is not policed: every ev
       assert.equal(r.stdout.trim(), "{}", `${event} with ${input.slice(0, 10)}`);
     }
   }
+});
+
+test("with GUILD_HOOK_LOG set, a Worker's hook call appends the raw input, event, answer and GUILD_* env as one JSON line", async () => {
+  const log = join(project.dir, "..", `hook-log-${process.pid}.jsonl`);
+  const input = JSON.stringify({ cwd: project.dir, toolCall: { name: "view_file", args: {} }, extra: "kept as sent" });
+  const env = { GUILD_TICKET: "T-9", GUILD_ROLE: "builder", GUILD_BASE: "abc", GUILD_HOOK_LOG: log };
+  await runGuild(["hook", "pre-tool-use"], { cwd: project.dir, input, env });
+  await runGuild(["hook", "pre-tool-use"], { cwd: project.dir, input: "not json", env });
+  const lines = readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0].event, "pre-tool-use");
+  assert.equal(lines[0].input, input, "raw input is recorded exactly as received");
+  assert.deepEqual(lines[0].output, {});
+  assert.deepEqual(lines[0].env, { GUILD_TICKET: "T-9", GUILD_ROLE: "builder", GUILD_BASE: "abc" });
+  assert.equal(lines[1].input, "not json");
+  assert.equal(lines[1].output.decision, "deny");
 });

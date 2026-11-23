@@ -10,7 +10,7 @@
 import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, relative, resolve, sep } from "node:path";
-import { projectRoot } from "./allowed-files.ts";
+import { NO_PROJECT_DIR, projectRoot } from "./allowed-files.ts";
 import { asObject, readJson } from "../json.ts";
 import { messageToWorker, type HookInput } from "./input.ts";
 import type { HookOutput } from "./index.ts";
@@ -26,12 +26,16 @@ export function postToolUse(input: HookInput): HookOutput {
   if (!input.toolCall) return {};
   const targets = writeTargets(input.toolCall);
   if (targets === "none" || targets.length === 0) return {};
-  const root = projectRoot(input.cwd);
+  const root = projectRoot(input.projectDir);
+  if (!root) {
+    console.error(`guild hook post-tool-use: ${NO_PROJECT_DIR}; nothing was linted`);
+    return {};
+  }
   const command = readLintCommand(root);
   if (!command) return {};
   const findings: string[] = [];
   for (const target of targets) {
-    const abs = resolve(input.cwd, target);
+    const abs = resolve(root, target);
     const rel = relative(root, abs);
     if (rel.startsWith("..") || !existsSync(abs)) continue; // outside the Project, or deleted
     findings.push(...lint(command, root, rel.split(sep).join("/")));

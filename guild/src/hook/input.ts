@@ -8,10 +8,12 @@ export type ToolCall = { id?: string; name: string; args: Record<string, unknown
 
 /** A harness-neutral view of one hook call. */
 export type HookInput = {
-  /** The Worker's working folder; relative tool paths resolve against it. */
+  /** agy's reported working folder; recorded only, never trusted as the Project (ticket 12). */
   cwd: string;
   /** From GUILD_ROLE; undefined when unset or empty. */
   role: string | undefined;
+  /** From GUILD_PROJECT_DIR: the Worker's folder, the Project root for every Rail and the Gate. */
+  projectDir: string | undefined;
   conversationId?: string;
   /** Present for PreToolUse and PostToolUse. */
   toolCall?: ToolCall;
@@ -35,6 +37,7 @@ export function readHookInput(stdin: string): HookInput {
   return {
     cwd,
     role: process.env.GUILD_ROLE || undefined,
+    projectDir: process.env.GUILD_PROJECT_DIR || undefined,
     conversationId: typeof p.conversationId === "string" ? p.conversationId : undefined,
     toolCall,
     raw: p,

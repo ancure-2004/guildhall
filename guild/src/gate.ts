@@ -10,7 +10,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { HOME_ROOT } from "./home-root.ts";
-import { judgeWrite, projectRoot } from "./hook/allowed-files.ts";
+import { judgeWrite, NO_PROJECT_DIR, projectRoot } from "./hook/allowed-files.ts";
 
 /** The Home's state folder: $GUILD_STATE, else the gitignored state/. */
 function stateDir(): string {
@@ -20,8 +20,8 @@ function stateDir(): string {
 export type GateRequest = {
   ticket: string;
   role: string | undefined;
-  /** The Worker's working folder (its worktree). */
-  cwd: string;
+  /** The Worker's folder, its worktree (GUILD_PROJECT_DIR); undefined when unset. */
+  projectDir: string | undefined;
   /** The commit the Worker's branch started from (GUILD_BASE); undefined when unset. */
   base: string | undefined;
   conversationId?: string;
@@ -58,8 +58,9 @@ function changedFiles(root: string, base: string): string[] | undefined {
 }
 
 function judge(req: GateRequest): GateVerdict {
+  const root = projectRoot(req.projectDir);
+  if (!root) return { status: "not checked", reason: `${NO_PROJECT_DIR}, so the Gate can't see what the Worker changed; nothing passes` };
   if (!req.base) return { status: "not checked", reason: "GUILD_BASE is not set, so the Gate can't see what the Worker changed; nothing passes" };
-  const root = projectRoot(req.cwd);
   const files = changedFiles(root, req.base);
   if (!files) return { status: "not checked", reason: `GUILD_BASE (${req.base}) is not a commit in ${root}, so the Gate can't see what the Worker changed; nothing passes` };
   const outside = files.filter((f) => !judgeWrite(req.role, join(root, f), root).allowed);

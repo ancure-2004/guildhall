@@ -10,27 +10,32 @@ const project = createFixtureProject({ files: { "src/app.ts": "export {};\n" } }
 
 type Decision = { decision?: string; reason?: string };
 
-/** Send one PreToolUse payload as agy shapes it and parse the answer. */
+/**
+ * Send one PreToolUse payload as agy shapes it and parse the answer.
+ * `projectDir` is the Worker's folder (GUILD_PROJECT_DIR; "" for unset);
+ * `agyCwd` is the `cwd` agy reports, which may be another folder (ticket 12).
+ */
 async function preToolUse(
   role: string | undefined,
   tool: string,
   args: Record<string, unknown>,
-  cwd = project.dir,
+  projectDir = project.dir,
+  agyCwd = projectDir || project.dir,
 ): Promise<Decision> {
   const payload = {
     conversationId: "conv-1",
     hookEventName: "PreToolUse",
-    workspacePaths: [cwd],
-    cwd,
+    workspacePaths: [agyCwd],
+    cwd: agyCwd,
     stepIdx: 3,
     toolCall: { id: "call-1", name: tool, args },
   };
   // An empty GUILD_ROLE stands for "unset", so the test runner's own env can't leak a Role in.
   // GUILD_TICKET is the Worker badge: these tests are all about Workers.
   const r = await runGuild(["hook", "pre-tool-use"], {
-    cwd,
+    cwd: projectDir || project.dir,
     input: JSON.stringify(payload),
-    env: { GUILD_ROLE: role ?? "", GUILD_TICKET: "T-1" },
+    env: { GUILD_ROLE: role ?? "", GUILD_TICKET: "T-1", GUILD_PROJECT_DIR: projectDir },
   });
   assert.equal(r.code, 0, r.stderr);
   const lines = r.stdout.trim().split("\n");
@@ -104,6 +109,26 @@ test("relative paths resolve against the Worker's folder, and may not climb out 
   assert.equal((await edit("builder", "src/new.ts")).decision, "allow");
   assertDenied(await edit("builder", "src/../../elsewhere.ts"), /outside the Project/);
   assertDenied(await edit("builder", "/etc/hosts"), /outside the Project/);
+});
+
+test("the Project is GUILD_PROJECT_DIR: a payload cwd pointing at another folder changes nothing", async () => {
+  const elsewhere = createFixtureProject({ files: { "src/app.ts": "export {};\n" } });
+  // Relative paths resolve against the Worker's folder, not agy's cwd.
+  assert.equal((await preToolUse("builder", "write_to_file", { TargetFile: "src/new.ts" }, project.dir, elsewhere.dir)).decision, "allow");
+  assertDenied(
+    await preToolUse("builder", "write_to_file", { TargetFile: "eslint.config.js" }, project.dir, elsewhere.dir),
+    /lint config/,
+  );
+  // A file in the folder agy wandered into is outside the Worker's Project.
+  assertDenied(
+    await preToolUse("builder", "edit_file", { Path: join(elsewhere.dir, "src/app.ts") }, project.dir, elsewhere.dir),
+    /outside the Project/,
+  );
+});
+
+test("without GUILD_PROJECT_DIR every write is denied, and saying so", async () => {
+  assertDenied(await preToolUse("builder", "edit_file", { Path: join(project.dir, "src/app.ts") }, ""), /GUILD_PROJECT_DIR/);
+  assertDenied(await preToolUse("builder", "edit_file", { Path: "src/app.ts" }, ""), /GUILD_PROJECT_DIR/);
 });
 
 test("with no Role set, every write is denied", async () => {

@@ -53,7 +53,7 @@ export function preToolUse(input: HookInput): HookOutput {
     return { decision: "deny", reason: `guild could not find which file ${input.toolCall.name} writes, so it is blocked` };
   }
   for (const file of targets) {
-    const v = judgeWrite(input.role, file, input.cwd);
+    const v = judgeWrite(input.role, file, input.projectDir);
     if (!v.allowed) return { decision: "deny", reason: oneLine(v.reason) };
   }
   return ALLOW;

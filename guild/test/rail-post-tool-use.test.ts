@@ -24,17 +24,27 @@ function lintedProject(lintConfig: unknown | null = { command: ["sh", "checks/fa
 
 const project = lintedProject();
 
-/** Send one PostToolUse payload as agy shapes it; return the parsed answer. */
-async function postToolUse(p: FixtureProject, tool: string, args: Record<string, unknown>): Promise<Record<string, any>> {
+/**
+ * Send one PostToolUse payload as agy shapes it; return the parsed answer.
+ * GUILD_PROJECT_DIR is `p` ("" with `projectDir: ""`); agy's `cwd` is `agyCwd`, which may differ.
+ */
+async function postToolUse(
+  p: FixtureProject,
+  tool: string,
+  args: Record<string, unknown>,
+  opts: { agyCwd?: string; projectDir?: string } = {},
+): Promise<Record<string, any>> {
+  const agyCwd = opts.agyCwd ?? p.dir;
   const payload = {
     conversationId: "conv-1",
     hookEventName: "PostToolUse",
-    workspacePaths: [p.dir],
-    cwd: p.dir,
+    workspacePaths: [agyCwd],
+    cwd: agyCwd,
     stepIdx: 4,
     toolCall: { id: "call-1", name: tool, args },
   };
-  const r = await runGuild(["hook", "post-tool-use"], { cwd: p.dir, input: JSON.stringify(payload), env: { GUILD_ROLE: "builder", GUILD_TICKET: "T-1" } });
+  const env = { GUILD_ROLE: "builder", GUILD_TICKET: "T-1", GUILD_PROJECT_DIR: opts.projectDir ?? p.dir };
+  const r = await runGuild(["hook", "post-tool-use"], { cwd: p.dir, input: JSON.stringify(payload), env });
   assert.equal(r.code, 0, r.stderr);
   const lines = r.stdout.trim().split("\n");
   assert.equal(lines.length, 1, `stdout must be one JSON line, got: ${r.stdout}`);
@@ -85,6 +95,18 @@ test("many findings are capped so the Worker's context stays small", async () =>
   const lines = feedback(out)!.split("\n");
   assert.ok(lines.length <= 12, `got ${lines.length} lines`);
   assert.match(lines.at(-1)!, /more/);
+});
+
+test("the Project is GUILD_PROJECT_DIR: a relative path is linted there even when agy's cwd is another folder", async () => {
+  const elsewhere = lintedProject(null);
+  project.write("src/rel.ts", "// TODO here\n");
+  const text = feedback(await postToolUse(project, "edit_file", { Path: "src/rel.ts" }, { agyCwd: elsewhere.dir }));
+  assert.match(text ?? "", /^src\/rel\.ts:1: no TODOs/m);
+});
+
+test("without GUILD_PROJECT_DIR nothing is linted", async () => {
+  project.write("src/unset.ts", "// TODO\n");
+  assert.deepEqual(await postToolUse(project, "edit_file", { Path: join(project.dir, "src/unset.ts") }, { projectDir: "" }), {});
 });
 
 test("a lint command that can't run says so in one line instead of passing silently", async () => {

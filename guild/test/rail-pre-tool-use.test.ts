@@ -1,0 +1,130 @@
+// PreToolUse Rail (ticket 07): `guild hook pre-tool-use` reads agy's hook JSON
+// on stdin and answers allow or deny on stdout, always exiting 0.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { createFixtureProject, HOME_ROOT, runGuild } from "./harness.ts";
+
+const project = createFixtureProject({ files: { "src/app.ts": "export {};\n" } });
+
+type Decision = { decision?: string; reason?: string };
+
+/** Send one PreToolUse payload as agy shapes it and parse the answer. */
+async function preToolUse(
+  role: string | undefined,
+  tool: string,
+  args: Record<string, unknown>,
+  cwd = project.dir,
+): Promise<Decision> {
+  const payload = {
+    conversationId: "conv-1",
+    hookEventName: "PreToolUse",
+    workspacePaths: [cwd],
+    cwd,
+    stepIdx: 3,
+    toolCall: { id: "call-1", name: tool, args },
+  };
+  // An empty GUILD_ROLE stands for "unset", so the test runner's own env can't leak a Role in.
+  const r = await runGuild(["hook", "pre-tool-use"], {
+    cwd,
+    input: JSON.stringify(payload),
+    env: { GUILD_ROLE: role ?? "" },
+  });
+  assert.equal(r.code, 0, r.stderr);
+  const lines = r.stdout.trim().split("\n");
+  assert.equal(lines.length, 1, `stdout must be one JSON line, got: ${r.stdout}`);
+  return JSON.parse(lines[0]);
+}
+
+const edit = (role: string | undefined, file: string) =>
+  preToolUse(role, "write_to_file", { TargetFile: file, CodeContent: "x" });
+
+function assertDenied(d: Decision, reason: RegExp): void {
+  assert.equal(d.decision, "deny", JSON.stringify(d));
+  assert.ok(d.reason && !d.reason.includes("\n"), "deny reason must be one line");
+  assert.match(d.reason, reason);
+}
+
+test("a Builder may edit ordinary source in its Project", async () => {
+  const d = await edit("builder", join(project.dir, "src/app.ts"));
+  assert.equal(d.decision, "allow", JSON.stringify(d));
+});
+
+test("a Builder may not edit lint config, and is told why in one line", async () => {
+  assertDenied(await edit("builder", join(project.dir, "eslint.config.js")), /lint config is a Check/);
+  assertDenied(await edit("builder", join(project.dir, "web/tsconfig.app.json")), /type config is a Check/);
+});
+
+const ROLES = ["builder", "check-maker", "verifier-keeper", "reviewer"];
+
+test("every Role is denied writes to the Backlog", async () => {
+  for (const role of ROLES) {
+    assertDenied(await edit(role, join(HOME_ROOT, "backlog/tickets.md")), /Backlog/);
+  }
+});
+
+test("the Backlog is denied even when the Worker works in the Home itself", async () => {
+  const d = await preToolUse("builder", "write_to_file", { TargetFile: "backlog/x.md" }, HOME_ROOT);
+  assertDenied(d, /Backlog/);
+});
+
+test("a Check-maker may edit Checks and tests but not product code or the Verifier", async () => {
+  assert.equal((await edit("check-maker", join(project.dir, "eslint.config.js"))).decision, "allow");
+  assert.equal((await edit("check-maker", join(project.dir, "src/app.test.ts"))).decision, "allow");
+  assertDenied(await edit("check-maker", join(project.dir, "src/app.ts")), /outside the check-maker Role's allowed files/);
+  assertDenied(await edit("check-maker", join(project.dir, "verifier/run.ts")), /Verifier-keeper/);
+});
+
+test("a Verifier-keeper may edit only the Verifier", async () => {
+  assert.equal((await edit("verifier-keeper", join(project.dir, "verifier/run.ts"))).decision, "allow");
+  assertDenied(await edit("verifier-keeper", join(project.dir, "src/app.ts")), /outside the verifier-keeper Role's allowed files/);
+});
+
+test("a Builder may not edit the Verifier", async () => {
+  assertDenied(await edit("builder", join(project.dir, "verifier/run.ts")), /Verifier/);
+});
+
+test("a Reviewer is read-only", async () => {
+  assertDenied(await edit("reviewer", join(project.dir, "src/app.ts")), /read-only/);
+});
+
+test("relative paths resolve against the Worker's folder, and may not climb out of the Project", async () => {
+  assert.equal((await edit("builder", "src/new.ts")).decision, "allow");
+  assertDenied(await edit("builder", "src/../../elsewhere.ts"), /outside the Project/);
+  assertDenied(await edit("builder", "/etc/hosts"), /outside the Project/);
+});
+
+test("with no Role set, every write is denied", async () => {
+  assertDenied(await edit(undefined, join(project.dir, "src/app.ts")), /no Role is set/);
+});
+
+test("an unknown Role is denied every write", async () => {
+  assertDenied(await edit("captain", join(project.dir, "src/app.ts")), /unknown Role "captain"/);
+});
+
+test("tools that write no file get no opinion, so guild never auto-approves them", async () => {
+  assert.deepEqual(await preToolUse("reviewer", "view_file", { AbsolutePath: join(project.dir, "src/app.ts") }), {});
+  assert.deepEqual(await preToolUse(undefined, "grep_search", { Query: "x" }), {});
+});
+
+test("other edit tools and path arg names are recognised", async () => {
+  assertDenied(await preToolUse("builder", "replace_file_content", { TargetFile: "eslint.config.js" }), /lint config/);
+  assertDenied(await preToolUse("builder", "edit_file", { file_path: "eslint.config.js" }), /lint config/);
+  assertDenied(await preToolUse("builder", "write_file", { path: "eslint.config.js" }), /lint config/);
+});
+
+test("a write tool whose file can't be found is denied", async () => {
+  assertDenied(await preToolUse("builder", "write_to_file", { CodeContent: "x" }), /could not find which file/);
+});
+
+test("unreadable hook input is denied, still exiting 0 with one JSON line", async () => {
+  const r = await runGuild(["hook", "pre-tool-use"], { input: "not json", env: { GUILD_ROLE: "builder" } });
+  assert.equal(r.code, 0);
+  assertDenied(JSON.parse(r.stdout), /could not read the hook input/);
+});
+
+test("an unknown hook event exits 1 and names the known ones", async () => {
+  const r = await runGuild(["hook", "no-such-event"], { input: "{}" });
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /unknown event: no-such-event.*pre-tool-use/);
+});

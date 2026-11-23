@@ -1,0 +1,53 @@
+// `guild hook <event>`: the one entry point every Rail runs through.
+// The Adapter registers `guild hook pre-tool-use` (ticket 07), `post-tool-use`
+// (ticket 08) and `stop` (ticket 09) as harness hooks. This file owns the
+// harness contract: read JSON on stdin, print exactly one JSON line on stdout,
+// exit 0. agy's exit codes are undocumented and a failing hook is skipped
+// (fail-open), so errors become a JSON answer, never a non-zero exit.
+import type { Command } from "../cli.ts";
+import { readHookInput, type HookInput } from "./input.ts";
+import { preToolUse } from "./pre-tool-use.ts";
+
+/** What a handler answers; printed as-is. `{}` means "no opinion". */
+export type HookOutput = Record<string, unknown>;
+
+export type HookHandler = (input: HookInput) => HookOutput | Promise<HookOutput>;
+
+/** Event name (as used in `guild hook <event>`) -> handler. Tickets 08/09 add theirs here. */
+const HANDLERS: Record<string, HookHandler> = {
+  "pre-tool-use": preToolUse,
+};
+
+/** Answer when the hook input can't be used at all, per event. */
+const FAIL_CLOSED: Record<string, HookOutput> = {
+  "pre-tool-use": { decision: "deny", reason: "guild could not read the hook input; the edit is blocked" },
+};
+
+async function readStdin(): Promise<string> {
+  let data = "";
+  for await (const chunk of process.stdin) data += chunk;
+  return data;
+}
+
+export const hookCommand: Command = {
+  name: "hook",
+  usage: "hook <event>",
+  summary: `Run a Rail on hook JSON from stdin (${Object.keys(HANDLERS).join(", ")})`,
+  async run(args) {
+    const [event] = args;
+    const handler = event === undefined ? undefined : HANDLERS[event];
+    if (!handler) {
+      console.error(`guild hook: unknown event: ${event ?? "(none)"}. Known: ${Object.keys(HANDLERS).join(", ")}`);
+      return 1;
+    }
+    let output: HookOutput;
+    try {
+      output = await handler(readHookInput(await readStdin()));
+    } catch (err) {
+      console.error(`guild hook ${event}: ${err instanceof Error ? err.message : String(err)}`);
+      output = FAIL_CLOSED[event] ?? {};
+    }
+    process.stdout.write(JSON.stringify(output) + "\n");
+    return 0;
+  },
+};

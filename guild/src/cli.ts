@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { backlogCommands } from "./backlog.ts";
+import { hookCommand } from "./hook/index.ts";
 
 const HOME_ROOT = join(import.meta.dirname, "../..");
 
@@ -19,6 +20,7 @@ export type Command = {
 
 const COMMANDS: Command[] = [
   ...backlogCommands,
+  hookCommand,
 ];
 
 function version(): string {

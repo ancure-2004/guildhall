@@ -1,7 +1,8 @@
 // PreToolUse Rail: allow or deny a file write by the current Role's allowed files,
-// and deny any shell command that reaches for the Backlog.
+// and deny any shell command that reaches for the Backlog or the guards.
 // Answers agy's PreToolUse contract: {"decision":"allow"|"deny","reason":...}.
-// Tools that write no file get `{}` (no opinion), so guild never auto-approves them.
+// Every answer carries a decision: agy reads one without it as deny (ticket 12).
+// `allow` approves without asking, which headless Workers need anyway.
 import { judgeWrite } from "./allowed-files.ts";
 import type { HookInput } from "./input.ts";
 import type { HookOutput } from "./index.ts";
@@ -25,23 +26,29 @@ const DENIED_COMMANDS: Array<{ pattern: RegExp; reason: string }> = [
     reason: "the Backlog holds your Ticket; only guild may read or change it, not a shell command",
   },
   {
-    // agy's config folder (`~/.gemini`, `$HOME/.gemini`, any `.gemini` folder: hooks,
-    // plugins incl. the Home's `guildhall` plugin, agents), a workspace `.agents/`
-    // folder, and `agy plugin(s) ...` (which can disable the guildhall plugin).
-    pattern: new RegExp(`${component(".gemini").source}|${component(".agents").source}|\\bagy\\s+plugins?\\b`),
+    // agy's config folder (`~/.gemini`, `$HOME/.gemini`, any `.gemini` folder:
+    // plugins incl. the Home's `guildhall` plugin, agents), the Worker folder's
+    // guard file `.agents/hooks.json` (or the whole `.agents` folder as one
+    // argument, which would take the guard file with it), and `agy plugin(s) ...`.
+    // Paths under `.agents/` such as `.agents/skills/` are left alone.
+    pattern: new RegExp(
+      `${component(".gemini").source}|${component(".agents/hooks.json").source}|(^|[\\s'"=:/~}])\\.agents/?([\\s'";&|)]|$)|\\bagy\\s+plugins?\\b`,
+    ),
     reason: "agy's hook, plugin and agent config hold the Rails that guard your work; no Worker may touch them",
   },
 ];
 
+const ALLOW: HookOutput = { decision: "allow" };
+
 export function preToolUse(input: HookInput): HookOutput {
-  if (!input.toolCall) return {};
+  if (!input.toolCall) return ALLOW;
   const command = shellCommand(input.toolCall);
   if (command !== undefined) {
     const rule = DENIED_COMMANDS.find((r) => r.pattern.test(command));
-    return rule ? { decision: "deny", reason: rule.reason } : {};
+    return rule ? { decision: "deny", reason: rule.reason } : ALLOW;
   }
   const targets = writeTargets(input.toolCall);
-  if (targets === "none") return {};
+  if (targets === "none") return ALLOW;
   if (targets.length === 0) {
     return { decision: "deny", reason: `guild could not find which file ${input.toolCall.name} writes, so it is blocked` };
   }
@@ -49,7 +56,7 @@ export function preToolUse(input: HookInput): HookOutput {
     const v = judgeWrite(input.role, file, input.cwd);
     if (!v.allowed) return { decision: "deny", reason: oneLine(v.reason) };
   }
-  return { decision: "allow" };
+  return ALLOW;
 }
 
 function oneLine(s: string): string {

@@ -66,6 +66,6 @@ test("guild --help lists every real command, sorted", async () => {
   const r = await runGuild(["--help"]);
   assert.equal(r.code, 0, r.stderr);
   const listed = r.stdout.split("\n").filter((l) => /^ {2}[a-z]/.test(l)).map((l) => l.trim().split(/\s+/)[0]);
-  assert.deepEqual(listed, ["adapter", "hook", "request", "today"]);
+  assert.deepEqual(listed, ["adapter", "home-rail", "hook", "request", "today"]);
   assert.equal(r.stderr, "");
 });

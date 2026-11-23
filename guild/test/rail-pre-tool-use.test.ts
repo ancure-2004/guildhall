@@ -123,6 +123,22 @@ test("unreadable hook input is denied, still exiting 0 with one JSON line", asyn
   assertDenied(JSON.parse(r.stdout), /could not read the hook input/);
 });
 
+const run = (role: string | undefined, command: string) =>
+  preToolUse(role, "run_command", { CommandLine: command, Cwd: project.dir });
+
+test("every Role is denied a shell command that touches the Backlog or runs tasks-axi", async () => {
+  for (const role of ROLES) {
+    assertDenied(await run(role, `cat ${join(HOME_ROOT, "backlog/backlog.md")}`), /Backlog/);
+    assertDenied(await run(role, "sed -i 's/todo/done/' backlog/backlog.md"), /Backlog/);
+    assertDenied(await run(role, "tasks-axi done rq-1 --file x.md"), /Backlog/);
+  }
+});
+
+test("other shell commands get no opinion", async () => {
+  assert.deepEqual(await run("builder", "npm test"), {});
+  assert.deepEqual(await preToolUse("reviewer", "run_command", { CommandLine: "git log --oneline" }), {});
+});
+
 test("an unknown hook event exits 1 and names the known ones", async () => {
   const r = await runGuild(["hook", "no-such-event"], { input: "{}" });
   assert.equal(r.code, 1);

@@ -1,4 +1,5 @@
-// The one place that maps a harness tool call to the files it writes.
+// The one place that maps a harness tool call to the files it writes, or the
+// shell command it runs.
 // agy's file-tool names and arg keys are NOT documented (only run_command's
 // `CommandLine` is). Names below come from agy's agent files and skills; arg
 // keys are guesses. Confirm both with a real payload in ticket 12 and update here.
@@ -38,6 +39,23 @@ const PATH_KEYS = new Set([
   "newpath",
   "oldpath",
 ]);
+
+/** Tools that run a shell command. agy's is `run_command` (documented, arg `CommandLine`); the rest are similar names elsewhere. */
+const SHELL_TOOLS = new Set(["run_command", "run_shell_command", "execute_command", "run_terminal_command", "bash", "shell"]);
+
+/** Arg keys (lowercased, `_`/`-` removed) that hold the command line. */
+const COMMAND_KEYS = new Set(["commandline", "command", "cmd"]);
+
+/** The command line a shell tool runs; undefined when the call is not a shell tool. "" when no command is found. */
+export function shellCommand(call: ToolCall): string | undefined {
+  if (!SHELL_TOOLS.has(call.name.toLowerCase())) return undefined;
+  for (const [key, value] of Object.entries(call.args)) {
+    if (!COMMAND_KEYS.has(key.toLowerCase().replace(/[_-]/g, ""))) continue;
+    if (typeof value === "string") return value;
+    if (Array.isArray(value)) return value.filter((v) => typeof v === "string").join(" ");
+  }
+  return "";
+}
 
 /** Files this call writes, or "none" when it writes no file. */
 export function writeTargets(call: ToolCall): string[] | "none" {

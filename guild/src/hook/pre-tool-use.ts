@@ -1,13 +1,28 @@
-// PreToolUse Rail: allow or deny a file write by the current Role's allowed files.
+// PreToolUse Rail: allow or deny a file write by the current Role's allowed files,
+// and deny any shell command that reaches for the Backlog.
 // Answers agy's PreToolUse contract: {"decision":"allow"|"deny","reason":...}.
 // Tools that write no file get `{}` (no opinion), so guild never auto-approves them.
 import { judgeWrite } from "./allowed-files.ts";
 import type { HookInput } from "./input.ts";
 import type { HookOutput } from "./index.ts";
-import { writeTargets } from "./tool-call.ts";
+import { shellCommand, writeTargets } from "./tool-call.ts";
+
+/**
+ * A heuristic, not a sandbox: a command naming the Backlog folder (`backlog/`,
+ * or `backlog` as a whole argument) or running tasks-axi. A command that
+ * builds the path some other way still gets through.
+ */
+const BACKLOG_COMMAND = /(^|[\s'"=:/])backlog(\/|[\s'";]|$)|\btasks-axi\b/;
 
 export function preToolUse(input: HookInput): HookOutput {
   if (!input.toolCall) return {};
+  const command = shellCommand(input.toolCall);
+  if (command !== undefined) {
+    if (BACKLOG_COMMAND.test(command)) {
+      return { decision: "deny", reason: "the Backlog holds your Ticket; only guild may read or change it, not a shell command" };
+    }
+    return {};
+  }
   const targets = writeTargets(input.toolCall);
   if (targets === "none") return {};
   if (targets.length === 0) {

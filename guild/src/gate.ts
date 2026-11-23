@@ -8,14 +8,9 @@
 // verification can never become a recorded pass.
 import { appendFileSync, mkdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { join, resolve } from "node:path";
-import { HOME_ROOT } from "./home-root.ts";
+import { join } from "node:path";
+import { stateDir } from "./state.ts";
 import { judgeWrite, NO_PROJECT_DIR, projectRoot } from "./hook/allowed-files.ts";
-
-/** The Home's state folder: $GUILD_STATE, else the gitignored state/. */
-function stateDir(): string {
-  return resolve(process.env.GUILD_STATE || join(HOME_ROOT, "state"));
-}
 
 export type GateRequest = {
   ticket: string;

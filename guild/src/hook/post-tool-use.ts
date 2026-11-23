@@ -1,5 +1,7 @@
 // PostToolUse lint Rail: lint each file the Worker just wrote with the
-// Project's own lint command and hand back only terse file:line findings.
+// Project's own lint command and save only terse file:line findings for the
+// Worker's conversation; `post-invocation` hands them to the model before its
+// next call (ticket 15: agy drops anything PostToolUse answers). Answers `{}`.
 // The lint command lives in the Project at `checks/lint.json` (a Check, so
 // only Check-maker Tickets may change it):
 //   { "command": ["npx", "eslint", "--format", "unix", "{file}"] }
@@ -12,13 +14,12 @@ import { spawnSync } from "node:child_process";
 import { join, relative, resolve, sep } from "node:path";
 import { NO_PROJECT_DIR, projectRoot } from "./allowed-files.ts";
 import { asObject, readJson } from "../json.ts";
-import { messageToWorker, type HookInput } from "./input.ts";
+import type { HookInput } from "./input.ts";
+import { saveLintNotes } from "./lint-notes.ts";
 import type { HookOutput } from "./index.ts";
 import { writeTargets } from "./tool-call.ts";
 
 export const LINT_CONFIG = "checks/lint.json";
-/** Most findings lines handed back per hook call; the rest are counted. */
-const MAX_LINES = 10;
 /** Under agy's default 30 s hook timeout. */
 const LINT_TIMEOUT_MS = 20_000;
 
@@ -33,17 +34,20 @@ export function postToolUse(input: HookInput): HookOutput {
   }
   const command = readLintCommand(root);
   if (!command) return {};
-  const findings: string[] = [];
+  const conversation = input.conversationId;
+  if (!conversation) {
+    console.error("guild hook post-tool-use: the hook input has no conversationId, so findings can't reach the Worker; nothing was linted");
+    return {};
+  }
   for (const target of targets) {
     const abs = resolve(root, target);
     const rel = relative(root, abs);
-    if (rel.startsWith("..") || !existsSync(abs)) continue; // outside the Project, or deleted
-    findings.push(...lint(command, root, rel.split(sep).join("/")));
+    if (rel.startsWith("..")) continue; // outside the Project
+    const file = rel.split(sep).join("/");
+    // A deleted file has nothing left to fix: drop its old findings.
+    saveLintNotes(conversation, file, existsSync(abs) ? lint(command, root, file) : []);
   }
-  if (findings.length === 0) return {};
-  const shown = findings.slice(0, MAX_LINES);
-  if (findings.length > MAX_LINES) shown.push(`...and ${findings.length - MAX_LINES} more`);
-  return messageToWorker(`lint findings in the file you just edited; fix them now:\n${shown.join("\n")}`);
+  return {};
 }
 
 function readLintCommand(root: string): string[] | undefined {

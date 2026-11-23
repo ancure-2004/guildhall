@@ -44,6 +44,7 @@ test("worker-hooks writes .agents/hooks.json whose every command reaches guild's
   const hooks = readJson(join(hooksDir, "hooks.json")).guild;
   assert.equal(hooks.PreToolUse[0].matcher, "*");
   assert.equal(hooks.PostToolUse[0].matcher, "*");
+  assert.equal(hooks.PostInvocation.length, 1, "PostInvocation is flat: a list of handlers, no matcher");
   assert.equal(hooks.Stop.length, 1);
 
   const state = tempDir("guild-state-");
@@ -62,6 +63,7 @@ test("worker-hooks writes .agents/hooks.json whose every command reaches guild's
 
   const post = hooks.PostToolUse[0].hooks[0].command;
   assert.deepEqual(runHook(post, hooksDir, { ...read, hookEventName: "PostToolUse" }, worker), {});
+  assert.deepEqual(runHook(hooks.PostInvocation[0].command, hooksDir, { ...common, hookEventName: "PostInvocation" }, worker), {});
 
   const stopAnswer = runHook(hooks.Stop[0].command, hooksDir, { ...common, hookEventName: "Stop", terminationReason: "NO_TOOL_CALL" }, worker);
   assert.deepEqual(stopAnswer, {});

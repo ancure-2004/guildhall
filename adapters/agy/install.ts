@@ -8,7 +8,7 @@
 //   (agy-customizations/docs/plugins.md, plugin/SKILL.md "Step 3").
 // - Hooks: `hooks.json` (workspace: `<folder>/.agents/hooks.json`), top-level
 //   key = hook name; PreToolUse and PostToolUse take `[{matcher, hooks: [handler]}]`,
-//   Stop takes `[handler]`; commands run via `sh -c` in the folder holding
+//   PostInvocation and Stop take `[handler]`; commands run via `sh -c` in the folder holding
 //   hooks.json (agy-customizations/docs/hooks.md).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -47,6 +47,8 @@ function rails(ctx: Pick<InstallContext, "homeRoot">) {
     PreToolUse: [{ matcher: "*", hooks: [handler("pre-tool-use", 10)] }],
     // The Project's lint runs with a 20 s timeout inside guild.
     PostToolUse: [{ matcher: "*", hooks: [handler("post-tool-use", 30)] }],
+    // Hands the saved lint findings to the model; agy drops them from PostToolUse (ticket 15).
+    PostInvocation: [handler("post-invocation", 10)],
     Stop: [handler("stop", 30)],
   };
 }

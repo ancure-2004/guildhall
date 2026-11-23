@@ -18,7 +18,7 @@ test("a Request added for a Project shows in guild today under that Project", as
   const today = await runGuild(["today"], { env });
   assert.equal(today.code, 0, today.stderr);
   assert.match(today.stdout, /^herald$/m);
-  assert.match(today.stdout, /^  .*request.*fix the login bug/m);
+  assert.match(today.stdout, /^ {2}.*request.*fix the login bug/m);
 });
 
 /** Run tasks-axi itself on the temp Backlog: an independent view of what guild stored. */
@@ -38,7 +38,7 @@ test("a Request is stored verbatim, kind request, tagged with its Project", asyn
   assert.equal(add.code, 0, add.stderr);
 
   const list = tasksAxi(file, "list");
-  const id = list.match(/^  (rq-[^,]+),queued,request,home,/m)?.[1];
+  const id = list.match(/^ {2}(rq-[^,]+),queued,request,home,/m)?.[1];
   assert.ok(id, list);
   const shown = tasksAxi(file, "show", id, "--full");
   assert.ok(shown.includes(`body: ${JSON.stringify(said)}`), shown);

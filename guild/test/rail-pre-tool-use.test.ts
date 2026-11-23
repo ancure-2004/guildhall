@@ -10,6 +10,10 @@ const project = createFixtureProject({ files: { "src/app.ts": "export {};\n" } }
 
 type Decision = { decision?: string; reason?: string };
 
+function parseDecision(stdout: string): Decision {
+  return JSON.parse(stdout) as Decision;
+}
+
 /**
  * Send one PreToolUse payload as agy shapes it and parse the answer.
  * `projectDir` is the Worker's folder (GUILD_PROJECT_DIR; "" for unset);
@@ -40,7 +44,7 @@ async function preToolUse(
   assert.equal(r.code, 0, r.stderr);
   const lines = r.stdout.trim().split("\n");
   assert.equal(lines.length, 1, `stdout must be one JSON line, got: ${r.stdout}`);
-  return JSON.parse(lines[0]);
+  return parseDecision(lines[0]);
 }
 
 const edit = (role: string | undefined, file: string) =>
@@ -166,14 +170,14 @@ test("a write tool whose file can't be found is denied", async () => {
 test("unreadable hook input is denied, still exiting 0 with one JSON line", async () => {
   const r = await runGuild(["hook", "pre-tool-use"], { input: "not json", env: { GUILD_ROLE: "builder", GUILD_TICKET: "T-1" } });
   assert.equal(r.code, 0);
-  assertDenied(JSON.parse(r.stdout), /could not read the hook input/);
+  assertDenied(parseDecision(r.stdout), /could not read the hook input/);
 });
 
 test("a stdin that fails to read is denied too, still exiting 0 with one JSON line", async () => {
   const r = await runGuild(["hook", "pre-tool-use"], { unreadableStdin: true, env: { GUILD_ROLE: "builder", GUILD_TICKET: "T-1" } });
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.stdout.trim().split("\n").length, 1, `stdout must be one JSON line, got: ${r.stdout}`);
-  assertDenied(JSON.parse(r.stdout), /could not read the hook input/);
+  assertDenied(parseDecision(r.stdout), /could not read the hook input/);
 });
 
 const run = (role: string | undefined, command: string) =>
@@ -233,7 +237,7 @@ test("without GUILD_TICKET (set only for Workers), PreToolUse denies every tool 
   for (const input of [payload, "not json"]) {
     const r = await runGuild(["hook", "pre-tool-use"], { cwd: project.dir, input, env: { GUILD_TICKET: "", GUILD_ROLE: "builder", GUILD_PROJECT_DIR: project.dir } });
     assert.equal(r.code, 0, r.stderr);
-    assertDenied(JSON.parse(r.stdout), /belongs to a Guildhall Worker.*Runner/);
+    assertDenied(parseDecision(r.stdout), /belongs to a Guildhall Worker.*Runner/);
   }
 });
 
@@ -248,13 +252,16 @@ test("without GUILD_TICKET, PostToolUse, PostInvocation and Stop answer {}", asy
   }
 });
 
+/** One line of GUILD_HOOK_LOG. */
+type HookLogLine = { event: string; input: string; output: Decision; env: Record<string, string> };
+
 test("with GUILD_HOOK_LOG set, a Worker's hook call appends the raw input, event, answer and GUILD_* env as one JSON line", async () => {
   const log = join(project.dir, "..", `hook-log-${process.pid}.jsonl`);
   const input = JSON.stringify({ cwd: project.dir, toolCall: { name: "view_file", args: {} }, extra: "kept as sent" });
   const env = { GUILD_TICKET: "T-9", GUILD_ROLE: "builder", GUILD_BASE: "abc", GUILD_HOOK_LOG: log };
   await runGuild(["hook", "pre-tool-use"], { cwd: project.dir, input, env });
   await runGuild(["hook", "pre-tool-use"], { cwd: project.dir, input: "not json", env });
-  const lines = readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const lines = readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l) as HookLogLine);
   assert.equal(lines.length, 2);
   assert.equal(lines[0].event, "pre-tool-use");
   assert.equal(lines[0].input, input, "raw input is recorded exactly as received");

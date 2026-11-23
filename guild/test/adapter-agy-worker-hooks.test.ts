@@ -9,8 +9,21 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFixtureProject, runGuild, tempDir, type FixtureProject } from "./harness.ts";
 
-function readJson(path: string): any {
-  return JSON.parse(readFileSync(path, "utf8"));
+/** The shapes these tests expect guild to write and answer. */
+type Handler = { command: string };
+type GuildHooks = {
+  PreToolUse: { matcher: string; hooks: Handler[] }[];
+  PostToolUse: { matcher: string; hooks: Handler[] }[];
+  PostInvocation: Handler[];
+  Stop: Handler[];
+};
+/** A Worker hooks file: guild's entry, if written, next to the Project's own. */
+type HooksFile = { guild?: GuildHooks } & Record<string, unknown>;
+type HookAnswer = Record<string, string>;
+type GateRecord = { ticket: string; status: string };
+
+function readHooksFile(path: string): HooksFile {
+  return JSON.parse(readFileSync(path, "utf8")) as HooksFile;
 }
 
 let worktrees = 0;
@@ -28,10 +41,10 @@ function git(dir: string, ...args: string[]): string {
 }
 
 /** Run one registered hook command the way agy does. */
-function runHook(command: string, hooksDir: string, payload: unknown, env: Record<string, string>) {
+function runHook(command: string, hooksDir: string, payload: unknown, env: Record<string, string>): HookAnswer {
   const r = spawnSync("sh", ["-c", command], { cwd: hooksDir, input: JSON.stringify(payload), encoding: "utf8", env: { ...process.env, ...env } });
   assert.equal(r.status, 0, r.stderr);
-  return JSON.parse(r.stdout);
+  return JSON.parse(r.stdout) as HookAnswer;
 }
 
 const project = createFixtureProject({ files: { "src/app.ts": "export {};\n", "eslint.config.js": "export default [];\n" } });
@@ -41,7 +54,8 @@ test("worker-hooks writes .agents/hooks.json whose every command reaches guild's
   const r = await runGuild(["adapter", "worker-hooks", "agy", dir]);
   assert.equal(r.code, 0, r.stderr);
   const hooksDir = join(dir, ".agents");
-  const hooks = readJson(join(hooksDir, "hooks.json")).guild;
+  const hooks = readHooksFile(join(hooksDir, "hooks.json")).guild;
+  assert.ok(hooks, "hooks.json has guild's entry");
   assert.equal(hooks.PreToolUse[0].matcher, "*");
   assert.equal(hooks.PostToolUse[0].matcher, "*");
   assert.equal(hooks.PostInvocation.length, 1, "PostInvocation is flat: a list of handlers, no matcher");
@@ -67,7 +81,7 @@ test("worker-hooks writes .agents/hooks.json whose every command reaches guild's
 
   const stopAnswer = runHook(hooks.Stop[0].command, hooksDir, { ...common, hookEventName: "Stop", terminationReason: "NO_TOOL_CALL" }, worker);
   assert.deepEqual(stopAnswer, {});
-  const records = readFileSync(join(state, "gate-requests.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const records = readFileSync(join(state, "gate-requests.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as GateRecord);
   assert.equal(records.length, 1);
   assert.equal(records[0].ticket, "T-14");
   assert.equal(records[0].status, "gate requested", "the Worker hooks file itself is not a change the Gate refuses");
@@ -89,14 +103,14 @@ test("a Project's own tracked .agents/hooks.json keeps its entries, and the merg
   const dir = workerFolder(withHooks);
   const r = await runGuild(["adapter", "worker-hooks", "agy", dir]);
   assert.equal(r.code, 0, r.stderr);
-  const merged = readJson(join(dir, ".agents/hooks.json"));
+  const merged = readHooksFile(join(dir, ".agents/hooks.json"));
   assert.deepEqual(merged["project-format"], own["project-format"]);
-  assert.ok(merged.guild.PreToolUse);
+  assert.ok(merged.guild?.PreToolUse);
   assert.equal(git(dir, "status", "--porcelain", "--untracked-files=all"), "");
   git(dir, "add", "-A");
   assert.equal(git(dir, "diff", "--cached", "--name-only"), "");
   // The Project's other checkouts are untouched.
-  assert.deepEqual(readJson(join(withHooks.dir, ".agents/hooks.json")), own);
+  assert.deepEqual(readHooksFile(join(withHooks.dir, ".agents/hooks.json")), own);
 });
 
 test("a second run changes nothing and says so", async () => {

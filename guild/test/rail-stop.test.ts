@@ -33,6 +33,9 @@ type StopOptions = {
   rawInput?: string;
 };
 
+/** One line of the Gate's `gate-requests.jsonl`. */
+type GateRecord = { ticket: string; status: string; role: string; reason: string; projectDir: string };
+
 /** Send one Stop payload as agy shapes it; returns the answer and the Gate's records. */
 async function stop(opts: StopOptions = {}) {
   const state = tempDir("guild-state-");
@@ -66,7 +69,7 @@ async function stop(opts: StopOptions = {}) {
   assert.equal(lines.length, 1, `stdout must be one JSON line, got: ${r.stdout}`);
   const file = join(state, "gate-requests.jsonl");
   const records = existsSync(file)
-    ? readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l))
+    ? readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as GateRecord)
     : [];
   return { answer: JSON.parse(lines[0]) as Record<string, unknown>, records, stderr: r.stderr };
 }

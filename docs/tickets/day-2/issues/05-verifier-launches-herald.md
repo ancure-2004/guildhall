@@ -10,7 +10,7 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent (approved by the Master 2026-11-24: D1-D5 yes)
+**Status:** done (herald `feat/verifier` 085c292, not merged; the Master merges). Approved by the Master 2026-11-24: D1-D5 yes
 
 **Model hint:** haiku, checked by the Chief
 
@@ -47,10 +47,10 @@
 
 ## Acceptance criteria
 
-- [ ] A shared launch module (start, wait for ready, stop) and `verifier/checks/app-health.ts`, found automatically.
-- [ ] Checks may now be asynchronous (a check's run can wait); existing checks unchanged in behaviour.
-- [ ] README updated: the launch, ports, readiness, stopping, the new refusals.
-- [ ] Every locked check has a Seam test; no file over 300 lines.
+- [x] A shared launch module (start, wait for ready, stop) and `verifier/checks/app-health.ts`, found automatically.
+- [x] Checks may now be asynchronous (a check's run can wait); existing checks unchanged in behaviour.
+- [x] README updated: the launch, ports, readiness, stopping, the new refusals.
+- [x] Every locked check has a Seam test; no file over 300 lines.
 
 ## Proof (the Chief runs it)
 
@@ -61,3 +61,14 @@
 ## Out of scope
 
 Changing `start.sh`, `package.json` scripts or the UI probes; the demo engine; driving any page (step 6); a production build.
+
+## Comments
+
+- **Built** by a Haiku subagent in 8 slices (launch module, `app-health`, async checks, Evidence folder made before checks, fake servers in fixtures), checked by the Chief. It ran no real program and left no fake server running.
+- **Three mistakes in this Ticket, found by the real proofs:**
+  1. Locked check 6 refused every `.env*` file, including herald's tracked, secret-free `frontend/.env.example`, so `./verify` refused to run anywhere. Templates (`.env.example`, `.env.sample`, `.env.template`) are now allowed; Next never reads them.
+  2. Locked check 1's comma-separated `CORS_ORIGINS` crashes herald at start: its settings library parses list settings as JSON before herald's own comma handling runs. The Verifier passes a JSON list; the herald bug is a Request.
+  3. The frontend command lacked `--webpack`, which herald's own `dev` script uses; Next 16 then picked Turbopack and refused herald's config. Added.
+- **Review fixes (test-first):** a Verifier stopped from outside (SIGINT, SIGTERM, SIGHUP) now stops every server it started at once and exits 2. Before, its `finally` never ran and the servers kept their ports; the red test showed four fake servers left running. Also: an engine folder that is a symlink is checked for `.env` files; "no free port" is could-not-run after 20 tries instead of looping forever; a 200 counts only while the Verifier's own server is alive. One new test raced 1 run in 5 (it read a record the server hadn't written yet); fixed, then 10 runs out of 10 passed. 45 Seam tests pass.
+- **Proofs**, with stand-in servers on 8000 and 3000 throughout (still answering afterwards, every time, and no Verifier-started process left): clean worktree exit 0 in 81 s, `app-health` pass in 14 s; a syntax error in `backend/app/main.py` exit 1, every check naming herald's own error; a `frontend/.env.local` refused, exit 2; Ctrl-C during a real run exit 2 with all 3 real server processes stopped.
+- **Seen for later:** `next dev` rewrites the tracked `frontend/next-env.d.ts`, so the tracked-file warning now names it too (it was already modified in the Master's own checkout).

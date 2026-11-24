@@ -61,7 +61,7 @@ Not built yet (Day 2+). Tell the Master plainly when a plan depends on one:
 - **Verifier:** none exists in any Project yet.
 - **Reviewer:** the Role file exists; no review step runs.
 - **`guild board`, `guild peek`, `guild stats`:** not commands yet.
-- **Project Tickets in the Backlog:** `guild` has no Ticket command yet. Draft Tickets with the Master and ask where to keep them until it does.
+- **Project Tickets in the Backlog:** `guild` has no Ticket command yet. Until it does, a Project's Tickets live in the private `state/tickets/<project>/` (the Master's choice), and a Worker run's logs in `state/runs/<ticket>/`.
 
 Build order and what's next: the spec's "Build order" and `docs/tickets/<day>/README.md`.
 

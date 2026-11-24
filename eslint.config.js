@@ -114,7 +114,11 @@ export default defineConfig(
   {
     files: ["**/*.ts", "**/*.js"],
     plugins: { guild: { rules: { "doc-comments-only": docCommentsOnly } } },
-    rules: { "guild/doc-comments-only": "error" },
+    rules: {
+      "guild/doc-comments-only": "error",
+      /** An agent reads a file whole; past 300 lines, split it (checks/file-length-rule.test.ts). */
+      "max-lines": ["error", { max: 300, skipBlankLines: false, skipComments: false }],
+    },
   },
   {
     files: ["**/*.ts"],

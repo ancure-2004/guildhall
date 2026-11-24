@@ -15,7 +15,7 @@ const eslint = new ESLint({ cwd: HOME });
 /** One file per Home rule's target: the guild seam's source, the one-writer adapter, and a seam-bound test. */
 const TARGETS = ["guild/src/cli.ts", "adapters/agy/install.ts", "guild/test/cli.test.ts"];
 /** Built-in rules the Home configures; any other built-in is a preset, not a Home rule. */
-const BUILT_INS = ["no-restricted-imports", "no-restricted-syntax"];
+const BUILT_INS = ["no-restricted-imports", "no-restricted-syntax", "max-lines"];
 
 /** Whether a rule entry is on: a severity other than "off" or 0, alone or as the first item of an array. */
 function enabled(entry: unknown): boolean {

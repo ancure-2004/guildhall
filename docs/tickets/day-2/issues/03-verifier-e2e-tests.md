@@ -10,7 +10,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent (approved by the Master 2026-11-24: D1 (a) quarantine the 48 now and fix herald's seed and fixture as the first real herald Builder Ticket; D2-D5 yes)
+**Status:** done (on herald branch `feat/verifier`, not merged; the Master merges). Approved by the Master 2026-11-24: D1 (a) quarantine the 48 now and fix herald's seed and fixture as the first real herald Builder Ticket; D2-D5 yes)
 
 **Model hint:** haiku, checked by the Chief
 
@@ -46,11 +46,11 @@ The same: **`./verify` run as a program** on a fixture copy. The fixture gains a
 
 ## Acceptance criteria
 
-- [ ] `verifier/checks/e2e.ts`, found automatically.
-- [ ] Shared known-failures module; `backend-tests` uses it with no change in behaviour (its tests still pass).
-- [ ] `verifier/known-failures.txt` gains the 48 E2E ids (per decision 1), each with `rq-herald-e2e-suite-is-broken-on-a-fresh-da-51`.
-- [ ] README updated: the new check, errors and skips counted, one list.
-- [ ] Every locked check has a Seam test; no file over 300 lines.
+- [x] `verifier/checks/e2e.ts`, found automatically.
+- [x] Shared known-failures module; `backend-tests` uses it (one change, from review: it now asks pytest for `-rfEs` too, so its errors and skips are named and judged, per D2 and D3).
+- [x] `verifier/known-failures.txt` gains the 48 E2E ids (per decision 1), each with `rq-herald-e2e-suite-is-broken-on-a-fresh-da-51`.
+- [x] README updated: the new check, errors and skips counted, one list.
+- [x] Every locked check has a Seam test; no file over 300 lines.
 
 ## Proof (the Chief runs it)
 
@@ -61,3 +61,11 @@ The same: **`./verify` run as a program** on a fixture copy. The fixture gains a
 ## Out of scope
 
 Fixing herald's seed or fixture (decision 1), speeding up, UI probes, launching the app.
+
+## Comments
+
+- **Built** by a Haiku subagent in 8 slices (4 red first, 4 pins that passed at once because the shared rules already covered them), checked by the Chief. It ran no real program: no `./verify`, pytest, runner, `agy`, `gemini` or `claude`.
+- **Chief fix, test-first:** with one list shared by both checks, each check reported the other check's listed ids as `fixed:`, so a real run would have claimed 48 E2E tests fixed in the backend line and 10 backend tests fixed in the E2E line. Each check now judges only its own ids (`tests/e2e/` prefix for e2e, the rest for backend-tests).
+- **Review fixes:** backend-tests asked pytest only for failure lines (`-rf`), so its set-up errors and skips could never be named; now `-rfEs` like e2e (the real run shows none today). The two near-identical check files became one shared runner (`pytest-check.ts`) with each check as a few lines of settings. The list header and the README describe the shared, current rules, including that a skip is listed by `path:line`, which moves when the file changes (it then fails unlisted: the safe way round). Not taken: splitting `known-failures.ts` (72 lines), a shared test helper for reading a check's status.
+- **Proofs:** clean worktree exit 0 with all three checks passing and the 48 E2E failures accepted (E2E ids print as `tests/e2e/...`, confirming the ownership prefix); a failing test planted in `tests/e2e/tier3_cross_feature/test_pairwise_interactions.py` exit 1 naming it; `E2E_BASE_URL=http://127.0.0.1:9` from the caller changes nothing (exit 0, same result). After the review fixes, proof 1 again: exit 0 in 67 s for the whole fast set. Worktree restored after each run. 31 Seam tests pass.
+- **Next (D1):** the first real herald Builder Ticket fixes the empty demo seed and the stale `dental_lead` fixture; the Verifier will then print `fixed:` for the E2E tests that recover.

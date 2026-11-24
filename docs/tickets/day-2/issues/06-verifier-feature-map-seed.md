@@ -10,7 +10,7 @@
 
 **Blocked by:** 05
 
-**Status:** draft, waiting for the Master's approval of D1-D5, the Seam and the locked checks
+**Status:** draft. The Master approved D1-D4 on 2026-11-24 and corrected the layout; D5 and P1-P3, the Seam and the locked checks still wait
 
 **Model hint:** haiku, checked by the Chief
 
@@ -18,20 +18,32 @@
 
 ## What herald already has (read 2026-11-24)
 
-- The app is one page (`frontend/src/app/page.tsx`) with eight sidebar tabs: dashboard, inbox, calls, board, table, sprint, autopilot (the Cockpit, with Discovery, Demo Factory and Outreach inside it) and settings. Modals and drawers sit on top: add lead, lead detail, log call, log reply, problem report, command palette (Cmd+K), assistant.
+- The app is one page with two surfaces, each with its own sidebar (`frontend/src/components/layout/Sidebar.tsx`, the source of truth for the layout; corrected by the Master 2026-11-24):
+  - **Management** (5 tabs): Overview, Inbox / WhatsApp, Kanban Board (with 6 smart views: All Active, Review Tray, Due Today, Hot Demo Viewers, Active Replies, Archived & DNC), Leads Table, Call Briefs.
+  - **Cockpit** (4 tabs, also keys 1-4): Attention & Velocity, Discovery Engine, Demo Factory, Outreach Automation.
+  - **Settings** (6 sections, `⌘,` or the profile menu): Hustle & Blueprint, Discovery Waterfall, Quotas & Safety Caps, MCP & Integrations, Appearance & UI, Operator Profile.
+  - Reached from anywhere: Evening Sprint (profile menu), the Autopilot toggle, the command palette (Cmd+K), and modals and drawers (add lead, lead detail, log call, log reply, problem report, assistant).
 - Frontend code is grouped by feature already: `frontend/src/features/<feature>/`. Backend routes are in `backend/app/api/v1/routes/`, the logic in `backend/app/services/` and `backend/app/autopilot/`.
-- `docs/project-specs.md` is herald's own feature ledger: seven sections naming each feature and most of its files. It is the seed's main source.
+- `docs/project-specs.md` is herald's own feature ledger, but its layout is out of date (it predates the two surfaces); use it for which files make up a feature, and the Sidebar for how a user reaches it.
 - Proving tests today are API-level only: `tests/e2e/tier1_feature_coverage/test_f1..f7_*.py` and `tests/backend/test_*.py`. No test drives a page yet; step 6 adds the first UI journey.
 
 ## Decisions for the Master
 
 1. **The map is a JSON file, `verifier/feature-map.json`.** Plain data: Workers and the Chief can read and edit it without running code, and the check reads it with the standard library. (A TypeScript file would get typechecking but is harder for a Worker to edit safely.)
-2. **Each entry:** `id` (short, e.g. `board`), `name`, `reach` (plain steps a user takes, e.g. "Sidebar → Board"), `files` (files or folders; a folder claims everything inside it), `proof` (pytest ids such as `tests/e2e/tier1_feature_coverage/test_f2_leads_and_channels.py::test_leads_list_returns_active_clinics`; empty means a gap). No glob patterns, so no extra library is needed.
-3. **The seed is written by the Haiku subagent from `docs/project-specs.md` and the code, then checked by the Chief line by line.** About 18 entries: the eight tabs, the three Cockpit sub-tabs, the modals and drawers worth their own entry, theme, and the backend-only pieces a user still reaches (the MCP server, tracking links). Proof is filled only where an existing test really checks that feature; a guess is worse than a gap.
+2. **Each entry:** `id` (surface-prefixed, e.g. `management.board`, `cockpit.discovery`), `name`, `reach` (every way a user gets there, one per line, e.g. "Management sidebar → Kanban Board", "Cmd+K → Board"), `files` (files or folders; a folder claims everything inside it), `proof` (pytest ids such as `tests/e2e/tier1_feature_coverage/test_f2_leads_and_channels.py::test_leads_list_returns_active_clinics`; empty means a gap). No glob patterns, so no extra library is needed. Proposed additions taken from pstack's feature map (P1-P3 below).
+3. **The seed is written by the Haiku subagent from the Sidebar, the code and `docs/project-specs.md`, then checked by the Chief line by line.** About 16 entries: one per sidebar tab (5 Management, 4 Cockpit), Settings as one entry with its 6 sections as sub-features, Evening Sprint, and the reached-from-anywhere pieces (command palette, add lead, lead detail, assistant, Autopilot toggle). Proof is filled only where an existing test really checks that feature; a guess is worse than a gap.
 4. **What fails and what is only reported:**
    - **Fail (exit 1):** the map does not parse, an entry is missing a field, two entries share an `id`, a listed file or folder does not exist, or a proof test's file or test function does not exist. A Worker's rename or delete can cause these, so the Worker must fix the map.
    - **Reported, not a fail:** gaps (no proof) and unmapped files. The seed starts with many gaps (no UI journeys yet) and failing on them would block every Ticket. Making unmapped files a fail is a later choice for you once the map is complete.
 5. **Unmapped means:** a file under `frontend/src/features/`, `backend/app/api/v1/routes/`, `backend/app/services/` or `backend/app/autopilot/` that no entry claims. Shared code (`components/ui`, `api/client.ts`, `core`, `db`) is not counted; it belongs to every feature, and step 6 decides what a change there runs.
+
+## Proposed from pstack `create-verification-skill` (waiting for the Master)
+
+- **P1 Sub-features:** each entry lists short sub-feature ids with one line each (`board.smart-views`, `board.drag-stage`), so a proof can say exactly which part it covered and a gap can be that precise too.
+- **P2 Handles and end state:** each entry names the stable handles a journey should use (aria-labels such as "Kanban Board", "Toggle Autopilot") and the visible end state that proves it works ("the lead's card shows in the new column after reload"). Step 6's journeys are written from these, so they drive the app the way a user does instead of guessing selectors.
+- **P3 Gotchas:** each entry may list traps (e.g. Cockpit keys 1-4 mean something else inside Outreach). A missing precondition goes here too; a journey is never weakened to pass.
+- **Kept from pstack, already in the plan:** every way in is listed, and a proof through one way does not count for the others; the map is the maintained source, kept honest by a check, not by memory.
+- **Not taken:** pstack keeps code files out of its map. Ours keeps them, because step 6 picks tests by which files changed.
 
 ## Seam
 

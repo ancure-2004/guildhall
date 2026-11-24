@@ -46,3 +46,12 @@ export function lintFile(command: string[], root: string, file: string): string[
     .filter((l) => l !== "");
   return lines.length > 0 ? lines : [`${file}: lint failed (exit ${r.status ?? r.signal}) with no findings printed`];
 }
+
+/** Most findings lines handed to a Worker at once; the rest are counted. */
+const MAX_LINES = 10;
+
+/** The first findings, with "...and N more" for the rest, so a message to the Worker stays short. */
+export function capFindings(findings: string[]): string[] {
+  if (findings.length <= MAX_LINES) return findings;
+  return [...findings.slice(0, MAX_LINES), `...and ${findings.length - MAX_LINES} more`];
+}

@@ -8,11 +8,8 @@
 import { NO_PROJECT_DIR, projectRoot } from "./allowed-files.ts";
 import type { HookOutput } from "./index.ts";
 import { messageToWorker, type HookInput } from "./input.ts";
-import { lintFile, readLintCommand } from "./lint.ts";
+import { capFindings, lintFile, readLintCommand } from "./lint.ts";
 import { takeLintNotes } from "./lint-notes.ts";
-
-/** Most findings lines handed over at once; the rest are counted. */
-const MAX_LINES = 10;
 
 export function postInvocation(input: HookInput): HookOutput {
   if (!input.conversationId) return {};
@@ -28,7 +25,5 @@ export function postInvocation(input: HookInput): HookOutput {
   if (!command) return {};
   const findings = files.flatMap((file) => lintFile(command, root, file));
   if (findings.length === 0) return {};
-  const shown = findings.slice(0, MAX_LINES);
-  if (findings.length > MAX_LINES) shown.push(`...and ${findings.length - MAX_LINES} more`);
-  return messageToWorker(`lint findings in files you edited; fix them now:\n${shown.join("\n")}`);
+  return messageToWorker(`lint findings in files you edited; fix them now:\n${capFindings(findings).join("\n")}`);
 }

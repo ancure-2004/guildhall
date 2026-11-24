@@ -3,7 +3,9 @@
  * Day 1 check (ticket 13): every file the Worker's checkout changed since its
  * base commit must be inside its Role's allowed files, judged by the same code
  * as Rail 1 (judgeWrite). This catches every route a file could change by,
- * shell included. Otherwise it only records "gate requested"; the real Gate
+ * shell included. Then (ticket 16) every changed file must be clean under the
+ * Project's per-edit lint, so lint findings never die unseen when a Worker stops.
+ * Otherwise it only records "gate requested"; the real Gate
  * (Day 3) also runs the Verifier and Seam tests and decides pass or fail by script.
  * Nothing the Worker says is passed in here, so a Worker's own claim of
  * verification can never become a recorded pass.
@@ -13,6 +15,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { stateDir } from "./state.ts";
 import { judgeWrite, NO_PROJECT_DIR, projectRoot } from "./hook/allowed-files.ts";
+import { capFindings, lintFile, readLintCommand } from "./hook/lint.ts";
 
 export type GateRequest = {
   ticket: string;
@@ -61,12 +64,27 @@ function judge(req: GateRequest): GateVerdict {
   const files = changedFiles(root, req.base);
   if (!files) return { status: "not checked", reason: `GUILD_BASE (${req.base}) is not a commit in ${root}, so the Gate can't see what the Worker changed; nothing passes` };
   const outside = files.filter((f) => !judgeWrite(req.role, join(root, f), root).allowed);
-  if (outside.length === 0) return { status: "gate requested" };
-  const who = req.role ? `the ${req.role} Role's allowed files` : "any Role's allowed files (GUILD_ROLE is empty)";
-  return {
-    status: "refused",
-    reason: `the Gate refused: you changed files outside ${who}: ${outside.join(", ")}; undo those changes (git checkout ${req.base} -- <file>, or delete a new file) and stop again`,
-  };
+  if (outside.length > 0) {
+    const who = req.role ? `the ${req.role} Role's allowed files` : "any Role's allowed files (GUILD_ROLE is empty)";
+    return {
+      status: "refused",
+      reason: `the Gate refused: you changed files outside ${who}: ${outside.join(", ")}; undo those changes (git checkout ${req.base} -- <file>, or delete a new file) and stop again`,
+    };
+  }
+  const findings = lintChanged(root, files);
+  if (findings.length === 0) return { status: "gate requested" };
+  return { status: "refused", reason: `the Gate refused: lint findings in files you changed; fix them and stop again: ${capFindings(findings).join("; ")}` };
+}
+
+/**
+ * Lint before the Worker closes: every file the branch changed, as it is now,
+ * with the Project's per-edit lint. Findings saved for a later model call may
+ * never have been delivered, or were ignored; this is the last chance.
+ */
+function lintChanged(root: string, files: string[]): string[] {
+  const command = readLintCommand(root);
+  if (!command) return [];
+  return files.flatMap((file) => lintFile(command, root, file));
 }
 
 export function requestGate(req: GateRequest): GateVerdict {

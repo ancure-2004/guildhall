@@ -56,7 +56,7 @@ Built (Day 1): `guild request add`, `guild today`, the Rails (`guild hook pre-to
 Not built yet (Day 2+). Tell the Master plainly when a plan depends on one:
 
 - **Runner:** nothing starts Workers. Launch one by hand: from the Home, `npm exec guild -- adapter worker-hooks agy <worktree>`; then from inside that fresh worktree, `GUILD_ROLE=<role> GUILD_TICKET=<id> GUILD_BASE=$(git rev-parse HEAD) GUILD_PROJECT_DIR=$PWD agy --new-project --agent <role> --model <model> --dangerously-skip-permissions -p "<prompt>"`. Delete the project file `--new-project` leaves in `~/.gemini/config/projects/` afterwards.
-- **Gate:** the stop hook only refuses a branch that changed files outside the Role's allowed files, and records each request in `state/gate-requests.jsonl`. No Verifier run, no Evidence.
+- **Gate:** the stop hook only refuses a branch that changed files outside the Role's allowed files or still has lint findings in changed files, and records each request in `state/gate-requests.jsonl`. No Verifier run, no Evidence.
 - **Verifier:** none exists in any Project yet.
 - **Reviewer:** the Role file exists; no review step runs.
 - **`guild board`, `guild peek`, `guild stats`:** not commands yet.

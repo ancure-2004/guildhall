@@ -7,16 +7,30 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFixtureProject, makeDiff, runGuild, stubAdapterWork, tempDir } from "./harness.ts";
+import { createFixtureProject, makeDiff, runGuild, stubAdapterWork, tempDir, type FixtureProject } from "./harness.ts";
 
 const project = createFixtureProject({ files: { "src/app.ts": "export {};\n", "eslint.config.js": "export default [];\n" } });
 
+/** Fake linter: flags every line containing "TODO" as `<file>:<line>: no TODOs left in code`, exits 1 if any. */
+const FAKE_LINT = `#!/bin/sh
+grep -n TODO "$1" | cut -d: -f1 | while read -r n; do echo "$1:$n: no TODOs left in code"; done | grep . && exit 1
+exit 0
+`;
+/** A Project with a per-edit lint (`checks/lint.json`), for the Gate's lint check. */
+const linted = createFixtureProject({
+  files: {
+    "src/app.ts": "export {};\n",
+    "checks/fake-lint.sh": FAKE_LINT,
+    "checks/lint.json": JSON.stringify({ command: ["sh", "checks/fake-lint.sh", "{file}"] }),
+  },
+});
+
 let worktrees = 0;
 /** A Worker's checkout: a new branch off the fixture's base, where the stub Adapter applies `files` and commits. */
-function workerBranch(files: Record<string, string>): string {
-  const diff = makeDiff(project, files);
+function workerBranch(files: Record<string, string>, p: FixtureProject = project): string {
+  const diff = makeDiff(p, files);
   const dir = join(tempDir("guild-worker-"), "wt");
-  project.git("worktree", "add", "-q", "-b", `ticket-${++worktrees}`, dir, project.baseSha);
+  p.git("worktree", "add", "-q", "-b", `ticket-${++worktrees}`, dir, p.baseSha);
   const r = stubAdapterWork(dir, diff);
   assert.equal(r.code, 0, r.stderr);
   return dir;
@@ -203,4 +217,43 @@ test("without GUILD_PROJECT_DIR the Gate answers not checked, and the Worker may
   assert.equal(records[0].status, "not checked");
   assert.match(records[0].reason, /GUILD_PROJECT_DIR/);
   assert.match(stderr, /GUILD_PROJECT_DIR/);
+});
+
+/**
+ * Lint before the Worker closes: a stop is refused while any file the branch
+ * changed still has lint findings, so findings are never dropped unseen.
+ */
+test("a branch whose changed files still have lint findings is refused at stop, naming file and line", async () => {
+  const dir = workerBranch({ "src/app.ts": "export {};\n// TODO later\n" }, linted);
+  const { answer, records } = await stop({ ticket: "T-16", cwd: dir, base: linted.baseSha });
+  assert.equal(answer.decision, "continue");
+  assert.match(String(answer.reason), /src\/app\.ts:2: no TODOs left in code/);
+  assert.equal(records[0].status, "refused");
+});
+
+test("many lint findings at stop are capped at ten in a one-line reason", async () => {
+  const content = Array.from({ length: 12 }, (_, i) => `// TODO ${i}`).join("\n") + "\n";
+  const dir = workerBranch({ "src/app.ts": content }, linted);
+  const { answer } = await stop({ ticket: "T-16", cwd: dir, base: linted.baseSha });
+  const reason = String(answer.reason);
+  assert.ok(!reason.includes("\n"), "reason must be one line");
+  assert.match(reason, /src\/app\.ts:10:/);
+  assert.doesNotMatch(reason, /src\/app\.ts:11:/);
+  assert.match(reason, /and 2 more/);
+});
+
+test("once the Worker has fixed its lint findings, the stop is no longer refused", async () => {
+  const dir = workerBranch({ "src/app.ts": "export {};\n// TODO later\n" }, linted);
+  writeFileSync(join(dir, "src/app.ts"), "export {};\n");
+  const { answer, records } = await stop({ ticket: "T-16", cwd: dir, base: linted.baseSha });
+  assert.deepEqual(answer, {});
+  assert.equal(records[0].status, "gate requested");
+});
+
+test("lint findings left inside a continuation let the Worker stop, and the Gate's record keeps them", async () => {
+  const dir = workerBranch({ "src/app.ts": "export {};\n// TODO later\n" }, linted);
+  const { answer, records } = await stop({ ticket: "T-16", cwd: dir, base: linted.baseSha, payload: { continuationActive: true } });
+  assert.deepEqual(answer, {});
+  assert.equal(records[0].status, "refused");
+  assert.match(records[0].reason, /src\/app\.ts:2: no TODOs left in code/);
 });

@@ -15,6 +15,13 @@ import { clearLintNotes } from "./lint-notes.ts";
 const FINISHED = "NO_TOOL_CALL";
 
 export function stop(input: HookInput): HookOutput {
+  /**
+   * A pause, not a done claim: agy fires Stop with `fullyIdle: false` when a
+   * turn ends while a background task (such as a long `./verify`) still runs,
+   * and the Worker carries on afterwards (adapters/agy/FACTS.md). Nothing goes
+   * to the Gate, and saved lint notes stay for the next model call.
+   */
+  if (input.raw.fullyIdle === false) return {};
   const answer = gate(input);
   /**
    * A Worker that stops won't make another model call, so its lint notes can

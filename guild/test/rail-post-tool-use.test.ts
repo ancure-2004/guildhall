@@ -244,3 +244,10 @@ test("a lint command that can't run says so in one line instead of passing silen
   await editAndLint(broken, "src/app.ts", "export {};\n");
   assert.match((await feedback(conv, broken)) ?? "", /src\/app\.ts: lint could not run/);
 });
+
+test("a pause (Stop with fullyIdle false) keeps the saved findings for the Worker's next model call", async () => {
+  await editAndLint(project, "src/paused.ts", "// TODO\n");
+  const payload = { conversationId: conv, hookEventName: "Stop", cwd: project.dir, terminationReason: "NO_TOOL_CALL", continuationActive: false, fullyIdle: false };
+  assert.deepEqual(await hook("stop", JSON.stringify(payload), { ...WORKER_ENV, GUILD_PROJECT_DIR: project.dir, GUILD_BASE: "" }), {});
+  assert.match((await feedback()) ?? "", /src\/paused\.ts:1/);
+});

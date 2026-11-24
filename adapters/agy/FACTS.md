@@ -2,7 +2,7 @@
 
 Confirmed only (agy 1.5.15). Each fact cites its source; a fact with no source belongs under "Unconfirmed". When agy behaves differently, fix the fact here with the new evidence in the same diff as the code change.
 
-Sources: docs under `~/.gemini/antigravity-cli/builtin/skills/`: **[hooks]** `agy-customizations/docs/hooks.md`, **[plugins]** `agy-customizations/docs/plugins.md`, **[json]** `agy-customizations/docs/json_configs.md`, **[skills]** `agy-customizations/docs/skills.md`, **[cust]** `agy-customizations/SKILL.md`, **[migrate]** `migrate-agent-settings/SKILL.md`. **[help]** `agy --help`. **[R1]**, **[R2]**, **[SB]**, **[LN]**: ticket 12's Run 1, Run 2, Sandbox follow-up and Lint notes check (`docs/tickets/day-1/issues/12-manual-agy-smoke.md`). **[T06]**: ticket 06 Comments (tasks-axi runs). **[CH]**: the Chief's Backlog Rail check, 2026-11-24 (`docs/tickets/agent-friendly/issues/07-chief-backlog-rail.md`).
+Sources: docs under `~/.gemini/antigravity-cli/builtin/skills/`: **[hooks]** `agy-customizations/docs/hooks.md`, **[plugins]** `agy-customizations/docs/plugins.md`, **[json]** `agy-customizations/docs/json_configs.md`, **[skills]** `agy-customizations/docs/skills.md`, **[cust]** `agy-customizations/SKILL.md`, **[migrate]** `migrate-agent-settings/SKILL.md`. **[help]** `agy --help`. **[R1]**, **[R2]**, **[SB]**, **[LN]**: ticket 12's Run 1, Run 2, Sandbox follow-up and Lint notes check (`docs/tickets/day-1/issues/12-manual-agy-smoke.md`). **[T06]**: ticket 06 Comments (tasks-axi runs). **[CH]**: the Chief's Backlog Rail check, 2026-11-24 (`docs/tickets/agent-friendly/issues/07-chief-backlog-rail.md`). **[H-01]**: the first real Project Worker run, 2026-11-24 (summary in `docs/tickets/day-2/README.md`; its logs are private).
 
 ## Hook files and loading
 
@@ -22,6 +22,7 @@ Sources: docs under `~/.gemini/antigravity-cli/builtin/skills/`: **[hooks]** `ag
 - Every event: `artifactDirectoryPath, conversationId, cwd, hookEventName, lastUserInput, modelName, transcriptPath, workspacePaths`. No agent name, no Role. [R1]
 - PreToolUse / PostToolUse add `toolCall {id, name, args}`, `stepIdx`; PostToolUse adds `error` when the tool failed. [R1] [hooks]
 - Stop adds `continuationActive, error, executionNum, fullyIdle, terminationReason`. A normal finish is `NO_TOOL_CALL`. [R1] Other documented reasons: `MAX_INVOCATIONS`, `ERROR`, `USER_CANCELED`. [hooks]
+- Stop also fires mid-run: when a turn ends while a background task the Worker started still runs, Stop comes with `terminationReason: NO_TOOL_CALL` and `fullyIdle: false`, and the Worker carries on once the task ends. Only the last Stop had `fullyIdle: true`. [H-01]
 - `cwd` is the session's first workspace, which need not be the launch folder (see Projects). [R1]
 
 ## Tool names and arg keys (seen in real payloads) [R1]

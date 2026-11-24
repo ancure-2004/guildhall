@@ -257,3 +257,14 @@ test("lint findings left inside a continuation let the Worker stop, and the Gate
   assert.equal(records[0].status, "refused");
   assert.match(records[0].reason, /src\/app\.ts:2: no TODOs left in code/);
 });
+
+/**
+ * A pause is not a done claim (Request from H-01): agy fires Stop with
+ * `fullyIdle: false` when the model ends a turn while a background task (a
+ * long `./verify`) still runs, then carries on. Only a fully idle stop goes to the Gate.
+ */
+test("a stop while a background task still runs (fullyIdle false) is a pause, not a done claim: nothing reaches the Gate", async () => {
+  const { answer, records } = await stop({ ticket: "T-17", payload: { fullyIdle: false } });
+  assert.deepEqual(records, []);
+  assert.deepEqual(answer, {});
+});

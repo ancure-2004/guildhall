@@ -19,3 +19,7 @@ Source: `docs/specs/0001-guildhall-pilot.md`, stories 79-80, and a grilling with
 - **Steps** (each done by a Haiku subagent, checked by the Chief, explained to the Master; the next waits for the Master's OK), on a herald branch `feat/verifier` the Master merges: 1 safety skeleton with typecheck; 2 backend tests; 3 E2E; 4 ports from env, launch and health check; 5 Feature map seed; 6 first UI journey and changed-feature selection; 7 load check on the scrubbed copy; 8 prove end to end, update the herald Card.
 
 - **Language:** TypeScript, strict, run directly by Node (no build step), standard library only at runtime, like `guild`. `verification/` has its own `package.json` and `tsconfig.json` with TypeScript and eslint as dev dependencies only; its own tests use `node --test`. The Playwright journeys are TypeScript too.
+
+## First real Worker run (H-01, 2026-11-24)
+
+After ticket 03, an agy Builder Worker (by hand, Hydrogen Low by the Master's choice) fixed herald's E2E set-up: one file, one commit, about 4 minutes. The Chief's own `./verify` then passed, with 36 of the 48 quarantined E2E tests recovered; the 12 left need a real AI model. Every PreToolUse call was allowed. Two things it showed: the Stop Rail took mid-run pauses (`fullyIdle: false`, while `./verify` ran in the background) as done claims, fixed in `guild/src/hook/stop.ts`; and the Worker skipped an acceptance criterion it was asked to report on.

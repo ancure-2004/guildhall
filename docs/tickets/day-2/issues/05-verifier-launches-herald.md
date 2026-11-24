@@ -10,7 +10,7 @@
 
 **Blocked by:** 04
 
-**Status:** needs-triage (awaiting the Master's approval of the Seam, locked checks and the decisions below)
+**Status:** ready-for-agent (approved by the Master 2026-11-24: D1-D5 yes)
 
 **Model hint:** haiku, checked by the Chief
 

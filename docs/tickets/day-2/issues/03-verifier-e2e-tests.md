@@ -10,7 +10,7 @@
 
 **Blocked by:** 02
 
-**Status:** needs-triage (awaiting the Master's approval of the Seam, locked checks and the decisions below)
+**Status:** ready-for-agent (approved by the Master 2026-11-24: D1 (a) quarantine the 48 now and fix herald's seed and fixture as the first real herald Builder Ticket; D2-D5 yes)
 
 **Model hint:** haiku, checked by the Chief
 
@@ -48,7 +48,7 @@ The same: **`./verify` run as a program** on a fixture copy. The fixture gains a
 
 - [ ] `verifier/checks/e2e.ts`, found automatically.
 - [ ] Shared known-failures module; `backend-tests` uses it with no change in behaviour (its tests still pass).
-- [ ] `verifier/known-failures.txt` gains the 48 E2E ids (per decision 1), each with its Request.
+- [ ] `verifier/known-failures.txt` gains the 48 E2E ids (per decision 1), each with `rq-herald-e2e-suite-is-broken-on-a-fresh-da-51`.
 - [ ] README updated: the new check, errors and skips counted, one list.
 - [ ] Every locked check has a Seam test; no file over 300 lines.
 

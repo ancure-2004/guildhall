@@ -27,6 +27,8 @@ After ticket 03, an agy Builder Worker (by hand, Hydrogen Low by the Master's ch
 ## Progress (end of 2026-11-24 session)
 
 - Steps 1-4 done: tickets 01 (safety skeleton, typecheck), 02 (backend tests), 03 (E2E), 05 (launch and `app-health`); ticket 04 (show listed failures) came out of the H-01 run. Next: step 5, the Feature map seed, then the speed-up ticket (D4), then steps 6-8.
-- 2026-11-24 later: step 5 done, ticket 06 (Feature map seed, `feature-map` check) on `feat/verifier`, not pushed. Next: the speed-up ticket (D4), then step 6.
+- 2026-11-24 later: step 5 done, ticket 06 (Feature map seed, `feature-map` check) on `feat/verifier`, not pushed. Ticket 07 (a known-failing proof is a gap) done. Both pushed.
+- D4 (speed-up ticket) dropped by the Master 2026-11-24: with AI calls stubbed a full `./verify` takes about 80 s (backend-tests 48 s, e2e 14 s), well under 5 minutes; choosing tests by changed files is step 6. Reopen with fresh numbers if step 6's journeys make it slow.
+- `fix/e2e-seed` moved on top of `feat/verifier` (cde3ec7, pushed): `./verify` exit 0, 30 gaps, 4 of them from known-failing proofs (need a real AI model). Next: step 6.
 - herald branches, pushed, not merged (the Master merges): `feat/verifier` (the Verifier), then `fix/e2e-seed` on top of it (H-01's fix plus the shorter known-failures list). Worktrees: `projects/herald-verifier`, `projects/herald-e2e-fix` (both with a backend venv and `frontend/node_modules`).
 - Herald Tickets live in `state/tickets/herald/`; H-01's run logs in `state/runs/H-01/`.

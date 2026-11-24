@@ -12,7 +12,7 @@
 
 **Blocked by:** 06, 07
 
-**Status:** approved by the Master 2026-11-24 (D1-D8 yes; D4, two launches per run, explained and accepted); building
+**Status:** done (herald `feat/verifier` 3099ff3, `fix/e2e-seed` 77c81aa on top; not pushed, not merged). Approved by the Master 2026-11-24 (D1-D8 yes; D4, two launches per run, explained and accepted). D2 changed by the Master: the first journey is Cmd+K navigation, the add-lead journey is parked
 
 **Model hint:** haiku, checked by the Chief
 
@@ -56,9 +56,9 @@
 
 ## Acceptance criteria
 
-- [ ] `verifier/journeys/global.lead-add.journey.ts`, `verifier/checks/journeys.ts`, the changed-feature module, `--full`; the map's `global.lead-add`, `global.palette` and `management.table` entries gain the journey proof.
-- [ ] README: how to write a journey (stable handles from the map, one feature per file, prove from a second view, never weaken a journey to pass), fast set and `--full`, how changed features are chosen, the setup command.
-- [ ] Every locked check has a Seam test; no file over 300 lines.
+- [x] `verifier/journeys/global.lead-add.journey.ts`, `verifier/checks/journeys.ts`, the changed-feature module, `--full`; the map's `global.lead-add`, `global.palette` and `management.table` entries gain the journey proof.
+- [x] README: how to write a journey (stable handles from the map, one feature per file, prove from a second view, never weaken a journey to pass), fast set and `--full`, how changed features are chosen, the setup command.
+- [x] Every locked check has a Seam test; no file over 300 lines.
 
 ## Proof (the Chief runs it)
 
@@ -69,3 +69,12 @@
 ## Out of scope
 
 More journeys (Kanban drag next); sharing one launch between checks; seed data for journeys; the load check (step 7); removing herald's old `tests/ui_pass` probes.
+
+## Comments
+
+- **Built** by Haiku subagents in two slices, checked by the Chief: slice 1 (`--full`, `changed.ts`, `herald.ts` shared launch, `checks/journeys.ts`, journey proofs in the map) against a fake Playwright; slice 2 installed `@playwright/test` (no browser download, system Chrome), put Playwright in its own process group (stopped on timeout, at exit and on Ctrl-C), and wrote the journeys.
+- **The first journey found a real herald bug:** the Add New Lead form sends `fit_score`, `fit_reasons`, `intent_score`, which the backend's `LeadCreate` forbids, so every save is a 422 and the form never closes (on `main` too). Saved as Request `rq-adding-a-lead-from-the-app-fails-the-add-e9`. The Master chose a different first journey to keep moving: `global.palette.journey.ts` (Cmd+K → Full Leads Table → Pipeline Kanban Board → Escape), which works on an empty database. The add-lead journey stays, parked with `test.fixme` and the Request id, steps unchanged.
+- **One mistake in this Ticket:** proofs 1-3 named the add-lead journey; they were run with the palette journey instead (a change to `CommandPaletteModal.tsx`, a renamed `Full Leads Table` title).
+- **Review fixes (test-first), 10 findings:** a skipped journey was reported as "ran" (now read from Playwright's `results.json`: "passed; skipped"); editing a journey file did not run it in the fast set; a rename dropped the old path; journey proofs had to be the entry's own `<id>.journey.ts`, a real running `test(` (not commented, not fixme/skip); launch failures show the server log tail; an empty `VERIFY_CHROME` uses the default; timeouts (a missing element waited 5 minutes; now 30 s per action, 120 s per navigation, 240 s per test). 138 Verifier tests pass.
+- **Proofs:** `./verify --full` exit 0, `journeys: pass`, screenshot shows the Kanban board reached through Cmd+K (0 clinics); a change only to `CommandPaletteModal.tsx`: changed features `global.palette`, that journey ran, exit 0; a change only to `docs/`: `changed features: none`, no journey; a renamed `Full Leads Table` title: exit 1, the message names the step `type Full Leads Table and choose it` (it then waited the old 5-minute timeout, fixed above). After the fixes, on `fix/e2e-seed` moved on top: `./verify --full` exit 0, `journeys: pass (global.palette passed; global.lead-add skipped)`, 29 gaps.
+- **Other herald findings saved as Requests:** the unreachable Settings page, the problem report modal with no opener, naming mismatches, unused Cockpit files, the outdated `docs/project-specs.md`.

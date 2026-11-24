@@ -32,3 +32,4 @@ After ticket 03, an agy Builder Worker (by hand, Hydrogen Low by the Master's ch
 - `fix/e2e-seed` moved on top of `feat/verifier` (cde3ec7, pushed): `./verify` exit 0, 30 gaps, 4 of them from known-failing proofs (need a real AI model). Next: step 6.
 - herald branches, pushed, not merged (the Master merges): `feat/verifier` (the Verifier), then `fix/e2e-seed` on top of it (H-01's fix plus the shorter known-failures list). Worktrees: `projects/herald-verifier`, `projects/herald-e2e-fix` (both with a backend venv and `frontend/node_modules`).
 - Herald Tickets live in `state/tickets/herald/`; H-01's run logs in `state/runs/H-01/`.
+- Step 6 done: ticket 08 (first journey, Cmd+K navigation; changed-feature selection; `--full`). The add-lead journey is parked on a herald bug (Request saved). `fix/e2e-seed` moved on top (77c81aa); neither pushed yet. Next: tickets 09 (step 7, load check) and 10 (step 8), drafted, waiting for the Master's approval.

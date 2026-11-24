@@ -12,7 +12,7 @@
 
 **Blocked by:** 06, 07
 
-**Status:** draft, waiting for the Master's approval of D1-D8, the Seam and the locked checks
+**Status:** approved by the Master 2026-11-24 (D1-D8 yes; D4, two launches per run, explained and accepted); building
 
 **Model hint:** haiku, checked by the Chief
 

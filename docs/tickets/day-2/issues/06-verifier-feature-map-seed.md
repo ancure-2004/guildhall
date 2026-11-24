@@ -10,7 +10,7 @@
 
 **Blocked by:** 05
 
-**Status:** done (herald `feat/verifier` c4e2bf9, not merged; the Master merges). Approved by the Master 2026-11-24: D1-D5 and P1-P3 yes, layout corrected
+**Status:** done and accepted by the Master 2026-11-24 (herald `feat/verifier` c4e2bf9, not merged; the Master merges). Approved by the Master 2026-11-24: D1-D5 and P1-P3 yes, layout corrected
 
 **Model hint:** haiku, checked by the Chief
 

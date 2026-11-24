@@ -11,15 +11,11 @@ Source: `docs/specs/0001-guildhall-pilot.md`, stories 79-80, and a grilling with
 - **Evidence:** written to a folder named by an environment variable; the Runner points it at the Home's private `evidence/<ticket>/`. Run by hand, it uses a temp folder and prints the path. Never inside the Project repo.
 - **Feature map:** one entry per user feature: how a user reaches it, which files make it up, which test proves it. The Verifier runs the tests of features whose files changed first; a feature with no proving test is reported as a gap.
 - **Scripts judge, agents write:** the Verifier only runs scripts (Playwright, pytest, tsc). Agents may write new journey tests from the Feature map; they never decide a pass.
-
 - **Realistic data:** a scrubbed copy of the live database (read-only copy; every name, phone, email and address replaced), kept only in the Home's private `state/`, refreshed by the Master by hand. The Verifier refuses a copy not marked scrubbed. Used by a separate load check, on demand and before risky merges, not on every Ticket.
 - **Nothing real is sent:** the Verifier refuses to run (exit 2) where the Project's live `.env` or live database exists, so it only runs in a clean worktree, and it clears every API-key variable before starting the app. Full network blocking comes with the Runner (Day 3). Features that reach the outside world (outreach) are still checked by the Master by hand; automating them safely is open.
 - **Per Ticket:** a fast set under 5 minutes (frontend typecheck, backend tests, E2E tier 1, journeys of features whose files changed). `--full` adds every E2E tier, every journey and the load check. One Verifier runs at a time (the Verifier queue, Day 3).
-
 - **Ports:** herald reads its ports from the environment, with today's numbers as defaults, so the Verifier runs its own copy on free ports beside the Master's running app.
 - **Layout:** a tiny `verify` entry plus a `verification/` folder: the runner, safety, Evidence, one file per check in `checks/`, the Feature map, one Playwright journey per feature, and tests for the Verifier itself. A new check is a new file. No file over 300 lines (the Home enforces the same by lint).
 - **Steps** (each done by a Haiku subagent, checked by the Chief, explained to the Master; the next waits for the Master's OK), on a herald branch `feat/verifier` the Master merges: 1 safety skeleton with typecheck; 2 backend tests; 3 E2E; 4 ports from env, launch and health check; 5 Feature map seed; 6 first UI journey and changed-feature selection; 7 load check on the scrubbed copy; 8 prove end to end, update the herald Card.
 
-## Open
-
-The runner's language.
+- **Language:** TypeScript, strict, run directly by Node (no build step), standard library only at runtime, like `guild`. `verification/` has its own `package.json` and `tsconfig.json` with TypeScript and eslint as dev dependencies only; its own tests use `node --test`. The Playwright journeys are TypeScript too.

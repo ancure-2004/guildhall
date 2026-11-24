@@ -10,7 +10,7 @@
 
 **Blocked by:** 05
 
-**Status:** approved by the Master 2026-11-24 (D1-D5 and P1-P3 yes, layout corrected); building
+**Status:** done (herald `feat/verifier` c4e2bf9, not merged; the Master merges). Approved by the Master 2026-11-24: D1-D5 and P1-P3 yes, layout corrected
 
 **Model hint:** haiku, checked by the Chief
 
@@ -69,16 +69,25 @@
 
 ## Acceptance criteria
 
-- [ ] `verifier/feature-map.json` seeded for herald; `verifier/checks/feature-map.ts`, found automatically.
-- [ ] README updated: what the map is, the entry fields, how to add a feature, what fails and what is only reported.
-- [ ] Every locked check has a Seam test; no file over 300 lines.
+- [x] `verifier/feature-map.json` seeded for herald; `verifier/checks/feature-map.ts`, found automatically.
+- [x] README updated: what the map is, the entry fields, how to add a feature, what fails and what is only reported.
+- [x] Every locked check has a Seam test; no file over 300 lines.
 
 ## Proof (the Chief runs it)
 
 1. Clean worktree: `./verify` exit 0 with `feature-map: pass`; the Chief reads `feature-map.log` and checks every entry against the code, and shows the Master the list of gaps and unmapped files.
-2. A feature file renamed in the worktree (e.g. `KanbanColumn.tsx`): exit 1, `feature-map` names `board` and the missing path; rename undone.
+2. A file the map names directly renamed (e.g. `frontend/src/features/modals/LogCallModal.tsx`): exit 1, `feature-map` names `management.calls` and the missing path; rename undone. (Corrected: the first version renamed `KanbanColumn.tsx`, which sits inside a folder the map claims whole, so it is no break.)
 3. A proof test function renamed: exit 1, naming the entry and the test id; rename undone.
 
 ## Out of scope
 
 Choosing which tests to run from changed files (step 6); writing UI journeys (step 6); making unmapped files a fail; changing herald's own code or `docs/project-specs.md`.
+
+## Comments
+
+- **Built** by Haiku subagents, checked by the Chief: the check test-first (`verifier/checks/feature-map.ts` with `feature-map.ts`, `feature-entry.ts`, `feature-proof.ts`, `feature-shape.ts`, `feature-fs.ts`, `feature-coverage.ts`, `pytest-id.ts`), and the seed map written from the Sidebar and code at the same time. Top level: `{ "features": [...] }`.
+- **The seed:** 16 entries, 56 sub-features, 30 covered by a proof, 26 gaps. Ids are `<surface>.<feature>` with surfaces `management`, `cockpit`, `settings` (one entry) and `global` (reached from anywhere). The Chief checked the claims in the code: the Settings page (`HustleSettingsView`) can never be shown (nothing sets that tab), and nothing opens the problem report modal. Unmapped: `routes/health.py` and `services/health_service.py` (app status, not a feature).
+- **One mistake in this Ticket, found by proof 2:** see the corrected proof 2. A folder claim covers renames inside it; the typecheck catches those instead.
+- **Review fixes (test-first), 9 findings:** a proof's function must be a real `def`/`async def` line (a commented one or one in another class no longer counts; `Class::func`, class ids and `[param]` ids handled); an unreadable map, folder or proof file is a break instead of crashing the whole run (exit 2); breaks listed first, so a fail's shown lines include them; breaks name the item (`files[2]`); paths outside herald are breaks; Seam tests for every locked rule. 82 Verifier tests pass.
+- **Proofs** (after the fixes): clean worktree exit 0, `feature-map: pass (26 gaps, 2 unmapped)`, the check itself in about 30 ms; a renamed `LogCallModal.tsx` and a renamed proof function together: exit 1, both breaks listed, each naming its entry.
+- **Seen for later:** 5 proofs are tests still on the known-failures list after `fix/e2e-seed` (they need a real AI model), so today they count as proof without passing. Counting a known-failing proof as a gap is a choice for the Master.

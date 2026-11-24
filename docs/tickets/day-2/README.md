@@ -27,5 +27,6 @@ After ticket 03, an agy Builder Worker (by hand, Hydrogen Low by the Master's ch
 ## Progress (end of 2026-11-24 session)
 
 - Steps 1-4 done: tickets 01 (safety skeleton, typecheck), 02 (backend tests), 03 (E2E), 05 (launch and `app-health`); ticket 04 (show listed failures) came out of the H-01 run. Next: step 5, the Feature map seed, then the speed-up ticket (D4), then steps 6-8.
+- 2026-11-24 later: step 5 done, ticket 06 (Feature map seed, `feature-map` check) on `feat/verifier`, not pushed. Next: the speed-up ticket (D4), then step 6.
 - herald branches, pushed, not merged (the Master merges): `feat/verifier` (the Verifier), then `fix/e2e-seed` on top of it (H-01's fix plus the shorter known-failures list). Worktrees: `projects/herald-verifier`, `projects/herald-e2e-fix` (both with a backend venv and `frontend/node_modules`).
 - Herald Tickets live in `state/tickets/herald/`; H-01's run logs in `state/runs/H-01/`.

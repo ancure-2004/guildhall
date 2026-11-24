@@ -10,7 +10,7 @@
 
 **Blocked by:** 06
 
-**Status:** approved by the Master 2026-11-24 (Option 1 after ticket 06: "count a test that is expected to fail as a gap"); building
+**Status:** approved by the Master 2026-11-24 (Option 1 after ticket 06: "count a test that is expected to fail as a gap"); done (herald `feat/verifier` c3f1c40, not merged)
 
 **Model hint:** haiku, checked by the Chief
 
@@ -30,8 +30,8 @@ The map writes full pytest ids from herald's root (`tests/backend/test_x.py::tes
 
 ## Acceptance criteria
 
-- [ ] Every locked check has a Seam test; existing tests still pass; no file over 300 lines.
-- [ ] README's Feature map section says a known-failing proof counts as a gap.
+- [x] Every locked check has a Seam test; existing tests still pass; no file over 300 lines.
+- [x] README's Feature map section says a known-failing proof counts as a gap.
 
 ## Proof (the Chief runs it)
 
@@ -40,3 +40,9 @@ The map writes full pytest ids from herald's root (`tests/backend/test_x.py::tes
 ## Out of scope
 
 Removing lines from the known-failures list; the speed-up ticket; choosing tests by changed files (step 6).
+
+## Comments
+
+- **Built** by a Haiku subagent test-first (7 Seam tests; 5 red first, 2 guard tests), checked by the Chief. 89 Verifier tests pass.
+- **Proof** on `feat/verifier`: exit 0, gaps 26 → 40. The 14 new gaps are proofs on `feat/verifier`'s long list (48 E2E tests quarantined there); `fix/e2e-seed`'s shorter list will bring most back once it sits on top of this branch, leaving 4 (inbox.reply-suggestions and the three Call Briefs parts, which need a real AI model). `attention.live-logs` stays covered: one of its two proofs passes.
+- **Not handled:** an unreadable (not missing) `known-failures.txt` still stops the run with exit 2, as it already did for backend-tests and e2e.

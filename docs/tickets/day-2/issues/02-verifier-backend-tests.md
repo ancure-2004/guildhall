@@ -10,7 +10,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent (approved by the Master 2026-11-24: D1 known-failures list for now, D2 stubs yes, D3 warning now and a fail later (spec Open Questions), D4 speed-up is its own ticket after the Feature map, step 5)
+**Status:** done (on herald branch `feat/verifier`, not merged; the Master merges). Master's decisions 2026-11-24: D1 known-failures list for now, D2 stubs yes, D3 warning now and a fail later (spec Open Questions), D4 speed-up is its own ticket after the Feature map, step 5
 
 **Model hint:** haiku, checked by the Chief
 
@@ -47,11 +47,11 @@ The same as ticket 01: **`./verify` run as a program** on a fixture copy. The fi
 
 ## Acceptance criteria
 
-- [ ] `verifier/checks/backend-tests.ts`, found automatically (no edit to `verify.ts` for the check itself).
-- [ ] `verifier/known-failures.txt` with the 7 tests from the clean run, each line `<test id>  # <Request id>`.
-- [ ] Stub folder and tracked-file warning in the shared code, used by every check.
-- [ ] `verifier/README.md` updated: the new check, the venv setup command, the quarantine rules, the stubs, the warning.
-- [ ] Every locked check has a Seam test; no file over 300 lines.
+- [x] `verifier/checks/backend-tests.ts`, found automatically (no edit to `verify.ts` for the check itself).
+- [x] `verifier/known-failures.txt` with the 7 tests from the clean run (10 after proof 1, see Comments), each line `<test id>  # <Request id>`.
+- [x] Stub folder and tracked-file warning in the shared code, used by every check.
+- [x] `verifier/README.md` updated: the new check, the venv setup command, the quarantine rules, the stubs, the warning.
+- [x] Every locked check has a Seam test; no file over 300 lines.
 
 ## Proof (the Chief runs it and records the results)
 
@@ -62,3 +62,12 @@ The same as ticket 01: **`./verify` run as a program** on a fixture copy. The fi
 ## Out of scope
 
 Fixing herald's failing tests or its side effects (their own Requests), installing the venv (the Runner prepares worktrees), E2E, speed-ups, network blocking beyond the stubs.
+
+## Comments
+
+- **Built** by a Haiku subagent in 8 test-first slices (one commit each), checked by the Chief; 21 Seam tests pass. While proving the stub test red, the subagent ran the real `agy` and `claude` once each with no prompt (about 9 s); the Chief was told and reported it to the Master.
+- **Proof 1, first run, found the big one:** with the stubs, the backend suite takes about 68 s instead of 224 s. The difference was herald waiting on real Gemini: three tests (`test_mcp_server.py::test_mcp_log_call_and_activity`, `test_milestone4_ui_invariants_challenger.py::test_manual_reply_logging_multiline_paste_and_suggestions`, `::test_calls_logging_structures_five_sections`) had passed in the morning's baseline run only by calling the real `agy`, so that run spent some Gemini quota. They now fail with `blocked by verify: agy` and are quarantined under the agy Request; the list is now 10. The test id format pytest prints (`test_x.py::test_y`, no `../tests/backend/` prefix) matched the list, which the Spec review had flagged as a risk.
+- **Proofs after the fixes:** clean worktree exit 0 (both checks pass, 10 known failures accepted, warning names the two `engines/dental-batch-recorder/` files); a failing test planted in `tests/backend/test_health.py` exit 1, naming `test_health.py::test_planted_by_verifier_proof`; without `backend/.venv` exit 2, naming the setup command. Worktree restored after each.
+- **Review fixes:** one pytest argument list (the command string was written twice); headers of `verify.ts` and `safety.ts` name the stubs and the tracked-file watch; `trackedWarning` renamed `writeTrackedChanges` (it writes a file). Not taken: importing `STUB_COMMANDS` into tests (tests never import Verifier modules), splitting `safety.ts` (small), a `Snapshot` type.
+- **Gap for Day 3:** the stubs only catch commands found through `PATH`; code calling an absolute path would bypass them (none in herald today). Network blocking with the Runner closes it.
+- **Timeout:** a backend suite over 15 minutes is could-not-run (exit 2), so the Ticket goes Blocked instead of looping.

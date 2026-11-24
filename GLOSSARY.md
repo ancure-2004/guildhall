@@ -82,6 +82,10 @@ _Avoid_: failed, stuck
 A Project's own verification tool that launches the app, drives behaviour, and captures Evidence; it lives in the Project repo.
 _Avoid_: test script, checker
 
+**Feature map**:
+A Project's list of what a user can do in its app, one entry per feature: how a user reaches it, which files make it up, and which test proves it works. Shared by the Verifier, the Chief and Workers.
+_Avoid_: sitemap, test plan
+
 **Evidence**:
 Verifier output attached to finished work: command output, screenshots, or a short trace of the flow.
 _Avoid_: proof, logs

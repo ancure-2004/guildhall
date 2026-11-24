@@ -10,7 +10,7 @@
 
 **Blocked by:** none
 
-**Status:** needs-triage (awaiting the Master's approval of the Seam and locked checks)
+**Status:** done (on herald branch `feat/verifier`, not merged; the Master merges)
 
 **Model hint:** haiku, each piece checked by the Chief
 
@@ -32,13 +32,13 @@ One: **the `./verify` command, run as a program.** Tests copy `verify` and `veri
 
 ## Acceptance criteria
 
-- [ ] `verify` at herald's root: a tiny shell entry that runs `node verifier/verify.ts "$@"` (Node runs TypeScript directly). Unknown flags exit `2` with a usage line.
-- [ ] `verifier/` holds `verify.ts` (runs the checks, decides the exit code), `safety.ts` (refusal, throwaway database, clean environment), `evidence.ts` (Evidence folder, logs, summary), `checks/typecheck.ts`, `README.md` (how to run, exit codes, refusals, Evidence), `tests/`.
-- [ ] The `typecheck` check runs `npm run typecheck` in `frontend/`. Exit 0 is a pass; any other exit is a fail, and stdout names the check and its first failing lines. A missing `frontend/node_modules` is could-not-run (`2`), naming `cd frontend && npm ci`.
-- [ ] A check is one file exporting a name and a run function; `verify.ts` finds the checks it runs from one list, so step 2 adds a file and one line.
-- [ ] `verifier/package.json` and `verifier/tsconfig.json`: strict TypeScript, `erasableSyntaxOnly` (as in the Home's `tsconfig.json`), no runtime dependencies, TypeScript as the only dev dependency. `npm test` in `verifier/` typechecks and runs `node --test`.
-- [ ] No file in `verifier/` over 300 lines.
-- [ ] Every locked check above has a Seam test.
+- [x] `verify` at herald's root: a tiny shell entry that runs `node verifier/verify.ts "$@"` (Node runs TypeScript directly). Unknown flags exit `2` with a usage line.
+- [x] `verifier/` holds `verify.ts` (runs the checks, decides the exit code), `safety.ts` (refusal, throwaway database, clean environment), `evidence.ts` (Evidence folder, logs, summary), `checks/typecheck.ts`, `README.md` (how to run, exit codes, refusals, Evidence), `tests/`.
+- [x] The `typecheck` check runs `npm run typecheck` in `frontend/`. Exit 0 is a pass; any other exit is a fail, and stdout names the check and its first failing lines. A missing `frontend/node_modules` is could-not-run (`2`), naming `cd frontend && npm ci`.
+- [x] A check is one file in `checks/` exporting `check` (a name and a run function); `verify.ts` finds them in that folder, so step 2 adds one file (changed from "one list" at review, ADR 0006).
+- [x] `verifier/package.json` and `verifier/tsconfig.json`: strict TypeScript, `erasableSyntaxOnly` (as in the Home's `tsconfig.json`), no runtime dependencies; TypeScript and `@types/node` (needed to typecheck Node code) as the only dev dependencies. `npm test` in `verifier/` typechecks and runs `node --test`.
+- [x] No file in `verifier/` over 300 lines.
+- [x] Every locked check above has a Seam test.
 
 ## Proof (the Chief runs it and records the results in Comments)
 
@@ -53,3 +53,10 @@ Backend tests, E2E, ports, launching the app, the Feature map, journeys, the loa
 ## Comments
 
 - Folder is `verifier/`, not `verification/` as first planned: the Verifier-keeper Role's allowed files are `verifier/**`, and the glossary word is Verifier. The root `verify` entry sits outside that Role's files on purpose: Workers can't change how the Gate calls the Verifier.
+- **Built** by a Haiku subagent, slice by slice test-first (7 slices, one commit each), checked by the Chief. The worktree first landed in firstmate's folder (`projects/herald-agent` is a symlink there); the Haiku Worker found no folder and stopped without changing anything; the Chief moved the worktree to `projects/herald-verifier`.
+- **Chief fix:** `npm test` named one test file, so later test files would have been skipped silently; it now runs `tests/**/*.test.ts`.
+- **Proof 1** (real checkout, Verifier copied in for one run, then removed): exit 2, refused `backend/.env`, `backend/personal_os.db` and a `personal_os.db.bak` backup; nothing ran.
+- **Proof 2** (clean worktree after `npm ci`): exit 0 in about 13 s; `summary.json` and `typecheck.log` in the Evidence folder.
+- **Proof 3** (type error planted in `frontend/src/lib/api.ts`): exit 1, naming `src/lib/api.ts(8,14): error TS2322`; plant removed, worktree clean.
+- **Review** (two axes, separate reviewers). Fixed, test-first: refusal now comes before reading arguments; checks are found in `checks/` instead of a hand-kept list, which also let a test prove "2 wins over 1" with a planted second check; a dangling symlink at `backend/.env` is refused; no invented `LANG`/`TERM`/`TMPDIR` defaults (pass-through only); npm's `> script` header lines no longer push the first error out of the 10 shown lines (the first version of that test passed for the wrong reason, since npm echoes the command; rewritten). Left as is: small duplications in tests, the `exists()` wrapper, Evidence written after all checks run (a crash mid-run leaves none; exit 2 either way). 13 Seam tests pass.
+- **For later steps:** `HOME` passes through, so npm still reads `~/.npmrc`; full isolation comes with the Runner (Day 3). When step 4 launches the app, `frontend/.env*` files are read by Next itself from disk, so the refusal list must grow then.

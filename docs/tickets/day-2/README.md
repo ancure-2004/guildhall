@@ -23,3 +23,9 @@ Source: `docs/specs/0001-guildhall-pilot.md`, stories 79-80, and a grilling with
 ## First real Worker run (H-01, 2026-11-24)
 
 After ticket 03, an agy Builder Worker (by hand, Hydrogen Low by the Master's choice) fixed herald's E2E set-up: one file, one commit, about 4 minutes. The Chief's own `./verify` then passed, with 36 of the 48 quarantined E2E tests recovered; the 12 left need a real AI model. Every PreToolUse call was allowed. Two things it showed: the Stop Rail took mid-run pauses (`fullyIdle: false`, while `./verify` ran in the background) as done claims, fixed in `guild/src/hook/stop.ts`; and the Worker skipped an acceptance criterion it was asked to report on.
+
+## Progress (end of 2026-11-24 session)
+
+- Steps 1-4 done: tickets 01 (safety skeleton, typecheck), 02 (backend tests), 03 (E2E), 05 (launch and `app-health`); ticket 04 (show listed failures) came out of the H-01 run. Next: step 5, the Feature map seed, then the speed-up ticket (D4), then steps 6-8.
+- herald branches, pushed, not merged (the Master merges): `feat/verifier` (the Verifier), then `fix/e2e-seed` on top of it (H-01's fix plus the shorter known-failures list). Worktrees: `projects/herald-verifier`, `projects/herald-e2e-fix` (both with a backend venv and `frontend/node_modules`).
+- Herald Tickets live in `state/tickets/herald/`; H-01's run logs in `state/runs/H-01/`.

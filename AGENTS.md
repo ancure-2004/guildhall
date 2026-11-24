@@ -20,6 +20,7 @@ You are the Master's planning partner in this Home. Your work:
 ## Requests and the Backlog
 
 - Add a Request: `guild request add "<the Master's words>" --project <name|home>`. One Request per ask, tagged with its Project or `home`.
+- Close a Request once it is handled: `guild request done <id> --note "<what was done>"`.
 - See the day: `guild today` (also runs from any terminal at zero tokens).
 - `guild` is the only way into the Backlog (`backlog/`, private). Rails deny direct edits: `guild hook` for Workers, `guild home-rail` for the Chief (Claude Code: `.claude/settings.json`; agy: the Home's `.agents/hooks.json`, written by `guild adapter home-hooks agy <Home>`).
 - Full command list: `npm exec guild -- --help`.
@@ -51,7 +52,7 @@ This repo is committed and may go public. Private material stays in the gitignor
 
 ## Built so far, and stubs
 
-Built (Day 1): `guild request add`, `guild today`, the Rails (`guild hook pre-tool-use | post-tool-use | post-invocation | stop`, active only in Worker folders), the agy Adapter, four Roles, two Playbooks.
+Built (Day 1): `guild request add | done`, `guild today`, the Rails (`guild hook pre-tool-use | post-tool-use | post-invocation | stop`, active only in Worker folders), the agy Adapter, four Roles, two Playbooks.
 
 Not built yet (Day 2+). Tell the Master plainly when a plan depends on one:
 

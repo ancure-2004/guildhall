@@ -88,12 +88,50 @@ function titleFor(text: string): string {
   return first.length > 80 ? first.slice(0, 79) + "…" : first;
 }
 
-function addRequest(args: string[]): number {
-  const usage = "usage: guild request add <text> --project <name|home>";
-  if (args[0] !== "add") {
-    console.error(`guild request: ${usage}`);
+const REQUEST_USAGE = "request add <text> --project <name|home> | request done <id> [--note <what was done>]";
+
+function request(args: string[]): number {
+  if (args[0] === "add") return addRequest(args);
+  if (args[0] === "done") return doneRequest(args);
+  console.error(`guild request: usage: guild ${REQUEST_USAGE}`);
+  return 1;
+}
+
+/** Mark a Request done; the note says what was done about it. */
+function doneRequest(args: string[]): number {
+  const usage = "usage: guild request done <id> [--note <what was done>]";
+  let id: string | undefined;
+  let note: string | undefined;
+  for (let i = 1; i < args.length; i++) {
+    if (args[i] === "--note") note = args[++i];
+    else if (args[i].startsWith("--note=")) note = args[i].slice("--note=".length);
+    else if (id === undefined) id = args[i];
+    else {
+      console.error(`guild request done: unexpected argument: ${args[i]}\n${usage}`);
+      return 1;
+    }
+  }
+  if (!id) {
+    console.error(`guild request done: which Request? give its id (see guild today)\n${usage}`);
     return 1;
   }
+  const item = listItems().find((it) => it.id === id);
+  if (!item) {
+    console.error(`guild request done: no Request ${id} in the Backlog (see guild today)`);
+    return 1;
+  }
+  /** Tickets close through the Gate, not by hand. */
+  if (item.kind !== "request") {
+    console.error(`guild request done: ${id} is a ${item.kind}, not a Request`);
+    return 1;
+  }
+  tasksAxi(["done", id, ...(note ? ["--note", note] : [])]);
+  console.log(`Request ${id} is done.`);
+  return 0;
+}
+
+function addRequest(args: string[]): number {
+  const usage = "usage: guild request add <text> --project <name|home>";
   let text: string | undefined;
   let project: string | undefined;
   for (let i = 1; i < args.length; i++) {
@@ -163,9 +201,9 @@ function guarded(run: (args: string[]) => number): (args: string[]) => number {
 
 export const requestCommand: Command = {
   name: "request",
-  usage: "request add <text> --project <name|home>",
-  summary: "Save a Request, as said, in the Backlog",
-  run: guarded(addRequest),
+  usage: REQUEST_USAGE,
+  summary: "Save a Request, as said, in the Backlog; or mark one done",
+  run: guarded(request),
 };
 
 export const todayCommand: Command = {

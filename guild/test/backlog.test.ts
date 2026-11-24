@@ -90,3 +90,44 @@ test("guild request add rejects a missing or invalid Project and empty text", as
 
   assert.match(tasksAxi(file, "list"), /count: 0/);
 });
+
+/** The id guild printed for a Request it saved ("Saved Request <id> for <project>."). */
+function savedId(stdout: string): string {
+  const id = stdout.match(/Saved Request (\S+) for/)?.[1];
+  assert.ok(id, stdout);
+  return id;
+}
+
+test("a Request marked done leaves guild today and keeps the note on what was done", async () => {
+  const { file, env } = tempBacklog();
+  const add = await runGuild(["request", "add", "lint notes are dropped at stop", "--project", "home"], { env });
+  const id = savedId(add.stdout);
+  await runGuild(["request", "add", "still open", "--project", "home"], { env });
+
+  const done = await runGuild(["request", "done", id, "--note", "the Gate lints changed files before a stop"], { env });
+  assert.equal(done.code, 0, done.stderr);
+  assert.match(done.stdout, new RegExp(`Request ${id} is done`));
+
+  const today = await runGuild(["today"], { env });
+  assert.doesNotMatch(today.stdout, /lint notes are dropped/);
+  assert.match(today.stdout, /still open/);
+  assert.match(tasksAxi(file, "show", id, "--full"), /the Gate lints changed files before a stop/);
+});
+
+test("request done refuses an unknown id, a Ticket and a missing id, naming the problem", async () => {
+  const { file, env } = tempBacklog();
+  tasksAxi(file, "add", "tk-login", "Fix login redirect", "--kind", "ticket", "--repo", "herald");
+
+  const unknown = await runGuild(["request", "done", "rq-nope"], { env });
+  assert.equal(unknown.code, 1);
+  assert.match(unknown.stderr, /rq-nope/);
+
+  const ticket = await runGuild(["request", "done", "tk-login"], { env });
+  assert.equal(ticket.code, 1);
+  assert.match(ticket.stderr, /tk-login is a ticket, not a Request/);
+  assert.match((await runGuild(["today"], { env })).stdout, /Fix login redirect/);
+
+  const missing = await runGuild(["request", "done"], { env });
+  assert.equal(missing.code, 1);
+  assert.match(missing.stderr, /usage: guild request done/);
+});

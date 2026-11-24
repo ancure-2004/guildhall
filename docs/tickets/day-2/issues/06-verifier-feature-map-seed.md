@@ -10,7 +10,7 @@
 
 **Blocked by:** 05
 
-**Status:** draft. The Master approved D1-D4 on 2026-11-24 and corrected the layout; D5 and P1-P3, the Seam and the locked checks still wait
+**Status:** approved by the Master 2026-11-24 (D1-D5 and P1-P3 yes, layout corrected); building
 
 **Model hint:** haiku, checked by the Chief
 
@@ -37,7 +37,7 @@
    - **Reported, not a fail:** gaps (no proof) and unmapped files. The seed starts with many gaps (no UI journeys yet) and failing on them would block every Ticket. Making unmapped files a fail is a later choice for you once the map is complete.
 5. **Unmapped means:** a file under `frontend/src/features/`, `backend/app/api/v1/routes/`, `backend/app/services/` or `backend/app/autopilot/` that no entry claims. Shared code (`components/ui`, `api/client.ts`, `core`, `db`) is not counted; it belongs to every feature, and step 6 decides what a change there runs.
 
-## Proposed from pstack `create-verification-skill` (waiting for the Master)
+## Taken from pstack `create-verification-skill` (approved)
 
 - **P1 Sub-features:** each entry lists short sub-feature ids with one line each (`board.smart-views`, `board.drag-stage`), so a proof can say exactly which part it covered and a gap can be that precise too.
 - **P2 Handles and end state:** each entry names the stable handles a journey should use (aria-labels such as "Kanban Board", "Toggle Autopilot") and the visible end state that proves it works ("the lead's card shows in the new column after reload"). Step 6's journeys are written from these, so they drive the app the way a user does instead of guessing selectors.
@@ -53,9 +53,16 @@
 
 ## Locked checks (exact)
 
-1. `feature-map` passes when the map parses, every entry has `id`, `name`, `reach` (non-empty), `files` (at least one) and `proof` (a list, may be empty), all `id`s are unique, every `files` path exists, and every `proof` id's file exists and, when it names a function (`::name`), that file defines `def name(` (or `async def name(`).
+1. `feature-map` passes when the map parses and every entry is well formed:
+   - `id` and `name` non-empty strings; all `id`s unique.
+   - `reach`: at least one non-empty string (every way in).
+   - `files`: at least one path, each existing (file or folder).
+   - `subFeatures`: at least one `{ "id", "what" }`, ids unique across the whole map (P1).
+   - `handles`: a list of strings (may be empty); `endState`: a non-empty string (P2).
+   - `gotchas`: a list of strings (may be empty) (P3).
+   - `proof`: a list (may be empty) of `{ "test", "covers" }`. `test` is a pytest id whose file exists and, when it names a function (`::name`), that file defines `def name(` or `async def name(`. `covers` lists at least one of this entry's own sub-feature ids.
 2. Any break of rule 1 fails it (exit 1) and the message names the entry `id` and the bad path, test or field. All breaks are listed, not only the first.
-3. Gaps and unmapped files never change the status; the check's output lists them under "Gaps" and "Unmapped" with counts.
+3. A gap is a sub-feature no proof covers. Gaps and unmapped files never change the status; the check's output lists them under "Gaps" (by sub-feature id) and "Unmapped" with counts.
 4. A missing `verifier/feature-map.json` is a fail (exit 1), not could-not-run: the map is part of herald and a Worker could have deleted it.
 5. Evidence: `feature-map.log` with the full report (each feature, its proof count, then gaps and unmapped files).
 6. The check runs no program and starts no server; it only reads files. It runs in under 2 seconds on herald.

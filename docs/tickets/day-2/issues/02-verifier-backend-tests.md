@@ -10,7 +10,7 @@
 
 **Blocked by:** 01
 
-**Status:** needs-triage (awaiting the Master's approval of the Seam, locked checks and the decisions below)
+**Status:** ready-for-agent (approved by the Master 2026-11-24: D1 known-failures list for now, D2 stubs yes, D3 warning now and a fail later (spec Open Questions), D4 speed-up is its own ticket after the Feature map, step 5)
 
 **Model hint:** haiku, checked by the Chief
 

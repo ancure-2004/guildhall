@@ -187,6 +187,8 @@ Undecided; each names when it must be settled.
 
 - **A Reviewer must-fix: fresh Builder or resumed conversation?** (settle with the Runner, Day 3–4.) The Builder has already stopped when the Reviewer runs: agy gives a Stop hook about 30 s, and the Reviewer is a separate read-only Worker. So the Runner starts a Builder again on the same worktree and branch, which then passes the Rails and the whole Gate again before review round 2. A fresh Builder, prompted with the Ticket plus the must-fix list, is cheaper and keeps the Ticket the only steering (ADR 0003), but it re-reads the files. Resuming the first conversation keeps its memory of the code, but carries its context cost and any wrong turns, and depends on agy supporting resume headlessly. Leaning: fresh.
 
+- **When does "a check changed tracked files" become a failure?** (settle when herald's own Request about its tests writing into the repo is fixed.) The herald Verifier only warns today (Day 2 ticket 02), because herald's backend tests themselves change two tracked files. Once that is fixed, the warning becomes a fail, so a Worker's check run can never leave the repo changed unnoticed. Decided by the Master: it must become a fail.
+
 ## Further Notes
 
 - Sources: the Matt Pocock and Lauren Tan (Poteto) livestream "shipping 1,000s of PRs a month" (2026-10-02, via timestamped summaries), pstack (create- and maintain-verification-skill, swarm, tdd), Matt Pocock's Home Repo pattern (2026-11-12), and Matt's `tdd`, `retro` and unreleased `chief-of-staff` skills. Also Cloudroom, studied as a reference and rejected as a base, and reports of Google banning Antigravity accounts.

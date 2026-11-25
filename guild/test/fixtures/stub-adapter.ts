@@ -15,6 +15,8 @@
  * (before STUB_WAIT_FILE is waited for). STUB_HANG=1 makes it sleep forever after its tool calls and
  * its setup command, so only a stop ends it. With STUB_ENV_DIR it also writes <ticket>.pid, its own pid.
  * Its final message: $STUB_DIFF_DIR/<ticket>.attempt-<n>.final.md (else <ticket>.final.md) is printed before it works.
+ * STUB_TOUCH is a comma-separated list of absolute paths it overwrites while it works (the fingerprint
+ * alarm's test), for the Ticket named by STUB_TOUCH_FOR, or for every Ticket when that is unset.
  */
 import { spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, readFileSync, writeFileSync, writeSync } from "node:fs";
@@ -57,6 +59,11 @@ for (let n = 1; n <= Number(process.env.STUB_TOOL_CALLS ?? 0); n++) {
 if (process.env.STUB_QUEUE_CMD && process.env.STUB_QUEUE_FOR === ticket) {
   const r = spawnSync("sh", ["-c", process.env.STUB_QUEUE_CMD], { stdio: ["ignore", "inherit", "inherit"] });
   if (r.status !== 0) process.exit(1);
+}
+
+const touchFor = process.env.STUB_TOUCH_FOR;
+if (process.env.STUB_TOUCH && (touchFor === undefined || touchFor === ticket)) {
+  for (const file of process.env.STUB_TOUCH.split(",")) writeFileSync(file, "touched by the stub Adapter\n");
 }
 
 if (process.env.STUB_HANG) {

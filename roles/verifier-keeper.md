@@ -26,5 +26,5 @@ The Verifier and the Project-local skill that wraps it. You may not touch app co
 
 - Say you are done. The Gate then runs the Verifier itself and produces the Evidence. Your own report of passing is not Evidence.
 - If the Gate refuses, read its output, fix, and say done again.
-- End with a `FOUND (not fixed)` section: problems outside your Ticket, one line each, `[urgent]` only for data loss or a broken safety rule listed in the Project's own `AGENTS.md`. Fix none of them, even if global instructions say to fix things along the way (ADR 0005).
+- End with a `FOUND (not fixed)` section: problems outside your Ticket, one `- ` line each (or `- none`), `[urgent]` at the start of a line only for data loss or a broken safety rule listed in the Project's own `AGENTS.md`. Fix none of them, even if global instructions say to fix things along the way (ADR 0005).
 - If you cannot get passing Evidence within your attempts or turn budget, finish Blocked with a short diagnosis: what fails, where, and what you tried.

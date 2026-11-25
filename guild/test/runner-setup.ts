@@ -10,43 +10,69 @@ export type Run = {
   projects: string;
   evidence: string;
   diffs: string;
-  /** The file the notification recorder appends "<title>|<body>" lines to. */
-  notified: string;
+  /** A small copy of the Home's machinery folders: the fingerprint's root (GUILD_MACHINERY_ROOT). */
+  machinery: string;
+  /** The file the notification recorder appends its "<title>|<body>" lines to. */
+  notes: string;
   fixture: FixtureProject;
   env: Record<string, string>;
 };
 
-/** Temp state, Backlog, Projects and Evidence folders, and a fixture Project named herald. Notifications are recorded, not shown. */
+/** A few files in each machinery folder: the fingerprint's test Home (their content does not matter). */
+const MACHINERY_FILES = [
+  "guild/src/a.ts",
+  "roles/builder.md",
+  "roles/builder.json",
+  "adapters/agy/install.ts",
+  "playbooks/feature.md",
+  "skills/tdd/SKILL.md",
+];
+
+/** Temp state, Backlog, Projects, Evidence and machinery folders, a notification recorder, and a fixture Project named herald. */
 export function setup(): Run {
   const root = tempDir("guild-run-");
   const state = join(root, "state");
   const projects = join(root, "projects");
   const evidence = join(root, "evidence");
   const diffs = join(root, "diffs");
-  const notified = join(root, "notified.txt");
   mkdirSync(projects, { recursive: true });
   mkdirSync(diffs, { recursive: true });
   const fixture = createFixtureProject({ files: { "src/a.ts": "export const a = 1;\n" } });
   symlinkSync(fixture.dir, join(projects, "herald"));
-  const recorder = join(root, "notify-recorder");
-  writeFileSync(recorder, `#!/bin/sh\nprintf '%s|%s\\n' "$1" "$2" >> '${notified}'\n`);
-  chmodSync(recorder, 0o755);
+  const machinery = join(root, "machinery");
+  for (const file of MACHINERY_FILES) {
+    mkdirSync(dirname(join(machinery, file)), { recursive: true });
+    writeFileSync(join(machinery, file), `${file}\n`);
+  }
+  const notes = join(root, "notes.txt");
+  const notifier = join(root, "notify.sh");
+  writeFileSync(notifier, `#!/bin/sh\nprintf '%s|%s\\n' "$1" "$2" >> "$GUILD_NOTES"\n`);
+  chmodSync(notifier, 0o755);
   const env = {
     GUILD_STATE: state,
     GUILD_BACKLOG: join(root, "backlog.md"),
     GUILD_PROJECTS_DIR: projects,
     GUILD_EVIDENCE: evidence,
     GUILD_ADAPTER: stubAdapterCommand(),
-    GUILD_NOTIFY: recorder,
+    GUILD_MACHINERY_ROOT: machinery,
+    GUILD_NOTIFY: notifier,
+    GUILD_NOTES: notes,
     STUB_DIFF_DIR: diffs,
   };
-  return { state, projects, evidence, diffs, notified, fixture, env };
+  return { state, projects, evidence, diffs, machinery, notes, fixture, env };
 }
 
-/** The notifications sent so far, in order, as "<title>|<body>" lines (none when nothing was sent). */
-export function notifications(t: Run): string[] {
-  if (!existsSync(t.notified)) return [];
-  return readFileSync(t.notified, "utf8").split("\n").filter((l) => l !== "");
+/** The notifications the Runner sent, each "<title>|<body>", in order. */
+export function notified(t: Run): string[] {
+  if (!existsSync(t.notes)) return [];
+  return readFileSync(t.notes, "utf8").split("\n").filter((l) => l !== "");
+}
+
+/** A guild.config.json with one Worker at a time, so Tickets run in Backlog order (GUILD_CONFIG reaches the Runner). */
+export function oneAtATime(t: Run): void {
+  const file = join(tempDir("guild-config-"), "guild.config.json");
+  writeFileSync(file, JSON.stringify({ workers: 1 }));
+  t.env.GUILD_CONFIG = file;
 }
 
 /** A Ticket header's Seam settings: red-on-base (default no) and the Seam test commands (default none). */

@@ -21,6 +21,11 @@ import { asObject, readJson } from "../../guild/src/json.ts";
 const HOOK_NAME = "guild";
 const PLUGIN_DIR_NAME = "guildhall";
 
+/** The agy plugin folder `guild adapter install agy` writes under a user's home folder. */
+export function agyPluginDir(userHome: string): string {
+  return join(userHome, ".gemini/config/plugins", PLUGIN_DIR_NAME);
+}
+
 export type InstallContext = {
   /** The Home repo root. */
   homeRoot: string;
@@ -134,7 +139,7 @@ function agentFile(ctx: InstallContext, role: string): string {
 }
 
 export function installAgy(ctx: InstallContext, log: InstallLog): void {
-  const pluginDir = join(ctx.userHome, ".gemini/config/plugins", PLUGIN_DIR_NAME);
+  const pluginDir = agyPluginDir(ctx.userHome);
   log.mergeJson(join(pluginDir, "plugin.json"), (manifest) => {
     manifest.name ??= PLUGIN_DIR_NAME;
     /** agy's strict validation wants a version; follow the Home's package version. */

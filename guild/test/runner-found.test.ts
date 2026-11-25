@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeDiff } from "./harness.ts";
-import { notifications, passingChange, queue, runner, setup, today, workerChanges, type Run } from "./runner-setup.ts";
+import { notified, passingChange, queue, runner, setup, today, workerChanges, type Run } from "./runner-setup.ts";
 
 /** Give the stub Adapter a final message for one Ticket (its FOUND section), for one Attempt or every Attempt. */
 function finalMessage(t: Run, text: string, id = "H-02", attempt?: number): void {
@@ -35,7 +35,7 @@ test("an [urgent] item sends one notification at once, before the end-of-run not
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  const sent = notifications(t);
+  const sent = notified(t);
   assert.deepEqual(sent, [
     "Guildhall: urgent problem found|H-02: Deleting a row loses data in src/a.ts",
     "Guildhall: run finished|1 held, 0 Blocked, 2 problems found (1 urgent)",
@@ -49,7 +49,7 @@ test("no FOUND section files nothing; the run still reports its count, and an em
   const t = setup();
   const idle = await runner(t);
   assert.equal(idle.code, 0, idle.stderr);
-  assert.deepEqual(notifications(t), [], "no Ticket was worked, so no notification");
+  assert.deepEqual(notified(t), [], "no Ticket was worked, so no notification");
 
   await queue(t);
   workerChanges(t, passingChange);
@@ -57,7 +57,7 @@ test("no FOUND section files nothing; the run still reports its count, and an em
   assert.equal(r.code, 0, r.stderr);
   const { section } = await today(t.env, "herald");
   assert.doesNotMatch(section, /found by Ticket/);
-  assert.deepEqual(notifications(t), ["Guildhall: run finished|1 held, 0 Blocked, 0 problems found (0 urgent)"]);
+  assert.deepEqual(notified(t), ["Guildhall: run finished|1 held, 0 Blocked, 0 problems found (0 urgent)"]);
 });
 
 test("the end-of-run notification counts held and Blocked Tickets and the FOUND items filed", async () => {
@@ -73,7 +73,7 @@ test("the end-of-run notification counts held and Blocked Tickets and the FOUND 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /H-03: blocked/);
-  const sent = notifications(t);
+  const sent = notified(t);
   assert.equal(sent.at(-1), "Guildhall: run finished|1 held, 1 Blocked, 3 problems found (1 urgent)");
 });
 
@@ -91,7 +91,7 @@ test("the same item repeated by a later Attempt of one Ticket is filed once", as
   const { section } = await today(t.env, "herald");
   assert.equal(section.split("Same note (found by Ticket H-02)").length - 1, 1);
   assert.equal(section.split("New note (found by Ticket H-02)").length - 1, 1);
-  assert.deepEqual(notifications(t), ["Guildhall: run finished|1 held, 0 Blocked, 2 problems found (0 urgent)"]);
+  assert.deepEqual(notified(t), ["Guildhall: run finished|1 held, 0 Blocked, 2 problems found (0 urgent)"]);
 });
 
 test("prose mentioning found, and a list that ends at prose, is not parsed as FOUND items", async () => {
@@ -122,5 +122,5 @@ test("prose mentioning found, and a list that ends at prose, is not parsed as FO
   assert.doesNotMatch(section, /Not an item after the prose/);
   assert.doesNotMatch(section, /a bullet before any heading/);
   assert.match(r.stdout, /H-02: found: Real item from the section continued on an indented line/);
-  assert.deepEqual(notifications(t), ["Guildhall: run finished|1 held, 0 Blocked, 1 problem found (0 urgent)"]);
+  assert.deepEqual(notified(t), ["Guildhall: run finished|1 held, 0 Blocked, 1 problem found (0 urgent)"]);
 });

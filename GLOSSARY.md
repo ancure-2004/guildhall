@@ -60,6 +60,10 @@ _Avoid_: task, issue, job
 One Worker's try at a Ticket, from its start to the Gate's answer; a Ticket gets a fixed number of Attempts, and a Verifier that could not run uses none of them up (it is run again instead).
 _Avoid_: retry, run, iteration
 
+**Turn budget**:
+How many tool calls one Worker may make in an Attempt: a warning at the soft limit, and at the hard stop every further call is refused and the Ticket is Blocked as too big, to be split into smaller Tickets.
+_Avoid_: step limit, quota
+
 **Copy-from file**:
 The existing file a Ticket names as the pattern for new code to follow, so a Worker copies the right pattern instead of the nearest one (or `none: <reason>`).
 _Avoid_: example, template, reference

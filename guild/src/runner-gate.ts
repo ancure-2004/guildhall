@@ -1,6 +1,7 @@
 /**
- * The Gate after a Worker exits (ADR 0007; docs/tickets/day-3 ticket 04): the scope and lint
- * check on what the Worker left, then the Project's ./verify in the Attempt's Evidence folder.
+ * The Gate after a Worker exits (ADR 0007; docs/tickets/day-3 tickets 04 and 05): the scope and
+ * lint check on what the Worker left, the no-switching-checks-off check (gate-switched-off.ts),
+ * then the Project's ./verify in the Attempt's Evidence folder.
  * A Verifier that could not run (exit 2, any exit but 0 and 1, or a signal) is re-run once
  * with no new Worker. The result says whether the Attempt passed, failed (the Runner starts a
  * fresh Worker, unless it was the last) or Blocked the Ticket. This module writes no records:
@@ -9,11 +10,15 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { judgeCheckout } from "./gate.ts";
+import { findSwitchedOffChecks } from "./gate-switched-off.ts";
 import { writeVerifyLog } from "./runner-state.ts";
 import { exec, howItEnded, inheritedEnv, type Exec } from "./runner-steps.ts";
 
 /** The step a scope or lint refusal fails an Attempt at. */
 export const SCOPE_STEP = "allowed files and lint";
+
+/** The step a suppression, skipped test or lint config change fails an Attempt at. */
+export const SWITCHED_OFF_STEP = "no switching checks off";
 
 /** The step a Verifier exit 1 fails an Attempt at. */
 export const VERIFIER_STEP = "Verifier";
@@ -67,6 +72,8 @@ export function runGate(input: GateInput, exits: number[], say: (line: string) =
   const verdict = judgeCheckout({ ticket: input.ticket, role: input.role, projectDir: input.worktree, base: input.base });
   if (verdict.status === "not checked") return { kind: "blocked", reason: verdict.reason };
   if (verdict.status === "refused") return { kind: "failed", failure: { step: SCOPE_STEP, reason: verdict.reason } };
+  const switched = findSwitchedOffChecks(input.worktree, input.base, input.role);
+  if (switched !== undefined) return { kind: "failed", failure: { step: SWITCHED_OFF_STEP, reason: switched } };
   if (!existsSync(join(input.worktree, "verify"))) return { kind: "blocked", reason: "the Project has no ./verify" };
 
   mkdirSync(input.evidence, { recursive: true });

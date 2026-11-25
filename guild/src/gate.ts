@@ -50,7 +50,7 @@ const nulList = (s: string) => s.split("\0").filter(Boolean);
  * deleted, both sides of a rename, and untracked (not gitignored) files.
  * Paths are relative to `root`. Undefined when `base` is not a commit.
  */
-function changedFiles(root: string, base: string): string[] | undefined {
+export function changedFiles(root: string, base: string): string[] | undefined {
   if (!git(root, ["rev-parse", "--verify", "--quiet", `${base}^{commit}`]).ok) return undefined;
   const diff = git(root, ["diff", "--name-only", "--no-renames", "-z", base, "--"]);
   const untracked = git(root, ["ls-files", "--others", "--exclude-standard", "-z"]);

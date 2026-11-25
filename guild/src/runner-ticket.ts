@@ -20,13 +20,12 @@ import { appendLog, appendOutcome, attemptDir, closeLog, openWorkerLog, writeGat
 import { addWorktree, branchExists, inheritedEnv, mainCommit, runSetup } from "./runner-steps.ts";
 import { interrupted } from "./process-group.ts";
 import { runWorker } from "./runner-workers.ts";
-import { takeFingerprint } from "./fingerprint.ts";
-import { checkAfterWorker } from "./runner-alarm.ts";
+import { raiseAlarmIfChanged, type Alarm } from "./runner-alarm.ts";
 import { errorMessage } from "./errors.ts";
 import { readTicket, type TicketHeader } from "./ticket.ts";
 import { configFile } from "./config.ts";
 import { readTurns, turnBudget } from "./turn-budget.ts";
-import { countEnd, fileFound, foundContext, type RunTally } from "./found.ts";
+import { fileFound, foundContext, tallyEnd, type RunTally } from "./found.ts";
 
 /** The note a Ticket that passed the Gate is held with, until the Reviewer and PRs exist (Day 4). */
 const PASSED_NOTE = "Gate passed; Reviewer and PR come on Day 4";
@@ -43,8 +42,8 @@ export type Finish = { state: "held" | "blocked"; reason: string; verifierExits:
 /** The Ticket's role and model, once its file is read (empty when it never was). */
 export type Seen = { role: string; model: string };
 
-/** What one Ticket's run needs from the Runner: the Adapter, the Attempts per Ticket, and the live state the Verifier queue lists waiting Tickets in. */
-export type RunOptions = { adapter: string; attempts: number; live: RunnerLive; tally: RunTally };
+/** What one Ticket's run needs from the Runner: the Adapter, the Attempts per Ticket, the live state the Verifier queue lists waiting Tickets in, the run's tally and its fingerprint alarm. */
+export type RunOptions = { adapter: string; attempts: number; live: RunnerLive; tally: RunTally; alarm: Alarm };
 
 export const blocked = (reason: string, verifierExits: number[] = [], attempts = 0, turns = 0): Finish => ({ state: "blocked", reason, verifierExits, attempts, turns });
 
@@ -120,16 +119,15 @@ async function work(item: Item, header: TicketHeader, options: RunOptions, say: 
     if (failure) env.GUILD_GATE_REPORT = writeGateReport(id, attempt, gateReport(id, attempt - 1, failure));
     mkdirSync(join(dir, "state"), { recursive: true });
 
-    const before = takeFingerprint();
     const log = openWorkerLog(id, attempt);
     const worker = await runWorker(options.adapter, worktree, env, join(dir, "state"), (text) => appendLog(log, text)).finally(() => closeLog(log));
-    const alarm = checkAfterWorker(id, before, say);
-    if (alarm !== undefined) return blocked(alarm, verifierExits, attempt, turns + readTurns(join(dir, "state")).used);
+    const budget = readTurns(join(dir, "state"));
+    if (!interrupted()) fileFound(found, join(dir, "worker.log"), say);
+    const alarm = raiseAlarmIfChanged(options.alarm, id, say, "while this Worker ran");
+    if (alarm !== undefined) return blocked(alarm, verifierExits, attempt, turns + budget.used);
     if (interrupted()) return blocked(STOPPED_REASON, verifierExits, attempt, turns);
     if (worker.error !== undefined) return blocked(`the Adapter could not start: ${worker.error}`, verifierExits, attempt, turns);
     say(`Worker ${worker.status !== null ? `exited ${worker.status}` : `ended by ${worker.signal}`}`);
-    fileFound(found, join(dir, "worker.log"), say);
-    const budget = readTurns(join(dir, "state"));
     turns += budget.used;
     if (budget.hardStopped) return blocked(`too big, split it: the Worker hit the ${turnBudget().turns.stop}-turn hard stop`, verifierExits, attempt, turns);
 
@@ -213,7 +211,9 @@ export async function runTicket(item: Item, options: RunOptions): Promise<void> 
 
   /** After an interrupt nothing is recorded: the Ticket stays in flight, and the next guild run Blocks it. */
   if (interrupted()) return;
-  countEnd(options.tally, finish.state);
+  const alarm = raiseAlarmIfChanged(options.alarm, id, say, "while this Ticket ran");
+  if (alarm !== undefined && finish.state === "held") finish = blocked(alarm, finish.verifierExits, finish.attempts, finish.turns);
+  tallyEnd(options.tally, finish.state);
   try {
     recordEnd(item, finish, seen);
   } finally {

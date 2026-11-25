@@ -5,19 +5,22 @@
  * each on its own worktree and branch from the Project's main (runner-ticket.ts): the setup command, the
  * Worker hooks, then Attempts, each a fresh Worker and the Gate (runner-gate.ts). The Gate's Project-code
  * steps wait in the Verifier queue (runner-queue.ts). Only after the claim, a Ticket left in flight by a
- * Runner that stopped is Blocked. Interrupting it (SIGINT or SIGTERM) stops every running process group
- * first (process-group.ts), and starts nothing new.
+ * Runner that stopped is Blocked. The run's fingerprint alarm (runner-alarm.ts) takes one baseline after the claim;
+ * a change to the Home's machinery or the agy plugin Blocks the Ticket that noticed it, notifies the Master, and
+ * halts new Tickets for the machinery (a plugin change is reinstalled instead). Each run ends with one notification
+ * (found.ts): on every end, and on an interrupt, which also stops every running process group first
+ * (process-group.ts) and starts nothing new.
  */
 import { resolve } from "node:path";
 import type { Command } from "./cli.ts";
 import { readConfig } from "./config.ts";
 import { errorMessage } from "./errors.ts";
 import { HOME_ROOT } from "./home-root.ts";
-import { stopAllGroups } from "./process-group.ts";
+import { interrupted, stopAllGroups } from "./process-group.ts";
 import { claimRunner, removeRunnerLive, type RunnerLive } from "./runner-state.ts";
 import { clock } from "./runner-status.ts";
 import { runPool } from "./runner-pool.ts";
-import { newTicketsHalt } from "./runner-alarm.ts";
+import { newTicketsHalt, startAlarm } from "./runner-alarm.ts";
 import { blocked, recordEnd, STOPPED_REASON, type Seen } from "./runner-ticket.ts";
 import { newTally, notifyRunEnd } from "./found.ts";
 import { inFlightTickets, queuedTickets } from "./tickets.ts";
@@ -33,11 +36,24 @@ function recoverStranded(): void {
   }
 }
 
-/** Run the queued Tickets (or the one named) as this Runner, after its claim; the claim is released at the end. */
+/**
+ * Run the queued Tickets (or the one named) as this Runner, after its claim; the claim is released at the end.
+ * The end-of-run notification is sent once, in the finally, and once more on an interrupt (before the exit) with
+ * "interrupted" in its body; whichever comes first sends it, the other does nothing.
+ */
 async function runClaimed(live: RunnerLive, options: { adapter: string; attempts: number; workers: number }, only: string | undefined): Promise<number> {
+  const tally = newTally();
+  const alarm = startAlarm();
+  let announced = false;
+  const announce = () => {
+    if (announced) return;
+    announced = true;
+    notifyRunEnd(tally, interrupted());
+  };
   const onSignal = (signal: NodeJS.Signals) => {
     console.error(`guild run: ${signal}: stopping the running processes; the next guild run Blocks the Tickets they held`);
     void stopAllGroups().then(() => {
+      announce();
       removeRunnerLive();
       process.exit(signal === "SIGINT" ? 130 : 143);
     });
@@ -50,13 +66,12 @@ async function runClaimed(live: RunnerLive, options: { adapter: string; attempts
       console.log("Nothing queued.");
       return 0;
     }
-    const tally = newTally();
-    await runPool({ adapter: options.adapter, attempts: options.attempts, live, tally }, options.workers, only);
-    const halt = newTicketsHalt();
+    await runPool({ adapter: options.adapter, attempts: options.attempts, live, tally, alarm }, options.workers, only);
+    const halt = newTicketsHalt(alarm);
     if (halt !== undefined) console.log(`guild run: ${halt}`);
-    notifyRunEnd(tally);
     return 0;
   } finally {
+    announce();
     removeRunnerLive();
     process.off("SIGINT", onSignal);
     process.off("SIGTERM", onSignal);

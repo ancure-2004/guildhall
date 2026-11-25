@@ -2,8 +2,8 @@
  * The Runner's concurrency loop (day-3 ticket 07): it keeps up to `workers` Tickets in flight, each one a
  * runTicket promise. Whenever one ends, the queue is read again and the next queued Ticket starts, in
  * Backlog order, so Tickets queued meanwhile are picked up. With `only` (a named Ticket), just that one runs.
- * It returns when no Ticket is in flight and none is left to start. Once the Home's machinery changed during a
- * Worker (runner-alarm.ts), it starts no more; the Tickets in flight finish.
+ * It returns when no Ticket is in flight and none is left to start. Once the Home's machinery changed
+ * (runner-alarm.ts), it starts no more; the Tickets in flight finish.
  */
 import type { Item } from "./backlog.ts";
 import { errorMessage } from "./errors.ts";
@@ -27,7 +27,7 @@ export async function runPool(options: RunOptions, workers: number, only: string
   const tried = new Set<string>();
   const running = new Map<string, Promise<void>>();
   for (;;) {
-    while (running.size < workers && !interrupted() && newTicketsHalt() === undefined) {
+    while (running.size < workers && !interrupted() && newTicketsHalt(options.alarm) === undefined) {
       const next = queuedTickets().find((it) => !tried.has(it.id) && (only === undefined || it.id === only));
       if (!next) break;
       tried.add(next.id);

@@ -3,13 +3,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeDiff } from "./harness.ts";
-import { notified, passingChange, queue, runner, setup, today, workerChanges, type Run } from "./runner-setup.ts";
-
-/** Give the stub Adapter a final message for one Ticket (its FOUND section), for one Attempt or every Attempt. */
-function finalMessage(t: Run, text: string, id = "H-02", attempt?: number): void {
-  const name = attempt === undefined ? `${id}.final.md` : `${id}.attempt-${attempt}.final.md`;
-  writeFileSync(join(t.diffs, name), text);
-}
+import { finalMessage, notified, passingChange, queue, runner, setup, today, workerChanges } from "./runner-setup.ts";
 
 test("each FOUND item becomes a Request for the Ticket's Project, tagged with the finding Ticket", async () => {
   const t = setup();
@@ -109,7 +103,8 @@ test("prose mentioning found, and a list that ends at prose, is not parsed as FO
       "## FOUND (not fixed):",
       "- Real item from the section",
       "  continued on an indented line",
-      "We found things here too, a prose line that ends the list.",
+      "",
+      "We found things here too, a prose paragraph after a blank line that ends the list.",
       "- Not an item after the prose",
       "",
     ].join("\n"),

@@ -17,6 +17,8 @@
  * Its final message: $STUB_DIFF_DIR/<ticket>.attempt-<n>.final.md (else <ticket>.final.md) is printed before it works.
  * STUB_TOUCH is a comma-separated list of absolute paths it overwrites while it works (the fingerprint
  * alarm's test), for the Ticket named by STUB_TOUCH_FOR, or for every Ticket when that is unset.
+ * STUB_WAIT_FOR limits STUB_WAIT_FILE to the Ticket it names (one Worker held while another runs). STUB_EXIT=<n>
+ * makes it exit n after printing its final message, before it applies its diff.
  */
 import { spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, readFileSync, writeFileSync, writeSync } from "node:fs";
@@ -29,7 +31,8 @@ const GUILD_BIN = join(import.meta.dirname, "../../bin/guild.ts");
 if (process.env.STUB_PRINT) writeSync(1, `${process.env.STUB_PRINT}\n`);
 
 const waitFile = process.env.STUB_WAIT_FILE;
-if (!argDiff && waitFile) {
+const waitFor = process.env.STUB_WAIT_FOR;
+if (!argDiff && waitFile && (waitFor === undefined || waitFor === ticket)) {
   while (!existsSync(waitFile)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
 }
 
@@ -75,10 +78,11 @@ const attemptDiff = join(diffDir, `${ticket}.attempt-${attempt}.diff`);
 const diffFile = argDiff ?? (existsSync(attemptDiff) ? attemptDiff : join(diffDir, `${ticket}.diff`));
 const finalFile = [join(diffDir, `${ticket}.attempt-${attempt}.final.md`), join(diffDir, `${ticket}.final.md`)].find((f) => existsSync(f));
 if (finalFile) writeSync(1, readFileSync(finalFile, "utf8"));
+if (process.env.STUB_EXIT) process.exit(Number(process.env.STUB_EXIT));
 if (!argDiff && !existsSync(diffFile)) process.exit(0);
 
 function git(...args: string[]): void {
-  const r = spawnSync("git", args, { stdio: ["ignore", "inherit", "inherit"] });
+  const r = spawnSync("git", args, { stdio: "ignore" });
   if (r.status !== 0) process.exit(1);
 }
 

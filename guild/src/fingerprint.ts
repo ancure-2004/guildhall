@@ -3,11 +3,11 @@
  * folders (guild/, roles/, adapters/, playbooks/, skills/; node_modules and dot-folders skipped) and of
  * every file of the installed agy plugin folder. Machinery keys are relative to the machinery root
  * ("roles/builder.md"); plugin keys are relative to the user's home, so the Master reads the full path.
- * $GUILD_MACHINERY_ROOT moves the machinery root (tests only). This module only reads; runner-alarm.ts
- * decides what a change means.
+ * $GUILD_MACHINERY_ROOT moves the machinery root (tests only). Where agy discovers the plugin folder:
+ * adapters/agy/FACTS.md. This module only reads; runner-alarm.ts decides what a change means.
  */
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, type Stats } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { agyPluginDir } from "../../adapters/agy/install.ts";
@@ -32,19 +32,12 @@ function machineryRoot(): string {
   return resolve(process.env.GUILD_MACHINERY_ROOT || HOME_ROOT);
 }
 
-function isDirectory(path: string): boolean {
+/** The stat of a path, or undefined when it cannot be read (missing, or a broken link). */
+function statOf(path: string): Stats | undefined {
   try {
-    return statSync(path).isDirectory();
+    return statSync(path);
   } catch {
-    return false;
-  }
-}
-
-function isFile(path: string): boolean {
-  try {
-    return statSync(path).isFile();
-  } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -52,10 +45,11 @@ function isFile(path: string): boolean {
 function hashFiles(dir: string, base: string, skipFolders: boolean, into: Fingerprint): void {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
-    if (isDirectory(path)) {
+    const stat = statOf(path);
+    if (stat?.isDirectory()) {
       if (skipFolders && (entry.name.startsWith(".") || entry.name === "node_modules")) continue;
       hashFiles(path, base, skipFolders, into);
-    } else if (isFile(path)) {
+    } else if (stat?.isFile()) {
       into.set(relative(base, path), createHash("sha256").update(readFileSync(path)).digest("hex"));
     }
   }
@@ -67,12 +61,12 @@ export function takeFingerprint(): Snapshot {
   const machinery: Fingerprint = new Map();
   for (const folder of MACHINERY_FOLDERS) {
     const dir = join(root, folder);
-    if (isDirectory(dir)) hashFiles(dir, root, true, machinery);
+    if (statOf(dir)?.isDirectory()) hashFiles(dir, root, true, machinery);
   }
   const home = userHome();
   const plugin: Fingerprint = new Map();
   const pluginDir = agyPluginDir(home);
-  if (isDirectory(pluginDir)) hashFiles(pluginDir, home, false, plugin);
+  if (statOf(pluginDir)?.isDirectory()) hashFiles(pluginDir, home, false, plugin);
   return { machinery, plugin };
 }
 

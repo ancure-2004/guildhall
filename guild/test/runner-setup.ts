@@ -169,6 +169,12 @@ export function tasksAxi(file: string, ...args: string[]): void {
   assert.equal(r.status, 0, r.stderr + r.stdout);
 }
 
+/** Give the stub Adapter a final message for one Ticket (its FOUND section), for one Attempt or every Attempt. */
+export function finalMessage(t: Run, text: string, id = "H-02", attempt?: number): void {
+  const name = attempt === undefined ? `${id}.final.md` : `${id}.attempt-${attempt}.final.md`;
+  writeFileSync(join(t.diffs, name), text);
+}
+
 /** The Project's ./verify sleeps for `seconds` and first writes its pid to the Attempt's Evidence folder (verify.pid); committed to main, so the worktrees have it. */
 export function sleepyVerifier(t: Run, seconds: number): void {
   t.fixture.write("verify", `#!/bin/sh\necho $$ > "$VERIFY_EVIDENCE_DIR/verify.pid"\nsleep ${seconds}\n`);

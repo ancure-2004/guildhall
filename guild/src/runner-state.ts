@@ -9,6 +9,7 @@ import { appendFileSync, closeSync, copyFileSync, linkSync, mkdirSync, openSync,
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { asObject } from "./json.ts";
+import { reachableWithoutLinks } from "./regular-file.ts";
 import { stateDir } from "./state.ts";
 
 export type RunnerLive = {
@@ -164,10 +165,12 @@ export function writeGateReport(ticket: string, attempt: number, text: string): 
   return file;
 }
 
-/** Copy one file the branch changed into the red-on-base checkout (base-checkout), at the same relative path. */
-export function copyIntoBaseCheckout(checkout: string, rel: string, source: string): void {
+/** Copy one regular file the branch changed into the red-on-base checkout (base-checkout), at the same relative path; false, and nothing copied, when the path reaches a symlink or a non-regular file (regular-file.ts). */
+export function copyIntoBaseCheckout(worktree: string, checkout: string, rel: string): boolean {
+  if (!reachableWithoutLinks(worktree, rel, true) || !reachableWithoutLinks(checkout, rel, false)) return false;
   mkdirSync(dirname(join(checkout, rel)), { recursive: true });
-  copyFileSync(source, join(checkout, rel));
+  copyFileSync(join(worktree, rel), join(checkout, rel));
+  return true;
 }
 
 /** Remove what is left of a red-on-base checkout's folder after git has removed its worktree. */

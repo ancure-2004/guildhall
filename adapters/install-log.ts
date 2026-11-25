@@ -34,7 +34,7 @@ export class InstallLog {
    */
   mergeJson(path: string, merge: (obj: Record<string, unknown>) => void): void {
     let obj: unknown = {};
-    if (existsSync(path)) {
+    if (existsSync(path) && readFileSync(path, "utf8").trim() !== "") {
       try {
         obj = readJson(path);
       } catch {

@@ -7,9 +7,10 @@
  * mentions a suppression is never refused. It writes no records.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { changedFiles } from "./gate.ts";
+import { reachableWithoutLinks } from "./regular-file.ts";
 
 /**
  * What a branch may not add outside a Check-maker Ticket, because it switches a check off: a lint
@@ -94,10 +95,15 @@ function ruffSettings(toml: string): string {
 }
 
 /** A file's text as it is in the checkout: "" when absent, undefined when it exists but cannot be read. */
-function currentText(path: string): string | undefined {
-  if (!existsSync(path)) return "";
+function currentText(root: string, file: string): string | undefined {
   try {
-    return readFileSync(path, "utf8");
+    lstatSync(join(root, file));
+  } catch {
+    return "";
+  }
+  if (!reachableWithoutLinks(root, file, true)) return undefined;
+  try {
+    return readFileSync(join(root, file), "utf8");
   } catch {
     return undefined;
   }
@@ -121,9 +127,10 @@ function addedInTracked(root: string, base: string, file: string): AddedLine[] |
   return added;
 }
 
-/** Every line of an untracked file, numbered; a binary file has none to judge. Undefined when it cannot be read. */
+/** Every line of an untracked file, numbered; a binary file has none to judge, and a symlink or other non-regular file is skipped (never read). Undefined when it cannot be read. */
 function untrackedLines(root: string, file: string): AddedLine[] | undefined {
-  const text = currentText(join(root, file));
+  if (!reachableWithoutLinks(root, file, true)) return [];
+  const text = currentText(root, file);
   if (text === undefined) return undefined;
   if (text.includes("\0")) return [];
   return text.split("\n").map((t, i) => ({ line: i + 1, text: t }));
@@ -137,7 +144,7 @@ function undoConfig(base: string, file: string): string {
 /** Why a pyproject.toml's ruff settings changed, or undefined when they did not (a dependency change passes). */
 function ruffChange(root: string, base: string, file: string): string | undefined {
   const before = git(root, ["cat-file", "-p", `${base}:${file}`]) ?? "";
-  const now = currentText(join(root, file));
+  const now = currentText(root, file);
   if (now === undefined) return `the Gate could not read ${file}; nothing passes`;
   if (ruffSettings(before) === ruffSettings(now)) return undefined;
   return `the Gate refused: ${file} changes ruff settings; ${undoConfig(base, file)}`;

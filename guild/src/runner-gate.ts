@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { judgeCheckout } from "./gate.ts";
 import { findSwitchedOffChecks } from "./gate-switched-off.ts";
 import { judgeSeams, RED_STEP, type SeamStep } from "./gate-seams.ts";
-import { bwrapBinary, BWRAP_MISSING, boxedCommand, gateBinds } from "./sandbox.ts";
+import { bwrapBinary, BWRAP_MISSING, boxedCommand, gateBinds, type Bind } from "./sandbox.ts";
 import { appendLog, closeLog, openVerifyLog } from "./runner-state.ts";
 import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, type Exec } from "./runner-steps.ts";
 
@@ -68,15 +68,15 @@ function lastLines(text: string, count: number): string {
   return lines.slice(-count).join(" / ");
 }
 
-/** Run ./verify once in the worktree, inside bwrap; its output streams to the Attempt's verify.log (a header, then a line with how it ended), and its exit code goes to `exits`. */
-async function verify(input: GateInput, exits: number[], runNumber: number): Promise<Exec> {
+/** Run ./verify once in the worktree, inside bwrap with the Gate run's binds and the Evidence folder (the only step that may write it); its output streams to the Attempt's verify.log (a header, then a line with how it ended), and its exit code goes to `exits`. */
+async function verify(input: GateInput, binds: Bind[], exits: number[], runNumber: number): Promise<Exec> {
   const log = openVerifyLog(input.evidence, runNumber);
-  const boxed = boxedCommand([join(input.worktree, "verify")], gateBinds(input.worktree, input.evidence, input.records), input.worktree);
-  const e = await exec(boxed.file, boxed.args, input.worktree, {
+  const boxed = boxedCommand([join(input.worktree, "verify")], [...binds, { source: input.evidence }], input.worktree, {
     ...inheritedEnv(),
     VERIFY_BASE: input.base,
     VERIFY_EVIDENCE_DIR: `${input.evidence}/`,
-  }, { log: (text) => appendLog(log, text), detached: true, timeoutMs: gateStepTimeoutMs() });
+  });
+  const e = await exec(boxed.file, boxed.args, input.worktree, boxed.env, { log: (text) => appendLog(log, text), detached: true, timeoutMs: gateStepTimeoutMs() });
   closeLog(log, `\n== Verifier run ${runNumber} (${howItEnded(e)}) ==\n`);
   exits.push(e.status ?? -1);
   return e;
@@ -106,15 +106,16 @@ export async function runGate(input: GateInput, exits: number[], say: (line: str
 async function projectSteps(input: GateInput, exits: number[], say: (line: string) => void): Promise<GateResult> {
   if (bwrapBinary() === undefined) return { kind: "blocked", reason: BWRAP_MISSING };
   mkdirSync(input.evidence, { recursive: true });
-  const seams: SeamStep = await judgeSeams({ project: input.project, worktree: input.worktree, base: input.base, evidence: input.evidence, records: input.records, seamTests: input.seamTests, redOnBase: input.redOnBase });
+  const binds = gateBinds(input.worktree, input.records);
+  const seams: SeamStep = await judgeSeams({ project: input.project, worktree: input.worktree, base: input.base, records: input.records, binds, seamTests: input.seamTests, redOnBase: input.redOnBase });
   if (seams.status === "blocked") return { kind: "blocked", reason: seams.reason };
   if (seams.status === "failed") return { kind: "failed", failure: { step: seams.step, reason: seams.reason, output: seams.output } };
   if (!existsSync(join(input.worktree, "verify"))) return { kind: "blocked", reason: "the Project has no ./verify" };
 
-  let result = await verify(input, exits, 1);
+  let result = await verify(input, binds, exits, 1);
   say(`Verifier ${howItEnded(result)}${couldNotRun(result) ? ", re-running once" : ""}`);
   if (couldNotRun(result)) {
-    result = await verify(input, exits, 2);
+    result = await verify(input, binds, exits, 2);
     say(`Verifier ${howItEnded(result)}`);
     if (couldNotRun(result)) {
       return { kind: "blocked", reason: `the Verifier could not run twice [${howItEnded(result)}]: ${lastLines(result.output, REASON_LINES).slice(0, REASON_CHARS)}` };

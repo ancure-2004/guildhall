@@ -5,136 +5,11 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFixtureProject, HOME_ROOT, runGuild, tempDir, type FixtureProject } from "./harness.ts";
+import { runGuild, tempDir } from "./harness.ts";
 import { queue, setup } from "./runner-setup.ts";
-
-const WORKER = join(HOME_ROOT, "adapters/agy/worker.ts");
-const PROMPT_TAIL = "you are the builder Worker for Ticket H-02";
-
-/** A fake program: records its argv (NUL-separated) to <name>.args and its env to <name>.env, then runs `body`. */
-function fakeProgram(dir: string, name: string, body: string): void {
-  mkdirSync(dir, { recursive: true });
-  const file = join(dir, name);
-  writeFileSync(file, `#!/bin/sh\nprintf '%s\\0' "$@" > "$FAKE_RECORD_DIR/${name}.args"\nenv > "$FAKE_RECORD_DIR/${name}.env"\n${body}\n`);
-  chmodSync(file, 0o755);
-}
-
-/** The fake bwrap: skips its own options (binds, --dev, --proc, --tmpfs, --chdir, --die-with-parent), then runs the command. A bind onto ~/.gemini is remembered as FAKE_GEMINI_SRC, which the agy it starts can list. */
-const FAKE_BWRAP_BODY = `while :; do
-  case "$1" in
-    --ro-bind) shift 3 ;;
-    --bind) [ "$(basename "$3")" = ".gemini" ] && FAKE_GEMINI_SRC="$2"; export FAKE_GEMINI_SRC; shift 3 ;;
-    --dev|--proc|--tmpfs) shift 2 ;;
-    --chdir) cd "$2" || exit 2; shift 2 ;;
-    --die-with-parent) shift ;;
-    *) break ;;
-  esac
-done
-exec "$@"`;
-
-/** The fake agy: prints one line and exits with FAKE_AGY_EXIT (default 0). */
-const FAKE_AGY_BODY = `echo "fake agy output"\nexit "\${FAKE_AGY_EXIT:-0}"`;
-
-type Fixture = {
-  root: string;
-  home: string;
-  record: string;
-  bin: string;
-  worktree: string;
-  common: string;
-  project: FixtureProject;
-  state: string;
-  attemptDir: string;
-  ticketFile: string;
-  env: NodeJS.ProcessEnv;
-};
-
-/** A temp Home (HOME with a small fake ~/.gemini), a worktree, fake agy and bwrap on a bin folder, and the Attempt's GUILD_STATE. */
-function fixture(attempt = 1, extra: NodeJS.ProcessEnv = {}): Fixture {
-  const root = tempDir("agy-worker-");
-  const home = join(root, "home");
-  const gemini = join(home, ".gemini");
-  mkdirSync(join(gemini, "config/projects"), { recursive: true });
-  writeFileSync(join(gemini, "config/projects/keep.json"), "{}\n");
-  mkdirSync(join(gemini, "antigravity-cli/bin"), { recursive: true });
-  writeFileSync(join(gemini, "antigravity-cli/bin/helper"), "helper\n");
-  writeFileSync(join(gemini, "antigravity-cli/settings.json"), "{}\n");
-  writeFileSync(join(gemini, "antigravity-cli/installation_id"), "id\n");
-  writeFileSync(join(gemini, "antigravity-cli/conversations.db"), "old conversations stay out\n");
-  const record = join(root, "record");
-  mkdirSync(record, { recursive: true });
-  const bin = join(root, "bin");
-  fakeProgram(bin, "agy", FAKE_AGY_BODY);
-  fakeProgram(bin, "bwrap", FAKE_BWRAP_BODY);
-  const project = createFixtureProject({ files: { "src/a.ts": "export const a = 1;\n" } });
-  const worktree = join(root, "projects", "herald--H-02");
-  project.git("worktree", "add", "-q", "-b", "guild/H-02", worktree, "main");
-  const common = join(project.dir, ".git");
-  const attemptDir = join(root, "runs", "H-02", `attempt-${attempt}`);
-  const state = join(attemptDir, "state");
-  mkdirSync(state, { recursive: true });
-  const ticketFile = join(root, "state", "tickets", "herald", "H-02.md");
-  const env: NodeJS.ProcessEnv = {
-    PATH: `${bin}:${process.env.PATH ?? ""}`,
-    HOME: home,
-    FAKE_RECORD_DIR: record,
-    GUILD_BWRAP: join(bin, "bwrap"),
-    GUILD_ROLE: "builder",
-    GUILD_TICKET: "H-02",
-    GUILD_BASE: "abc123",
-    GUILD_PROJECT_DIR: worktree,
-    GUILD_TICKET_FILE: ticketFile,
-    GUILD_MODEL: "gemini-3.8-flash-low",
-    GUILD_PLAYBOOK: "feature",
-    GUILD_STATE: state,
-    GUILD_ATTEMPT: String(attempt),
-    GUILD_CONFIG: join(root, "guild.config.json"),
-    ...extra,
-  };
-  return { root, home, record, bin, worktree, common, project, state, attemptDir, ticketFile, env };
-}
-
-/** The worker run as its own process, the way the Runner starts an Adapter (no arguments, cwd the worktree). */
-function runWorker(f: Fixture, env: NodeJS.ProcessEnv = f.env) {
-  return spawnSync(process.execPath, [WORKER], { cwd: f.worktree, env, encoding: "utf8" });
-}
-
-/** A recorded fake call's argv, from its NUL-separated record. */
-function argsOf(f: Fixture, name: string): string[] {
-  return readFileSync(join(f.record, `${name}.args`), "utf8").split("\0").slice(0, -1);
-}
-
-/** A recorded fake call's env, as name to value. */
-function envOf(f: Fixture, name: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const line of readFileSync(join(f.record, `${name}.env`), "utf8").split("\n")) {
-    const at = line.indexOf("=");
-    if (at > 0) out[line.slice(0, at)] = line.slice(at + 1);
-  }
-  return out;
-}
-
-/** The bwrap options, as the pairs of arguments the fake recorded before the command: the value after each option. */
-function bwrapArgs(f: Fixture): string[] {
-  return argsOf(f, "bwrap");
-}
-
-/** The command bwrap ran: everything from `agy` on. */
-function agyArgs(f: Fixture): string[] {
-  const args = bwrapArgs(f);
-  return args.slice(args.indexOf("agy"));
-}
-
-/** The (source, target) pairs of every --bind in the recorded bwrap call. */
-function binds(f: Fixture): Array<[string, string]> {
-  const args = bwrapArgs(f);
-  const out: Array<[string, string]> = [];
-  for (let i = 0; i < args.length; i++) if (args[i] === "--bind") out.push([args[i + 1], args[i + 2]]);
-  return out;
-}
+import { agyArgs, bindAt, bwrapArgs, binds, envOf, fakeProgram, fixture, FAKE_AGY_BODY, FAKE_BWRAP_BODY, PROMPT_TAIL, runWorker } from "./agy-worker-fixture.ts";
 
 test("the bwrap call binds the worktree, the git common dir, the state folder and a throwaway ~/.gemini, then runs agy with the proved arguments", () => {
   const f = fixture();
@@ -257,11 +132,6 @@ test("guild run with GUILD_ADAPTER unset starts the real Adapter, so the Ticket'
   assert.equal(existsSync(join(record, "agy.args")), true, "the fake agy was started");
 });
 
-/** The index of the bwrap option `flag` followed by `source` and `target`, or -1. */
-function bindAt(args: string[], flag: string, source: string, target: string): number {
-  return args.findIndex((a, i) => a === flag && args[i + 1] === source && args[i + 2] === target);
-}
-
 test("the box re-binds the git common dir's hooks, config and info read-only after the writable bind, and a worktree's config.worktree too", () => {
   const f = fixture();
   const worktreeConfig = join(f.common, "worktrees", "herald--H-02", "config.worktree");
@@ -287,4 +157,76 @@ test("a Project with no hooks folder gets an empty one before the box starts, bo
   const args = bwrapArgs(f);
   const hooks = join(f.common, "hooks");
   assert.ok(bindAt(args, "--ro-bind", hooks, hooks) > bindAt(args, "--bind", f.common, f.common));
+});
+
+test("the agy Worker's environment drops tokens and the ssh agent socket, and keeps PATH and HOME", () => {
+  const f = fixture(1, { GITHUB_TOKEN: "ghp_secret", SSH_AUTH_SOCK: "/tmp/agent.sock" });
+  const r = runWorker(f);
+  assert.equal(r.status, 0, r.stderr);
+  for (const name of ["agy", "bwrap"]) {
+    const env = envOf(f, name);
+    assert.equal(env.GITHUB_TOKEN, undefined, `${name} gets no GITHUB_TOKEN`);
+    assert.equal(env.SSH_AUTH_SOCK, undefined, `${name} gets no SSH_AUTH_SOCK`);
+    assert.equal(env.HOME, f.home, `${name} keeps HOME`);
+    assert.ok(env.PATH?.includes(f.bin), `${name} keeps PATH`);
+  }
+});
+
+test("the box hides the private paths: ~/.ssh and ~/.netrc, and the Home's state, projects and ABOUT_ME.md, before its writable binds", () => {
+  const f = fixture();
+  mkdirSync(join(f.home, ".ssh"), { recursive: true });
+  writeFileSync(join(f.home, ".netrc"), "machine x password y\n");
+  writeFileSync(join(f.root, "ABOUT_ME.md"), "private\n");
+  const r = runWorker(f);
+  assert.equal(r.status, 0, r.stderr);
+  const args = bwrapArgs(f);
+  const ssh = args.findIndex((a, i) => a === "--tmpfs" && args[i + 1] === join(f.home, ".ssh"));
+  const netrc = bindAt(args, "--ro-bind", "/dev/null", join(f.home, ".netrc"));
+  const state = args.findIndex((a, i) => a === "--tmpfs" && args[i + 1] === join(f.root, "state"));
+  const projects = args.findIndex((a, i) => a === "--tmpfs" && args[i + 1] === join(f.root, "projects"));
+  const about = bindAt(args, "--ro-bind", "/dev/null", join(f.root, "ABOUT_ME.md"));
+  const base = args.indexOf("/tmp");
+  const worktree = bindAt(args, "--bind", f.worktree, f.worktree);
+  for (const [name, at] of Object.entries({ ssh, netrc, state, projects, about })) {
+    assert.ok(at > base && at < worktree, `${name} is masked after the base and before the worktree bind`);
+  }
+});
+
+test("the Ticket file and the Gate report are read-only in the box, after the writable binds", () => {
+  const f = fixture();
+  const report = join(f.attemptDir, "gate-report.md");
+  writeFileSync(report, "# Gate report\n");
+  const r = runWorker(f, { ...f.env, GUILD_GATE_REPORT: report });
+  assert.equal(r.status, 0, r.stderr);
+  const args = bwrapArgs(f);
+  const worktree = bindAt(args, "--bind", f.worktree, f.worktree);
+  assert.ok(bindAt(args, "--ro-bind", f.ticketFile, f.ticketFile) > worktree, "the Ticket file is read-only");
+  assert.ok(bindAt(args, "--ro-bind", report, report) > worktree, "the Gate report is read-only");
+});
+
+test("the copy of ~/.gemini goes under GUILD_RECORDS, not beside GUILD_STATE", () => {
+  const f = fixture();
+  const records = join(f.root, "elsewhere");
+  mkdirSync(records, { recursive: true });
+  const r = runWorker(f, { ...f.env, GUILD_RECORDS: records });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(binds(f).some(([src, dst]) => src === join(records, "gemini") && dst === join(f.home, ".gemini")));
+});
+
+test("without GUILD_RECORDS the Worker refuses in one line and starts nothing", () => {
+  const f = fixture();
+  const env = { ...f.env };
+  delete env.GUILD_RECORDS;
+  const r = runWorker(f, env);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /GUILD_RECORDS is not set/);
+  assert.equal(existsSync(join(f.record, "bwrap.args")), false, "nothing runs");
+});
+
+test("with an empty HOME the Worker refuses in one line and starts nothing", () => {
+  const f = fixture();
+  const r = runWorker(f, { ...f.env, HOME: "" });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /HOME is not set/);
+  assert.equal(existsSync(join(f.record, "bwrap.args")), false, "nothing runs");
 });

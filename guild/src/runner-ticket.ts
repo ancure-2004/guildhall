@@ -9,6 +9,7 @@
  */
 import { existsSync, mkdirSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import { removeAgyState } from "../../adapters/agy/agy-state.ts";
 import { writeAgyWorkerHooks } from "../../adapters/agy/install.ts";
 import { InstallLog } from "../../adapters/install-log.ts";
 import { BLOCKED_HOLD, PASSED_HOLD, type Item } from "./backlog.ts";
@@ -92,8 +93,6 @@ async function work(item: Item, header: TicketHeader, options: RunOptions, say: 
 
   const setup = await runSetup(header.project, worktree);
   if (setup !== undefined) return blocked(`project setup failed: ${setup}`);
-  const hooks = writeHooks(worktree);
-  if (hooks !== undefined) return blocked(`worker hooks: ${hooks}`);
 
   const verifierExits: number[] = [];
   let failure: Failure | undefined;
@@ -102,6 +101,8 @@ async function work(item: Item, header: TicketHeader, options: RunOptions, say: 
   let turns = 0;
   for (let attempt = 1; ; attempt++) {
     say(`attempt ${attempt} of ${options.attempts}`);
+    const hooks = writeHooks(worktree);
+    if (hooks !== undefined) return blocked(`worker hooks: ${hooks}`, verifierExits, attempt - 1, turns);
     const dir = attemptDir(id, attempt);
     const env: NodeJS.ProcessEnv = {
       ...inheritedEnv(),
@@ -113,6 +114,7 @@ async function work(item: Item, header: TicketHeader, options: RunOptions, say: 
       GUILD_MODEL: header.model,
       GUILD_PLAYBOOK: header.playbook,
       GUILD_STATE: join(dir, "state"),
+      GUILD_RECORDS: dir,
       GUILD_ATTEMPT: String(attempt),
       GUILD_CONFIG: configFile(),
     };
@@ -121,6 +123,7 @@ async function work(item: Item, header: TicketHeader, options: RunOptions, say: 
 
     const log = openWorkerLog(id, attempt);
     const worker = await runWorker(options.adapter, worktree, env, join(dir, "state"), (text) => appendLog(log, text)).finally(() => closeLog(log));
+    removeAgyState(join(dir, "gemini"));
     const budget = readTurns(join(dir, "state"));
     if (!interrupted()) fileFound(found, join(dir, "worker.log"), say);
     const alarm = raiseAlarmIfChanged(options.alarm, id, say, "while this Worker ran");

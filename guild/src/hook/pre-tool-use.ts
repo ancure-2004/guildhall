@@ -44,6 +44,22 @@ const DENIED_COMMANDS: Array<{ pattern: RegExp; reason: string }> = [
   },
 ];
 
+/**
+ * The Worker's turn counter (turns.log, turn-stop, turn-warned in its GUILD_STATE) is guild's: a shell command that
+ * names those files, or the GUILD_STATE folder itself, could truncate the count and get past the turn budget (ADR 0008).
+ */
+const TURN_COUNTER = /\b(turns\.log|turn-stop|turn-warned)\b/;
+
+/** The one-line reason a shell command that names the turn counter or GUILD_STATE is denied. */
+const TURN_REASON = "the Worker's turn counter (turns.log, turn-stop, turn-warned) and its GUILD_STATE folder are guild's; no shell command may touch them";
+
+/** The shell commands denied because they name the Worker's GUILD_STATE folder, when it is set. */
+function stateFolderRules(): Array<{ pattern: RegExp; reason: string }> {
+  const state = process.env.GUILD_STATE;
+  if (state === undefined || state === "") return [];
+  return [{ pattern: new RegExp(state.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), reason: TURN_REASON }];
+}
+
 const ALLOW: HookOutput = { decision: "allow" };
 
 /**
@@ -57,7 +73,8 @@ export function preToolUse(input: HookInput): HookOutput {
   if (!input.toolCall) return ALLOW;
   const command = shellCommand(input.toolCall);
   if (command !== undefined) {
-    const rule = DENIED_COMMANDS.find((r) => r.pattern.test(command));
+    const rules = [...DENIED_COMMANDS, { pattern: TURN_COUNTER, reason: TURN_REASON }, ...stateFolderRules()];
+    const rule = rules.find((r) => r.pattern.test(command));
     return rule ? { decision: "deny", reason: rule.reason } : ALLOW;
   }
   const targets = writeTargets(input.toolCall);

@@ -6,13 +6,12 @@
  * each must fail. The checkout is removed afterwards, pass or fail. It is a temporary folder in
  * the Attempt's records rather than the system temp dir, so it sits on the Home's disk beside the
  * Attempt's other records and is never left behind by a shared temp folder. File copies and the
- * removal go through runner-state.ts (the one writer). These steps run Project code, so the Gate
+ * removal go through runner-state.ts (the one writer). A symlink or other non-regular file is never copied (regular-file.ts). These steps run Project code, so the Gate
  * calls them inside the Verifier queue (runner-queue.ts).
  */
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { changedFiles } from "./gate.ts";
-import { boxedCommand, gateBinds, type Bind } from "./sandbox.ts";
+import { boxedCommand, type Bind } from "./sandbox.ts";
 import { copyIntoBaseCheckout, removeBaseFolder } from "./runner-state.ts";
 import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, runSetup } from "./runner-steps.ts";
 
@@ -28,13 +27,13 @@ export type SeamStep =
   | { status: "failed"; step: string; reason: string; output?: string }
   | { status: "blocked"; reason: string };
 
-/** What the Seam steps need: the Project, the worktree, the base commit, the Attempt's Evidence and records folders, and the Ticket's Seam tests and red-on-base. */
+/** What the Seam steps need: the Project, the worktree, the base commit, the Attempt's records folder, the Gate run's binds (sandbox.ts gateBinds: no Evidence, so a Seam test cannot forge it), and the Ticket's Seam tests and red-on-base. */
 export type SeamInput = {
   project: string;
   worktree: string;
   base: string;
-  evidence: string;
   records: string;
+  binds: Bind[];
   seamTests: string[];
   redOnBase: boolean;
 };
@@ -54,19 +53,18 @@ export function isTestPath(path: string): boolean {
 }
 
 /**
- * One Seam test command, as `sh -c <command>` in `cwd` inside bwrap (ADR 0008; binds from gateBinds), with the Runner's
- * environment minus its GUILD_* and VERIFY_* keys, in its own group with the Gate step timeout.
+ * One Seam test command, as `sh -c <command>` in `cwd` inside bwrap (ADR 0008; the Gate run's binds), with the Runner's
+ * environment minus its GUILD_* and VERIFY_* keys and its secrets (sandbox.ts boxEnv), in its own group with the Gate step timeout.
  */
 function runCommand(command: string, cwd: string, binds: Bind[]) {
-  const boxed = boxedCommand(["sh", "-c", command], binds, cwd);
-  return exec(boxed.file, boxed.args, cwd, inheritedEnv(), { detached: true, timeoutMs: gateStepTimeoutMs() });
+  const boxed = boxedCommand(["sh", "-c", command], binds, cwd, inheritedEnv());
+  return exec(boxed.file, boxed.args, cwd, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs() });
 }
 
 /** Step 2: each Seam test exits 0 on the branch, in order; the first that does not ends the step with its output. */
 async function seamsOnBranch(input: SeamInput): Promise<SeamStep> {
-  const binds = gateBinds(input.worktree, input.evidence, input.records);
   for (const command of input.seamTests) {
-    const e = await runCommand(command, input.worktree, binds);
+    const e = await runCommand(command, input.worktree, input.binds);
     if (e.status !== 0) return { status: "failed", step: SEAM_STEP, reason: `${command}: ${howItEnded(e)}`, output: e.output };
   }
   return { status: "passed" };
@@ -86,10 +84,7 @@ async function makeBaseCheckout(input: SeamInput, checkout: string): Promise<str
   if (setup !== undefined) return `project setup failed: ${setup}`;
   const changed = changedFiles(input.worktree, input.base);
   if (changed === undefined) return `cannot list the files the branch changed since ${input.base}`;
-  for (const file of changed) {
-    const source = join(input.worktree, file);
-    if (isTestPath(file) && existsSync(source)) copyIntoBaseCheckout(checkout, file, source);
-  }
+  for (const file of changed) if (isTestPath(file)) copyIntoBaseCheckout(input.worktree, checkout, file);
   return undefined;
 }
 
@@ -106,9 +101,8 @@ async function redOnBase(input: SeamInput): Promise<SeamStep> {
   try {
     const notMade = await makeBaseCheckout(input, checkout);
     if (notMade !== undefined) return { status: "blocked", reason: `the base checkout for red-on-base could not be made: ${notMade}` };
-    const binds = gateBinds(input.worktree, input.evidence, input.records);
     for (const command of input.seamTests) {
-      if ((await runCommand(command, checkout, binds)).status === 0) {
+      if ((await runCommand(command, checkout, input.binds)).status === 0) {
         return { status: "failed", step: RED_STEP, reason: `\`${command}\` passes on the old code, so it doesn't catch the problem; fix the test` };
       }
     }

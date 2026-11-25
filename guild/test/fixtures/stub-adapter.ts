@@ -17,11 +17,14 @@
  * Its final message: $STUB_DIFF_DIR/<ticket>.attempt-<n>.final.md (else <ticket>.final.md) is printed before it works.
  * STUB_TOUCH is a comma-separated list of absolute paths it overwrites while it works (the fingerprint
  * alarm's test), for the Ticket named by STUB_TOUCH_FOR, or for every Ticket when that is unset.
+ * STUB_BLANK is a comma-separated list of absolute paths it empties while it works, for the same Ticket as STUB_TOUCH.
  * STUB_WAIT_FOR limits STUB_WAIT_FILE to the Ticket it names (one Worker held while another runs). STUB_EXIT=<n>
- * makes it exit n after printing its final message, before it applies its diff.
+ * makes it exit n after printing its final message, before it applies its diff. STUB_LEAVE_GEMINI=1 makes
+ * it create <GUILD_STATE>/../gemini/x at start, as agy's throwaway state folder would. With STUB_ENV_DIR it
+ * also copies the worktree's .agents/hooks.json, as it starts, to <ticket>.attempt-<n>.hooks.json.
  */
 import { spawnSync } from "node:child_process";
-import { appendFileSync, copyFileSync, existsSync, readFileSync, writeFileSync, writeSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 
 const [argDiff] = process.argv.slice(2);
@@ -49,9 +52,17 @@ if (process.env.STUB_ENV_DIR) {
   writeFileSync(join(process.env.STUB_ENV_DIR, `${ticket}.json`), env);
   writeFileSync(join(process.env.STUB_ENV_DIR, `${ticket}.attempt-${attempt}.json`), env);
   writeFileSync(join(process.env.STUB_ENV_DIR, `${ticket}.pid`), String(process.pid));
+  const hooks = join(process.cwd(), ".agents/hooks.json");
+  if (existsSync(hooks)) copyFileSync(hooks, join(process.env.STUB_ENV_DIR, `${ticket}.attempt-${attempt}.hooks.json`));
   if (process.env.GUILD_GATE_REPORT) {
     copyFileSync(process.env.GUILD_GATE_REPORT, join(process.env.STUB_ENV_DIR, `${ticket}.attempt-${attempt}.report.md`));
   }
+}
+
+if (process.env.STUB_LEAVE_GEMINI && process.env.GUILD_STATE) {
+  const gemini = join(process.env.GUILD_STATE, "..", "gemini");
+  mkdirSync(gemini, { recursive: true });
+  writeFileSync(join(gemini, "x"), "left behind\n");
 }
 
 for (let n = 1; n <= Number(process.env.STUB_TOOL_CALLS ?? 0); n++) {
@@ -67,6 +78,10 @@ if (process.env.STUB_QUEUE_CMD && process.env.STUB_QUEUE_FOR === ticket) {
 const touchFor = process.env.STUB_TOUCH_FOR;
 if (process.env.STUB_TOUCH && (touchFor === undefined || touchFor === ticket)) {
   for (const file of process.env.STUB_TOUCH.split(",")) writeFileSync(file, "touched by the stub Adapter\n");
+}
+
+if (process.env.STUB_BLANK && (touchFor === undefined || touchFor === ticket)) {
+  for (const file of process.env.STUB_BLANK.split(",")) writeFileSync(file, "");
 }
 
 if (process.env.STUB_HANG) {

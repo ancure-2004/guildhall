@@ -18,6 +18,7 @@ import { claimRunner, removeRunnerLive, type RunnerLive } from "./runner-state.t
 import { clock } from "./runner-status.ts";
 import { runPool } from "./runner-pool.ts";
 import { blocked, recordEnd, STOPPED_REASON, type Seen } from "./runner-ticket.ts";
+import { newTally, notifyRunEnd } from "./found.ts";
 import { inFlightTickets, queuedTickets } from "./tickets.ts";
 import { readTicket } from "./ticket.ts";
 
@@ -48,7 +49,9 @@ async function runClaimed(live: RunnerLive, options: { adapter: string; attempts
       console.log("Nothing queued.");
       return 0;
     }
-    await runPool({ adapter: options.adapter, attempts: options.attempts, live }, options.workers, only);
+    const tally = newTally();
+    await runPool({ adapter: options.adapter, attempts: options.attempts, live, tally }, options.workers, only);
+    notifyRunEnd(tally);
     return 0;
   } finally {
     removeRunnerLive();

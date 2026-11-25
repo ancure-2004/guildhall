@@ -23,6 +23,7 @@ import { errorMessage } from "./errors.ts";
 import { readTicket, type TicketHeader } from "./ticket.ts";
 import { configFile } from "./config.ts";
 import { readTurns, turnBudget } from "./turn-budget.ts";
+import { countEnd, fileFound, foundContext, type RunTally } from "./found.ts";
 
 /** The note a Ticket that passed the Gate is held with, until the Reviewer and PRs exist (Day 4). */
 const PASSED_NOTE = "Gate passed; Reviewer and PR come on Day 4";
@@ -40,7 +41,7 @@ export type Finish = { state: "held" | "blocked"; reason: string; verifierExits:
 export type Seen = { role: string; model: string };
 
 /** What one Ticket's run needs from the Runner: the Adapter, the Attempts per Ticket, and the live state the Verifier queue lists waiting Tickets in. */
-export type RunOptions = { adapter: string; attempts: number; live: RunnerLive };
+export type RunOptions = { adapter: string; attempts: number; live: RunnerLive; tally: RunTally };
 
 export const blocked = (reason: string, verifierExits: number[] = [], attempts = 0, turns = 0): Finish => ({ state: "blocked", reason, verifierExits, attempts, turns });
 
@@ -95,6 +96,7 @@ async function work(item: Item, header: TicketHeader, options: RunOptions, say: 
   const verifierExits: number[] = [];
   let failure: Failure | undefined;
   const planningMisses: boolean[] = [];
+  const found = foundContext(id, header.project, options.tally);
   let turns = 0;
   for (let attempt = 1; ; attempt++) {
     say(`attempt ${attempt} of ${options.attempts}`);
@@ -120,6 +122,7 @@ async function work(item: Item, header: TicketHeader, options: RunOptions, say: 
     if (interrupted()) return blocked(STOPPED_REASON, verifierExits, attempt, turns);
     if (worker.error !== undefined) return blocked(`the Adapter could not start: ${worker.error}`, verifierExits, attempt, turns);
     say(`Worker ${worker.status !== null ? `exited ${worker.status}` : `ended by ${worker.signal}`}`);
+    fileFound(found, join(dir, "worker.log"), say);
     const budget = readTurns(join(dir, "state"));
     turns += budget.used;
     if (budget.hardStopped) return blocked(`too big, split it: the Worker hit the ${turnBudget().turns.stop}-turn hard stop`, verifierExits, attempt, turns);
@@ -204,6 +207,7 @@ export async function runTicket(item: Item, options: RunOptions): Promise<void> 
 
   /** After an interrupt nothing is recorded: the Ticket stays in flight, and the next guild run Blocks it. */
   if (interrupted()) return;
+  countEnd(options.tally, finish.state);
   try {
     recordEnd(item, finish, seen);
   } finally {

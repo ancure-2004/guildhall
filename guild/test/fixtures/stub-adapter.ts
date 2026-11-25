@@ -14,9 +14,10 @@
  * is how long it then works (sleeps) before it applies its diff. STUB_PRINT is written to stdout first
  * (before STUB_WAIT_FILE is waited for). STUB_HANG=1 makes it sleep forever after its tool calls and
  * its setup command, so only a stop ends it. With STUB_ENV_DIR it also writes <ticket>.pid, its own pid.
+ * Its final message: $STUB_DIFF_DIR/<ticket>.attempt-<n>.final.md (else <ticket>.final.md) is printed before it works.
  */
 import { spawnSync } from "node:child_process";
-import { appendFileSync, copyFileSync, existsSync, writeFileSync, writeSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 
 const [argDiff] = process.argv.slice(2);
@@ -65,6 +66,8 @@ if (process.env.STUB_HANG) {
 const diffDir = process.env.STUB_DIFF_DIR ?? "";
 const attemptDiff = join(diffDir, `${ticket}.attempt-${attempt}.diff`);
 const diffFile = argDiff ?? (existsSync(attemptDiff) ? attemptDiff : join(diffDir, `${ticket}.diff`));
+const finalFile = [join(diffDir, `${ticket}.attempt-${attempt}.final.md`), join(diffDir, `${ticket}.final.md`)].find((f) => existsSync(f));
+if (finalFile) writeSync(1, readFileSync(finalFile, "utf8"));
 if (!argDiff && !existsSync(diffFile)) process.exit(0);
 
 function git(...args: string[]): void {

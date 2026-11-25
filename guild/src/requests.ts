@@ -78,11 +78,17 @@ function addRequest(args: string[]): number {
     console.error(`guild request add: not a Project name: ${project} (use lowercase, digits, . _ -, or home)`);
     return 1;
   }
+  const id = saveRequest(text, project);
+  console.log(`Saved Request ${id} for ${project}.`);
+  return 0;
+}
+
+/** Save a Request (its text kept verbatim) for a Project or home in the Backlog; returns its id. Throws BacklogError. */
+export function saveRequest(text: string, project: string): string {
   const out = tasksAxi(["add", "--mint", "--prefix", "rq", titleFor(text), "--kind", "request", "--repo", project, "--body", text, "--json"]);
   const id = asObject(asObject(JSON.parse(out) as unknown)?.task)?.id;
   if (typeof id !== "string") throw new BacklogError("tasks-axi add printed no task id");
-  console.log(`Saved Request ${id} for ${project}.`);
-  return 0;
+  return id;
 }
 
 export const requestCommand: Command = {

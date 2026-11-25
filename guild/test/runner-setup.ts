@@ -10,30 +10,43 @@ export type Run = {
   projects: string;
   evidence: string;
   diffs: string;
+  /** The file the notification recorder appends "<title>|<body>" lines to. */
+  notified: string;
   fixture: FixtureProject;
   env: Record<string, string>;
 };
 
-/** Temp state, Backlog, Projects and Evidence folders, and a fixture Project named herald. */
+/** Temp state, Backlog, Projects and Evidence folders, and a fixture Project named herald. Notifications are recorded, not shown. */
 export function setup(): Run {
   const root = tempDir("guild-run-");
   const state = join(root, "state");
   const projects = join(root, "projects");
   const evidence = join(root, "evidence");
   const diffs = join(root, "diffs");
+  const notified = join(root, "notified.txt");
   mkdirSync(projects, { recursive: true });
   mkdirSync(diffs, { recursive: true });
   const fixture = createFixtureProject({ files: { "src/a.ts": "export const a = 1;\n" } });
   symlinkSync(fixture.dir, join(projects, "herald"));
+  const recorder = join(root, "notify-recorder");
+  writeFileSync(recorder, `#!/bin/sh\nprintf '%s|%s\\n' "$1" "$2" >> '${notified}'\n`);
+  chmodSync(recorder, 0o755);
   const env = {
     GUILD_STATE: state,
     GUILD_BACKLOG: join(root, "backlog.md"),
     GUILD_PROJECTS_DIR: projects,
     GUILD_EVIDENCE: evidence,
     GUILD_ADAPTER: stubAdapterCommand(),
+    GUILD_NOTIFY: recorder,
     STUB_DIFF_DIR: diffs,
   };
-  return { state, projects, evidence, diffs, fixture, env };
+  return { state, projects, evidence, diffs, notified, fixture, env };
+}
+
+/** The notifications sent so far, in order, as "<title>|<body>" lines (none when nothing was sent). */
+export function notifications(t: Run): string[] {
+  if (!existsSync(t.notified)) return [];
+  return readFileSync(t.notified, "utf8").split("\n").filter((l) => l !== "");
 }
 
 /** A Ticket header's Seam settings: red-on-base (default no) and the Seam test commands (default none). */

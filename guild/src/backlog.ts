@@ -4,10 +4,12 @@
  */
 import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Command } from "./cli.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { asObject } from "./json.ts";
+import { stateDir } from "./state.ts";
+import { readTicket } from "./ticket.ts";
 const PROJECT_NAME = /^[a-z0-9][a-z0-9._-]*$/;
 
 /** The Backlog file: $GUILD_BACKLOG, else the Home's gitignored backlog/backlog.md. */
@@ -15,7 +17,7 @@ function backlogFile(): string {
   return resolve(process.env.GUILD_BACKLOG || join(HOME_ROOT, "backlog/backlog.md"));
 }
 
-type Item = { id: string; state: string; kind: string; project: string; title: string };
+type Item = { id: string; state: string; kind: string; project: string; title: string; body: string };
 
 class BacklogError extends Error {}
 
@@ -65,7 +67,7 @@ function parseRow(row: string): string[] {
  * tasks-axi reports held and blocked items as `queued`, so guild names them itself.
  */
 function listItems(): Item[] {
-  const out = tasksAxi(["list", "--fields", "held,blocked"]);
+  const out = tasksAxi(["list", "--fields", "held,blocked,body"]);
   const lines = out.split("\n");
   const header = lines.findIndex((l) => /^tasks\[\d+\]\{/.test(l));
   const fieldList = lines[header]?.match(/\{(.*)\}/)?.[1];
@@ -77,7 +79,7 @@ function listItems(): Item[] {
     const cells = parseRow(line.slice(2));
     const get = (f: string) => cells[fields.indexOf(f)] ?? "";
     const state = get("held") === "yes" ? "held" : get("blocked") === "yes" ? "blocked" : get("state");
-    items.push({ id: get("id"), state, kind: get("kind"), project: get("repo"), title: get("title") });
+    items.push({ id: get("id"), state, kind: get("kind"), project: get("repo"), title: get("title"), body: get("body") });
   }
   return items;
 }
@@ -162,6 +164,57 @@ function addRequest(args: string[]): number {
   return 0;
 }
 
+const TICKET_USAGE = "ticket add <file>";
+
+/** A Ticket file's Backlog body: its path relative to the Home when inside it, else absolute. */
+function ticketBody(path: string): string {
+  const rel = relative(HOME_ROOT, path);
+  return rel.startsWith("..") || isAbsolute(rel) ? path : rel;
+}
+
+/** `guild ticket add <file>`: check the Ticket file, then add its Backlog entry, queued. */
+function addTicket(args: string[]): number {
+  const usage = `usage: guild ${TICKET_USAGE}`;
+  const refuse = (reason: string) => {
+    console.error(`guild ticket add: ${reason}`);
+    return 1;
+  };
+  if (args.length === 0) return refuse(`which file? give the Ticket file\n${usage}`);
+  if (args.length > 1) return refuse(`unexpected argument: ${args[1]}\n${usage}`);
+
+  const path = resolve(args[0]);
+  if (!path.endsWith(".md")) return refuse(`the Ticket file must end in .md: ${args[0]}`);
+  const tickets = join(stateDir(), "tickets");
+  const place = relative(tickets, path).split(sep);
+  if (place.length !== 2 || !PROJECT_NAME.test(place[0])) {
+    return refuse(`the Ticket file must sit in ${tickets}/<project>/: ${args[0]}`);
+  }
+  const header = readTicket(path);
+  if (typeof header === "string") return refuse(header);
+  if (header.project !== place[0]) {
+    return refuse(`project: ${header.project} does not match the folder ${place[0]} the file sits in`);
+  }
+
+  const id = basename(path, ".md");
+  const body = ticketBody(path);
+  try {
+    const existing = listItems().find((it) => it.id === id || it.body === body);
+    if (existing) return refuse(`already added as Ticket ${existing.id}: ${body}`);
+    tasksAxi(["add", id, header.title, "--kind", "ticket", "--repo", header.project, "--body", body]);
+  } catch (e) {
+    if (e instanceof BacklogError) return refuse(e.message);
+    throw e;
+  }
+  console.log(`Added Ticket ${id} for ${header.project} (queued).`);
+  return 0;
+}
+
+function ticket(args: string[]): number {
+  if (args[0] === "add") return addTicket(args.slice(1));
+  console.error(`guild ticket: usage: guild ${TICKET_USAGE}`);
+  return 1;
+}
+
 function today(): number {
   /** Active = everything not done: in flight, queued, blocked and held. */
   const items = listItems().filter((it) => it.state !== "done");
@@ -204,6 +257,13 @@ export const requestCommand: Command = {
   usage: REQUEST_USAGE,
   summary: "Save a Request, as said, in the Backlog; or mark one done",
   run: guarded(request),
+};
+
+export const ticketCommand: Command = {
+  name: "ticket",
+  usage: TICKET_USAGE,
+  summary: "Add a Project Ticket from its file in state/tickets/<project>/ to the Backlog, queued",
+  run: guarded(ticket),
 };
 
 export const todayCommand: Command = {

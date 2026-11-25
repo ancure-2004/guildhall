@@ -10,7 +10,7 @@
 
 **Blocked by:** 09
 
-**Status:** approved by the Master 2026-11-25; in progress (Chief)
+**Status:** done 2026-11-25 (herald `fix/e2e-seed` 8f0d7b7 on `feat/verifier` 96da891; the Master merges)
 
 **Model hint:** none (Chief work)
 
@@ -31,9 +31,18 @@
 
 ## Acceptance criteria
 
-- [ ] Proofs 1-4 recorded in this Ticket's comments with exit codes and times.
-- [ ] Card, AGENTS.md and the Day 2 README updated in one commit.
+- [x] Proofs 1-4 recorded in this Ticket's comments with exit codes and times.
+- [x] Card, AGENTS.md and the Day 2 README updated in one commit.
 
 ## Out of scope
 
 Merging (the Master's); the Gate running the Verifier (Day 3); new journeys.
+
+## Comments
+
+- **Proof 1, fresh worktree** (`git worktree add --detach` from `fix/e2e-seed`, set up with the venv, `frontend` `npm ci`, `verifier` `npm ci` without a browser download: 52 s). The Master's herald was not running (3000 and 8000 free). `./verify` exit 0 in 2 min 05 s; `./verify --full` exit 0 in 2 min 31 s, every check passing (journeys: `global.palette passed; global.lead-add skipped`; load: 6 fast, 1 slow, the leads list 1.59 s); nothing left running.
+- **Found by proof 1:** the venv setup leaves `backend/herald_backend.egg-info/`, which herald's `.gitignore` does not ignore, so the Verifier saw an unclaimed changed file and ran every journey. Saved as a Request; the folder was set aside for proofs 2-3.
+- **Proof 2, a Worker-style change** (one committed line in `CommandPaletteModal.tsx`): against `main` it selected `global.lead-add, global.palette` (the whole Verifier branch differs from `main`); with `VERIFY_BASE` = the commit before the change, as the Runner will pass `GUILD_BASE`: `changed files: 1`, `changed features: global.palette`, `journeys: pass (global.palette passed)`, exit 0 in 1 min 37 s.
+- **Proof 3, each exit code:** a planted failing backend test and a renamed `Full Leads Table` title together: exit 1, `backend-tests: fail (unlisted failure: test_health.py::test_planted_by_ticket_10 ...)` and `journeys: fail (... › type Full Leads Table and choose it)`; a `backend/.env`: exit 2, `refused: backend/.env exists in this checkout`.
+- **Proof 4, times:** fast set 1 min 37 s to 2 min 05 s, `--full` 2 min 31 s, both under the 5-minute target.
+- The proof worktree and its local branch were removed afterwards.

@@ -39,3 +39,9 @@ After ticket 03, an agy Builder Worker (by hand, Hydrogen Low by the Master's ch
 - Next session (2026-11-25): tickets 09 (step 7, load check on generated fake data; rewritten 2026-11-25, the Master dropped the scrubbed copy) and 10 (step 8, proved end to end, Card and AGENTS.md updated), then Day 3.
 - The Master merges the herald branches after ticket 10 (`fix/e2e-seed` holds everything).
 - herald Requests found today, waiting for the Master: the add-lead 422 bug (unparks `global.lead-add`), the Master's real name hardcoded as the default profile (before open-sourcing), the unreachable Settings page, the problem report with no opener, naming mismatches, unused Cockpit files, the outdated `docs/project-specs.md`.
+
+## Day 2 closed (2026-11-25)
+
+- Steps 7 and 8 done: ticket 09 (load check on generated fake data, fast/slow/broken) and ticket 10 (proved end to end in a fresh worktree; herald Card and AGENTS.md updated).
+- The Master merges `fix/e2e-seed` (it holds `feat/verifier`) after reading ticket 10.
+- Day 3 inherits: the Gate runs `./verify` in the Worker's worktree with `VERIFY_BASE` = `GUILD_BASE` and `VERIFY_EVIDENCE_DIR` = `evidence/<ticket>/`; exit 1 answers continue with the named failures, exit 2 blocks the Ticket; the Runner sets worktrees up as in the herald Card and must handle the `*.egg-info` folder until herald ignores it; one Verifier at a time (the Verifier queue).

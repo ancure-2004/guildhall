@@ -54,11 +54,12 @@ This repo is committed and may go public. Private material stays in the gitignor
 
 Built (Day 1): `guild request add | done`, `guild today`, the Rails (`guild hook pre-tool-use | post-tool-use | post-invocation | stop`, active only in Worker folders), the agy Adapter, four Roles, two Playbooks.
 
+Built (Day 2): herald's Verifier, on herald branches `feat/verifier` and `fix/e2e-seed` (the Master merges): `./verify` (fast set) and `./verify --full`, exit 0/1/2, Evidence; how to run it is in the herald Card. The Gate does not run it yet (Day 3).
+
 Not built yet (Day 2+). Tell the Master plainly when a plan depends on one:
 
 - **Runner:** nothing starts Workers. Launch one by hand: from the Home, `npm exec guild -- adapter worker-hooks agy <worktree>`; then from inside that fresh worktree, `GUILD_ROLE=<role> GUILD_TICKET=<id> GUILD_BASE=$(git rev-parse HEAD) GUILD_PROJECT_DIR=$PWD agy --new-project --agent <role> --model <model> --dangerously-skip-permissions -p "<prompt>"`. Delete the project file `--new-project` leaves in `~/.gemini/config/projects/` afterwards.
 - **Gate:** the stop hook only refuses a branch that changed files outside the Role's allowed files or still has lint findings in changed files, and records each request in `state/gate-requests.jsonl`. No Verifier run, no Evidence.
-- **Verifier:** herald's is built on its branch `feat/verifier` (not merged yet; `./verify`, 0/1/2); the Gate doesn't run it yet.
 - **Reviewer:** the Role file exists; no review step runs.
 - **`guild board`, `guild peek`, `guild stats`:** not commands yet.
 - **Project Tickets in the Backlog:** `guild` has no Ticket command yet. Until it does, a Project's Tickets live in the private `state/tickets/<project>/` (the Master's choice), and a Worker run's logs in `state/runs/<ticket>/`.

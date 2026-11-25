@@ -81,7 +81,7 @@ A Ready Ticket whose PR the Master has merged.
 _Avoid_: shipped, done
 
 **Blocked**:
-A Ticket that needs the Master: it could not get passing Evidence within its Attempts or turn budget, or its Worker or Verifier could not be started or run; it keeps its worktree, any failing Evidence, and a diagnosis.
+A Ticket that needs the Master: it could not get passing Evidence within its Attempts or turn budget, or its Worker or Verifier could not be started or run, or the Home's machinery changed while it ran; it keeps its worktree, any failing Evidence, and a diagnosis.
 _Avoid_: failed, stuck
 
 ## Trust
@@ -113,6 +113,14 @@ _Avoid_: lock, scheduler
 **Seam**:
 A real front door in a Project's code (an API endpoint, a module's public function) where behaviour is tested without looking inside; each Ticket names its Seams.
 _Avoid_: unit, test point
+
+**Found problem**:
+A problem a Worker noticed outside its Ticket and listed instead of fixing (ADR 0005); the Runner files each as a Request for the Master.
+_Avoid_: side fix, drive-by, TODO
+
+**Fingerprint alarm**:
+The Runner's check that the Home's own machinery and the installed Role agents did not change while Workers ran; a change Blocks the Ticket and tells the Master.
+_Avoid_: tamper check, integrity check
 
 **Red-on-base**:
 The rule that a Ticket's new Seam tests must fail on the base commit and pass on the branch, so a test that checks nothing is caught.

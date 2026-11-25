@@ -12,7 +12,7 @@
 
 **Blocked by:** 08
 
-**Status:** draft, rewritten 2026-11-25: the Master replaced the scrubbed copy of live data with a fake-data generator (no real data is ever read). Waiting for the Master's approval of D1-D7, the Seam and the locked checks
+**Status:** approved by the Master 2026-11-25 (rewritten: a fake-data generator replaces the scrubbed copy; D5 two limits, three results, the Master's idea); building
 
 **Model hint:** haiku, checked by the Chief
 

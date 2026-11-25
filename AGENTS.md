@@ -54,7 +54,7 @@ This repo is committed and may go public. Private material stays in the gitignor
 
 Built (Day 1): `guild request add | done`, `guild today`, the Rails (`guild hook pre-tool-use | post-tool-use | post-invocation | stop`, active only in Worker folders), the agy Adapter, four Roles, two Playbooks.
 
-Built (Day 2): herald's Verifier, on herald branches `feat/verifier` and `fix/e2e-seed` (the Master merges): `./verify` (fast set) and `./verify --full`, exit 0/1/2, Evidence; how to run it is in the herald Card. The Gate does not run it yet (Day 3).
+Built (Day 2): herald's Verifier, merged into herald `main` (PRs #11, #12, 2026-11-25): `./verify` (fast set) and `./verify --full`, exit 0/1/2, Evidence; how to run it is in the herald Card. The Gate does not run it yet (Day 3).
 
 Not built yet (Day 2+). Tell the Master plainly when a plan depends on one:
 

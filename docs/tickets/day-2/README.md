@@ -45,3 +45,5 @@ After ticket 03, an agy Builder Worker (by hand, Hydrogen Low by the Master's ch
 - Steps 7 and 8 done: ticket 09 (load check on generated fake data, fast/slow/broken) and ticket 10 (proved end to end in a fresh worktree; herald Card and AGENTS.md updated).
 - The Master merges `fix/e2e-seed` (it holds `feat/verifier`) after reading ticket 10.
 - Day 3 inherits: the Gate runs `./verify` in the Worker's worktree with `VERIFY_BASE` = `GUILD_BASE` and `VERIFY_EVIDENCE_DIR` = `evidence/<ticket>/`; exit 1 answers continue with the named failures, exit 2 blocks the Ticket; the Runner sets worktrees up as in the herald Card and must handle the `*.egg-info` folder until herald ignores it; one Verifier at a time (the Verifier queue).
+
+- Merged 2026-11-25 by the Master's word: PR #11 (`feat/verifier`, merge commit 7a4e286) then PR #12 (`fix/e2e-seed`, dc49f68); every commit on both branches co-authored with Claude at the Master's request (a one-off: other commits keep no co-author lines). herald `main` now has the Verifier.

@@ -17,3 +17,7 @@
 - [ ] A later Attempt's prompt holds the failure report
 - [ ] The project file is deleted and the log is in `state/runs/<ticket>/`
 - [ ] `npm test` passes
+
+## Comments
+
+**Added 2026-11-26 (review of tickets 05-06):** the Gate's own steps run code the Worker wrote (its Seam tests, those tests on the base checkout, and `./verify`, which runs the Worker's app code), today outside `bwrap` with the Master's permissions. This ticket also runs those steps inside `bwrap` with the same read-only rules as the Worker: writable only the worktree (or the base checkout), the Attempt's Evidence folder and the Attempt's records folder. Acceptance: a Seam test that writes into `$HOME` fails with "Read-only file system" and nothing outside those folders changes.

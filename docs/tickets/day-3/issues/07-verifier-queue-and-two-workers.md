@@ -17,3 +17,7 @@
 - [ ] Concurrency 1 in the config runs Tickets one by one
 - [ ] A queue left by a killed `guild run` does not block the next one
 - [ ] `npm test` passes
+
+## Comments
+
+**Added 2026-11-26:** tickets 05-06 landed the Seam tests and red-on-base without the queue; this ticket puts them (and `./verify`) through it.

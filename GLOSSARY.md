@@ -95,7 +95,7 @@ Verifier output attached to finished work: command output, screenshots, or a sho
 _Avoid_: proof, logs
 
 **Gate**:
-The scripted check of a Worker's finished Attempt: it runs the Verifier and the Seam tests itself, and nothing passes unless both do.
+The scripted check of a Worker's finished Attempt: it refuses switched-off checks, runs the Seam tests (with red-on-base where the Ticket asks) and the Verifier itself, and nothing passes unless every step does.
 _Avoid_: review, approval
 
 **Gate report**:
@@ -109,6 +109,10 @@ _Avoid_: lock, scheduler
 **Seam**:
 A real front door in a Project's code (an API endpoint, a module's public function) where behaviour is tested without looking inside; each Ticket names its Seams.
 _Avoid_: unit, test point
+
+**Red-on-base**:
+The rule that a Ticket's new Seam tests must fail on the base commit and pass on the branch, so a test that checks nothing is caught.
+_Avoid_: regression check, TDD check
 
 **Check**:
 A lint rule, type, or test in a Project that makes a known mistake impossible to land; every correction becomes a Check where one is possible.

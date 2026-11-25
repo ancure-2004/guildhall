@@ -27,7 +27,7 @@ The main agent the Master talks to in the Home; it knows the Master's preference
 _Avoid_: Lead (clashes with sales leads in herald), first mate, supervisor, orchestrator
 
 **Worker**:
-An agent that takes exactly one Ticket, works in its own worktree without supervision, and finishes Ready or Blocked.
+An agent that works one Attempt at one Ticket in that Ticket's worktree, without supervision; it stops when it says it is done, and the Gate judges what it left behind.
 _Avoid_: crewmate, subagent, ship
 
 **Role**:
@@ -53,8 +53,12 @@ The Master's rough ask, saved as said ("clean the herald codebase"); the Chief t
 _Avoid_: task, idea, todo
 
 **Ticket**:
-One small vertical slice of work with acceptance criteria, sized to fit inside one Worker's turn budget.
+One small vertical slice of work with acceptance criteria, sized to fit inside one Worker's turn budget; it ends Ready or Blocked.
 _Avoid_: task, issue, job
+
+**Attempt**:
+One Worker's try at a Ticket, from its start to the Gate's answer; a Ticket gets a fixed number of Attempts, and a run where the Verifier could not run does not count as one.
+_Avoid_: retry, run, iteration
 
 **Copy-from file**:
 The existing file a Ticket names as the pattern for new code to follow, so a Worker copies the right pattern instead of the nearest one (or `none: <reason>`).
@@ -73,7 +77,7 @@ A Ready Ticket whose PR the Master has merged.
 _Avoid_: shipped, done
 
 **Blocked**:
-A Ticket whose Worker could not get passing Evidence within its attempts or budget; it keeps its worktree, failing Evidence, and a diagnosis.
+A Ticket that could not get passing Evidence within its Attempts or turn budget, or whose Verifier could not run; it keeps its worktree, failing Evidence, and a diagnosis.
 _Avoid_: failed, stuck
 
 ## Trust
@@ -91,8 +95,12 @@ Verifier output attached to finished work: command output, screenshots, or a sho
 _Avoid_: proof, logs
 
 **Gate**:
-The check that runs when a Worker says it is done: it runs the Verifier and the Seam tests itself and refuses completion unless both pass.
+The scripted check of a Worker's finished Attempt: it runs the Verifier and the Seam tests itself, and nothing passes unless both do.
 _Avoid_: review, approval
+
+**Verifier queue**:
+The line of Gate runs waiting for the Verifier; only one Verifier runs at a time on the machine.
+_Avoid_: lock, scheduler
 
 **Seam**:
 A real front door in a Project's code (an API endpoint, a module's public function) where behaviour is tested without looking inside; each Ticket names its Seams.

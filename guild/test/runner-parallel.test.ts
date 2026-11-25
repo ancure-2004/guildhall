@@ -87,7 +87,8 @@ async function todayOutput(t: Run): Promise<string> {
  */
 async function whileVerifierHeld(t: Run, body: () => Promise<void>): Promise<GuildResult> {
   commitVerifier(t, HOLDING_VERIFIER);
-  const release = join(tempDir("guild-release-"), "release");
+  /** In the Project's git common dir, which the Gate binds for the box (the Verifier cannot see /tmp). */
+  const release = join(t.fixture.dir, ".git", "release");
   t.env.STUB_VERIFY_RELEASE = release;
   const running = startGuild(["run"], { env: t.env });
   try {
@@ -110,7 +111,7 @@ test("three queued Tickets with two Workers: at most two Workers at once, every 
   const dir = tempDir("guild-parallel-");
   t.env.STUB_WORK_LOG = join(dir, "work.log");
   t.env.STUB_WORK_MS = "400";
-  t.env.STUB_VERIFY_LOG = join(dir, "verify.log");
+  t.env.STUB_VERIFY_LOG = join(t.fixture.dir, ".git", "verify.log");
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);

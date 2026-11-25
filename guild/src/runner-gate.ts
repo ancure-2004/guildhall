@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { judgeCheckout } from "./gate.ts";
 import { findSwitchedOffChecks } from "./gate-switched-off.ts";
 import { judgeSeams, RED_STEP, type SeamStep } from "./gate-seams.ts";
+import { bwrapBinary, BWRAP_MISSING, boxedCommand, gateBinds } from "./sandbox.ts";
 import { appendLog, closeLog, openVerifyLog } from "./runner-state.ts";
 import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, type Exec } from "./runner-steps.ts";
 
@@ -67,10 +68,11 @@ function lastLines(text: string, count: number): string {
   return lines.slice(-count).join(" / ");
 }
 
-/** Run ./verify once in the worktree; its output streams to the Attempt's verify.log (a header, then a line with how it ended), and its exit code goes to `exits`. */
+/** Run ./verify once in the worktree, inside bwrap; its output streams to the Attempt's verify.log (a header, then a line with how it ended), and its exit code goes to `exits`. */
 async function verify(input: GateInput, exits: number[], runNumber: number): Promise<Exec> {
   const log = openVerifyLog(input.evidence, runNumber);
-  const e = await exec(join(input.worktree, "verify"), [], input.worktree, {
+  const boxed = boxedCommand([join(input.worktree, "verify")], gateBinds(input.worktree, input.evidence, input.records), input.worktree);
+  const e = await exec(boxed.file, boxed.args, input.worktree, {
     ...inheritedEnv(),
     VERIFY_BASE: input.base,
     VERIFY_EVIDENCE_DIR: `${input.evidence}/`,
@@ -100,14 +102,15 @@ export async function runGate(input: GateInput, exits: number[], say: (line: str
   }
 }
 
-/** The steps that run Project code, held inside the Verifier queue: the Seam steps, then ./verify. */
+/** The steps that run Project code, held inside the Verifier queue, each inside bwrap: the Seam steps, then ./verify. */
 async function projectSteps(input: GateInput, exits: number[], say: (line: string) => void): Promise<GateResult> {
-  const seams: SeamStep = await judgeSeams({ project: input.project, worktree: input.worktree, base: input.base, records: input.records, seamTests: input.seamTests, redOnBase: input.redOnBase });
+  if (bwrapBinary() === undefined) return { kind: "blocked", reason: BWRAP_MISSING };
+  mkdirSync(input.evidence, { recursive: true });
+  const seams: SeamStep = await judgeSeams({ project: input.project, worktree: input.worktree, base: input.base, evidence: input.evidence, records: input.records, seamTests: input.seamTests, redOnBase: input.redOnBase });
   if (seams.status === "blocked") return { kind: "blocked", reason: seams.reason };
   if (seams.status === "failed") return { kind: "failed", failure: { step: seams.step, reason: seams.reason, output: seams.output } };
   if (!existsSync(join(input.worktree, "verify"))) return { kind: "blocked", reason: "the Project has no ./verify" };
 
-  mkdirSync(input.evidence, { recursive: true });
   let result = await verify(input, exits, 1);
   say(`Verifier ${howItEnded(result)}${couldNotRun(result) ? ", re-running once" : ""}`);
   if (couldNotRun(result)) {

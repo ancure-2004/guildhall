@@ -149,14 +149,6 @@ test("a Project with no ./verify ends the Ticket blocked", async () => {
   assert.match(r.stdout, /H-02: blocked - the Project has no \.\/verify/);
 });
 
-test("guild run without GUILD_ADAPTER is refused with exit 1", async () => {
-  const t = setup();
-  await queue(t);
-  const r = await runGuild(["run"], { env: { ...t.env, GUILD_ADAPTER: "" } });
-  assert.equal(r.code, 1);
-  assert.match(r.stderr, /no Adapter yet: the real agy Adapter comes in Day 3 ticket 11; set GUILD_ADAPTER/);
-});
-
 test("guild run with nothing queued says so and exits 0", async () => {
   const t = setup();
   const r = await runner(t);

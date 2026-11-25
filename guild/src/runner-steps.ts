@@ -1,11 +1,12 @@
 /**
- * The Runner's steps that run other programs (ticket 03): git in the Project
+ * The Runner's steps that run other programs (ticket 03; async since ticket 07): git in the Project
  * (reads its base commit and branches, and adds the Ticket's worktree and branch),
  * the Project's setup command, and the helper that builds the environment the
- * Adapter and Verifier run with. They report what happened; runner.ts decides each
+ * Adapter and Verifier run with. Every program runs asynchronously, so a Worker or a Verifier
+ * never blocks the other Tickets. They report what happened; runner.ts and runner-ticket.ts decide each
  * Ticket's state. This module writes no guild records: those go through runner-state.ts.
  */
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { asObject, readJson } from "./json.ts";
@@ -14,13 +15,26 @@ import { stateDir } from "./state.ts";
 /** What a program did: its exit status (or the signal that ended it), its output (stdout, then stderr), and why it could not start. */
 export type Exec = { status: number | null; signal: string | null; output: string; error?: string };
 
-/** Output is kept in memory for the Runner's log; large enough for a long agy run. */
-const MAX_OUTPUT = 256 * 1024 * 1024;
-
-/** Run a program to its end, in `cwd`, with `env`. Never throws. */
-export function exec(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): Exec {
-  const r = spawnSync(file, args, { cwd, env, encoding: "utf8", maxBuffer: MAX_OUTPUT });
-  return { status: r.status, signal: r.signal, output: (r.stdout ?? "") + (r.stderr ?? ""), error: r.error?.message };
+/**
+ * Run a program to its end, in `cwd`, with `env`. Never rejects: a program that cannot start
+ * says why in `error`. Its stdin is empty.
+ */
+export function exec(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): Promise<Exec> {
+  return new Promise((done) => {
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(file, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+    } catch (err) {
+      done({ status: null, signal: null, output: "", error: err instanceof Error ? err.message : String(err) });
+      return;
+    }
+    let stdout = "";
+    let stderr = "";
+    child.stdout?.setEncoding("utf8").on("data", (d: string) => (stdout += d));
+    child.stderr?.setEncoding("utf8").on("data", (d: string) => (stderr += d));
+    child.on("error", (err) => done({ status: null, signal: null, output: stdout + stderr, error: err.message }));
+    child.on("close", (status, signal) => done({ status, signal, output: stdout + stderr }));
+  });
 }
 
 /**
@@ -38,24 +52,24 @@ export function howItEnded(e: Exec): string {
 }
 
 /** Git in `cwd`: stdout trimmed, or undefined when git fails. */
-function git(cwd: string, args: string[]): string | undefined {
-  const r = exec("git", args, cwd, process.env);
+async function git(cwd: string, args: string[]): Promise<string | undefined> {
+  const r = await exec("git", args, cwd, process.env);
   return r.status === 0 && r.error === undefined ? r.output.trim() : undefined;
 }
 
 /** The commit `main` points at in the Project, or undefined when there is no such branch. */
-export function mainCommit(projectDir: string): string | undefined {
+export function mainCommit(projectDir: string): Promise<string | undefined> {
   return git(projectDir, ["rev-parse", "--verify", "--quiet", "main^{commit}"]);
 }
 
 /** Whether the Project has a local branch with this name. */
-export function branchExists(projectDir: string, branch: string): boolean {
-  return git(projectDir, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]) !== undefined;
+export async function branchExists(projectDir: string, branch: string): Promise<boolean> {
+  return (await git(projectDir, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])) !== undefined;
 }
 
 /** Make a branch from `main` in a new worktree. Returns git's error when that fails. */
-export function addWorktree(projectDir: string, branch: string, worktree: string): string | undefined {
-  const r = exec("git", ["-C", projectDir, "worktree", "add", "-b", branch, worktree, "main"], projectDir, process.env);
+export async function addWorktree(projectDir: string, branch: string, worktree: string): Promise<string | undefined> {
+  const r = await exec("git", ["-C", projectDir, "worktree", "add", "-b", branch, worktree, "main"], projectDir, process.env);
   return r.status === 0 && r.error === undefined ? undefined : `git worktree add failed: ${(r.output || r.error || howItEnded(r)).trim()}`;
 }
 
@@ -80,10 +94,10 @@ export function projectSetup(project: string): string[] | string {
 }
 
 /** Run one Project's setup command in the worktree. Returns why it failed, or undefined when it passed (or there is none). */
-export function runSetup(project: string, worktree: string): string | undefined {
+export async function runSetup(project: string, worktree: string): Promise<string | undefined> {
   const argv = projectSetup(project);
   if (typeof argv === "string") return argv;
   if (argv.length === 0) return undefined;
-  const r = exec(argv[0], argv.slice(1), worktree, inheritedEnv());
+  const r = await exec(argv[0], argv.slice(1), worktree, inheritedEnv());
   return r.status === 0 && r.error === undefined ? undefined : howItEnded(r);
 }

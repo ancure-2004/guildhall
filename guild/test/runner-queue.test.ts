@@ -37,10 +37,10 @@ test("a Backlog hold that fails does not stop the queue: the outcome line carrie
   assert.equal(r.code, 0, r.stderr);
   const lines = outcomes(t);
   assert.equal(lines.length, 2);
-  assert.equal(lines[0].ticket, "H-02");
-  assert.match(String(lines[0].reason), /recording the end failed: .*forced hold failure/);
-  assert.equal(lines[1].ticket, "H-03");
-  assert.equal(lines[1].state, "held");
+  /** Both Tickets run at once (workers 2), so the outcome lines come in finishing order: find each by its Ticket. */
+  const byTicket = (id: string) => lines.find((l) => l.ticket === id);
+  assert.match(String(byTicket("H-02")?.reason), /recording the end failed: .*forced hold failure/);
+  assert.equal(byTicket("H-03")?.state, "held");
 });
 
 test("a Worker and the Verifier get none of the Runner's GUILD_ keys, only what their step adds", async () => {

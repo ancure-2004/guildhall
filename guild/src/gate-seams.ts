@@ -6,7 +6,8 @@
  * each must fail. The checkout is removed afterwards, pass or fail. It is a temporary folder in
  * the Attempt's records rather than the system temp dir, so it sits on the Home's disk beside the
  * Attempt's other records and is never left behind by a shared temp folder. File copies and the
- * removal go through runner-state.ts (the one writer).
+ * removal go through runner-state.ts (the one writer). These steps run Project code, so the Gate
+ * calls them inside the Verifier queue (runner-queue.ts).
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -56,9 +57,9 @@ function runCommand(command: string, cwd: string) {
 }
 
 /** Step 2: each Seam test exits 0 on the branch, in order; the first that does not ends the step with its output. */
-function seamsOnBranch(input: SeamInput): SeamStep {
+async function seamsOnBranch(input: SeamInput): Promise<SeamStep> {
   for (const command of input.seamTests) {
-    const e = runCommand(command, input.worktree);
+    const e = await runCommand(command, input.worktree);
     if (e.status !== 0) return { status: "failed", step: SEAM_STEP, reason: `${command}: ${howItEnded(e)}`, output: e.output };
   }
   return { status: "passed" };
@@ -69,12 +70,12 @@ function seamsOnBranch(input: SeamInput): SeamStep {
  * command run in it, and the branch's test files copied in (files the branch added or changed
  * since base, that exist in the worktree). Returns why it could not be made, or undefined.
  */
-function makeBaseCheckout(input: SeamInput, checkout: string): string | undefined {
-  const added = exec("git", ["worktree", "add", "--detach", checkout, input.base], input.worktree, process.env);
+async function makeBaseCheckout(input: SeamInput, checkout: string): Promise<string | undefined> {
+  const added = await exec("git", ["worktree", "add", "--detach", checkout, input.base], input.worktree, process.env);
   if (added.status !== 0 || added.error !== undefined) {
     return `git worktree add failed: ${(added.output || added.error || howItEnded(added)).trim()}`;
   }
-  const setup = runSetup(input.project, checkout);
+  const setup = await runSetup(input.project, checkout);
   if (setup !== undefined) return `project setup failed: ${setup}`;
   const changed = changedFiles(input.worktree, input.base);
   if (changed === undefined) return `cannot list the files the branch changed since ${input.base}`;
@@ -86,33 +87,33 @@ function makeBaseCheckout(input: SeamInput, checkout: string): string | undefine
 }
 
 /** Remove the red-on-base checkout: git's worktree remove, then the folder if git left any, then the prune, so the worktree list is as it was. */
-function removeBaseCheckout(input: SeamInput, checkout: string): void {
-  exec("git", ["worktree", "remove", "--force", checkout], input.worktree, process.env);
+async function removeBaseCheckout(input: SeamInput, checkout: string): Promise<void> {
+  await exec("git", ["worktree", "remove", "--force", checkout], input.worktree, process.env);
   removeBaseFolder(checkout);
-  exec("git", ["worktree", "prune"], input.worktree, process.env);
+  await exec("git", ["worktree", "prune"], input.worktree, process.env);
 }
 
 /** Step 3: each Seam test fails on the base checkout; one that passes there fails the step, and the checkout is always removed. */
-function redOnBase(input: SeamInput): SeamStep {
+async function redOnBase(input: SeamInput): Promise<SeamStep> {
   const checkout = join(input.records, BASE_CHECKOUT);
   try {
-    const notMade = makeBaseCheckout(input, checkout);
+    const notMade = await makeBaseCheckout(input, checkout);
     if (notMade !== undefined) return { status: "blocked", reason: `the base checkout for red-on-base could not be made: ${notMade}` };
     for (const command of input.seamTests) {
-      if (runCommand(command, checkout).status === 0) {
+      if ((await runCommand(command, checkout)).status === 0) {
         return { status: "failed", step: RED_STEP, reason: `\`${command}\` passes on the old code, so it doesn't catch the problem; fix the test` };
       }
     }
     return { status: "passed" };
   } finally {
-    removeBaseCheckout(input, checkout);
+    await removeBaseCheckout(input, checkout);
   }
 }
 
 /** The Seam steps in order: step 2 on the branch, then step 3 on the base when red-on-base is yes. No Seam tests: nothing to run. */
-export function judgeSeams(input: SeamInput): SeamStep {
+export async function judgeSeams(input: SeamInput): Promise<SeamStep> {
   if (input.seamTests.length === 0) return { status: "passed" };
-  const onBranch = seamsOnBranch(input);
+  const onBranch = await seamsOnBranch(input);
   if (onBranch.status !== "passed" || !input.redOnBase) return onBranch;
   return redOnBase(input);
 }

@@ -1,13 +1,13 @@
 /** `guild today`: the day's Requests and Tickets by Project, with the Runner's live state first. */
 import type { Command } from "./cli.ts";
 import { guarded, listItems } from "./backlog.ts";
-import { runnerLine } from "./runner-state.ts";
+import { runnerLine, verifierLines } from "./runner-state.ts";
 
 function today(): number {
   /** Active = everything not done: in flight, queued, blocked and held. */
   const items = listItems().filter((it) => it.state !== "done");
   const order = ["in_flight", "queued", "blocked", "held"];
-  const lines = [runnerLine(), ""];
+  const lines = [runnerLine(), ...verifierLines(), ""];
   if (items.length === 0) {
     lines.push("Nothing active in the Backlog.");
   } else {

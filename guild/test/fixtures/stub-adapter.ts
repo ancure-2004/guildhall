@@ -8,10 +8,12 @@
  * is waited for first (a test holds a run open); STUB_ENV_DIR gets <ticket>.json and
  * <ticket>.attempt-<n>.json with the env it was started with, and a copy of the Gate report it
  * was given (GUILD_GATE_REPORT) as <ticket>.attempt-<n>.report.md; STUB_QUEUE_CMD
- * runs (through sh) while it works the Ticket named by STUB_QUEUE_FOR.
+ * runs (through sh) while it works the Ticket named by STUB_QUEUE_FOR. STUB_WORK_LOG gets a
+ * "start <ticket> <ms>" line when it starts and "end <ticket> <ms>" when it exits; STUB_WORK_MS
+ * is how long it then works (sleeps) before it applies its diff.
  */
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const [argDiff] = process.argv.slice(2);
@@ -22,6 +24,14 @@ const waitFile = process.env.STUB_WAIT_FILE;
 if (!argDiff && waitFile) {
   while (!existsSync(waitFile)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
 }
+
+const workLog = process.env.STUB_WORK_LOG;
+if (workLog) {
+  appendFileSync(workLog, `start ${ticket} ${Date.now()}\n`);
+  process.on("exit", () => appendFileSync(workLog, `end ${ticket} ${Date.now()}\n`));
+}
+const workMs = Number(process.env.STUB_WORK_MS ?? 0);
+if (!argDiff && workMs > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, workMs);
 
 if (process.env.STUB_ENV_DIR) {
   const env = JSON.stringify(process.env);

@@ -1,15 +1,25 @@
 /**
  * The Runner's records under the state folder, and their one writer (ADR 0006):
  * runner.json (live state while `guild run` works), outcomes.jsonl (one line per
- * finished Ticket), each Attempt's worker.log and gate-report.md under state/runs/, the copies
- * a red-on-base checkout gets (base-checkout), and its verify.log under evidence/. Also what `guild today` prints about the Runner (runnerLine).
+ * finished Ticket), verifier-queue.json (the lock the Verifier queue holds, runner-queue.ts),
+ * each Attempt's worker.log and gate-report.md under state/runs/, the copies
+ * a red-on-base checkout gets (base-checkout), and its verify.log under evidence/. Also what `guild today` prints about the Runner and the Verifier queue (runnerLine, verifierLines).
  */
 import { appendFileSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { asObject } from "./json.ts";
 import { stateDir } from "./state.ts";
 
-export type RunnerLive = { pid: number; startedAt: string; inFlight: string[] };
+export type RunnerLive = {
+  pid: number;
+  startedAt: string;
+  inFlight: string[];
+  /** Tickets waiting for the Verifier queue, in the order they started waiting. */
+  waiting: string[];
+};
+
+/** The Verifier queue's lock: the process (the Runner's pid), the Ticket holding the Verifier, and when it took it. */
+export type VerifierLock = { pid: number; ticket: string; since: string };
 
 export type Outcome = {
   at: string;
@@ -26,6 +36,7 @@ export type Outcome = {
 };
 
 const runnerFile = () => join(stateDir(), "runner.json");
+const lockFile = () => join(stateDir(), "verifier-queue.json");
 
 /** Where one Attempt keeps its files: worker.log, gate-report.md, and its Worker's GUILD_STATE in `state`. */
 export function attemptDir(ticket: string, attempt: number): string {
@@ -80,6 +91,38 @@ export function appendOutcome(outcome: Outcome): void {
   appendFileSync(join(stateDir(), "outcomes.jsonl"), JSON.stringify(outcome) + "\n");
 }
 
+/**
+ * Take the Verifier queue's lock by creating verifier-queue.json exclusively (`wx`): true when
+ * this call created it, false when a lock file already exists.
+ */
+export function createVerifierLock(lock: VerifierLock): boolean {
+  mkdirSync(stateDir(), { recursive: true });
+  try {
+    writeFileSync(lockFile(), JSON.stringify(lock) + "\n", { flag: "wx" });
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw err;
+  }
+}
+
+/** The Verifier queue's lock, or undefined when there is no lock file or it does not parse. */
+export function readVerifierLock(): VerifierLock | undefined {
+  try {
+    const data = asObject(JSON.parse(readFileSync(lockFile(), "utf8")) as unknown);
+    const { pid, ticket, since } = data ?? {};
+    if (typeof pid !== "number" || typeof ticket !== "string" || typeof since !== "string") return undefined;
+    return { pid, ticket, since };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Release the Verifier queue's lock (or clear a stale one). */
+export function removeVerifierLock(): void {
+  rmSync(lockFile(), { force: true });
+}
+
 /** Whether a process with this pid exists (a signal 0 probe; EPERM still means it exists). */
 function pidAlive(pid: number): boolean {
   try {
@@ -102,6 +145,11 @@ function isGuildProcess(pid: number): boolean {
   }
 }
 
+/** Whether the pid is a live guild process: the test for a Runner's or a Verifier lock's holder. */
+export function isLiveGuild(pid: number): boolean {
+  return pidAlive(pid) && isGuildProcess(pid);
+}
+
 /** The live Runner recorded in runner.json, or undefined when there is none or its pid is dead or not guild. */
 export function liveRunner(): RunnerLive | undefined {
   let data: Record<string, unknown> | undefined;
@@ -111,16 +159,41 @@ export function liveRunner(): RunnerLive | undefined {
     return undefined;
   }
   const pid = data?.pid;
-  if (typeof pid !== "number" || !pidAlive(pid) || !isGuildProcess(pid)) return undefined;
-  const inFlight = Array.isArray(data?.inFlight) ? data.inFlight.filter((t): t is string => typeof t === "string") : [];
-  return { pid, startedAt: typeof data?.startedAt === "string" ? data.startedAt : "", inFlight };
+  if (typeof pid !== "number" || !isLiveGuild(pid)) return undefined;
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter((t): t is string => typeof t === "string") : []);
+  return { pid, startedAt: typeof data?.startedAt === "string" ? data.startedAt : "", inFlight: list(data?.inFlight), waiting: list(data?.waiting) };
+}
+
+/** "HH:MM" of an ISO time, local; "?" when it does not parse. */
+function clock(iso: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "?";
+  return `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+}
+
+/** The start time of the live Runner, as `guild run` refuses with it ("HH:MM"), or undefined when none runs. */
+export function runningSince(): { since: string; pid: number } | undefined {
+  const live = liveRunner();
+  return live === undefined ? undefined : { since: clock(live.startedAt), pid: live.pid };
 }
 
 /** The first line of `guild today`: the Runner, when it started, and the Tickets in flight, or "not running". */
 export function runnerLine(): string {
   const live = liveRunner();
   if (!live) return "Runner: not running";
-  const started = new Date(live.startedAt);
-  const since = Number.isNaN(started.getTime()) ? "?" : `${String(started.getHours()).padStart(2, "0")}:${String(started.getMinutes()).padStart(2, "0")}`;
-  return `Runner: running since ${since} (pid ${live.pid}), in flight: ${live.inFlight.join(", ") || "none"}`;
+  return `Runner: running since ${clock(live.startedAt)} (pid ${live.pid}), in flight: ${live.inFlight.join(", ") || "none"}`;
+}
+
+/**
+ * The Verifier queue's lines for `guild today`, under the Runner line: which Ticket holds the
+ * Verifier and since when, and the Tickets waiting for it. Nothing when the queue is not held
+ * by a live process.
+ */
+export function verifierLines(): string[] {
+  const lock = readVerifierLock();
+  if (!lock || !isLiveGuild(lock.pid)) return [];
+  const lines = [`Verifier: ${lock.ticket} since ${clock(lock.since)}`];
+  const waiting = liveRunner()?.waiting ?? [];
+  if (waiting.length > 0) lines.push(`waiting: ${waiting.join(", ")}`);
+  return lines;
 }

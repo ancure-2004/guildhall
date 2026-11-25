@@ -1,9 +1,10 @@
 /**
  * The Gate's "no switching checks off" step (ADR 0007; docs/tickets/day-3 ticket 05), run after the
  * scope and lint check and before the Project's ./verify. It refuses a branch that adds a lint
- * suppression or a skipped test, or changes lint config, unless the Ticket's Role is check-maker.
- * It judges only what the branch added since base (committed, staged, unstaged and untracked
- * files), so the same text on an unchanged or removed line passes. It writes no records.
+ * suppression or a skipped test in a code file, or changes lint config, unless the Ticket's Role is
+ * check-maker. It judges only what the branch added since base (committed, staged, unstaged and
+ * untracked files), so the same text on an unchanged or removed line passes, and prose that
+ * mentions a suppression is never refused. It writes no records.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -11,24 +12,30 @@ import { basename, join } from "node:path";
 import { changedFiles } from "./gate.ts";
 
 /**
- * Text a branch may not add outside a Check-maker Ticket, because it switches a check off: a lint
- * suppression or a skipped test. Each one is matched as a substring of an added line. Later tickets
- * extend this list; the reason names the file, the line and the pattern.
+ * What a branch may not add outside a Check-maker Ticket, because it switches a check off: a lint
+ * suppression or a skipped or focused test. Each entry is a word-bounded pattern run on added lines
+ * of code files, and a short label the reason names (the reason says "adds `<label>`"). Later
+ * tickets extend this list.
  */
-export const SWITCH_OFF_PATTERNS = [
-  "noqa",
-  "type: ignore",
-  "eslint-disable",
-  "@ts-ignore",
-  "@ts-expect-error",
-  "pytest.skip",
-  "pytest.mark.skip",
-  "xfail",
-  "it.skip",
-  "test.skip",
-  "describe.skip",
-  ".only(",
+export const SWITCH_OFF_PATTERNS: ReadonlyArray<{ label: string; pattern: RegExp }> = [
+  { label: "noqa", pattern: /\bnoqa\b/ },
+  { label: "type: ignore", pattern: /\btype:\s*ignore\b/ },
+  { label: "eslint-disable", pattern: /eslint-disable/ },
+  { label: "@ts-ignore", pattern: /@ts-ignore/ },
+  { label: "@ts-expect-error", pattern: /@ts-expect-error/ },
+  { label: "pytest.skip", pattern: /\bpytest\.skip\b/ },
+  { label: "pytest.mark.skip", pattern: /\bpytest\.mark\.skip\b/ },
+  { label: "xfail", pattern: /\bxfail\b/ },
+  { label: "it.skip", pattern: /\bit\.skip\b/ },
+  { label: "test.skip", pattern: /\btest\.skip\b/ },
+  { label: "describe.skip", pattern: /\bdescribe\.skip\b/ },
+  { label: "it.only", pattern: /\bit\.only\b/ },
+  { label: "test.only", pattern: /\btest\.only\b/ },
+  { label: "describe.only", pattern: /\bdescribe\.only\b/ },
 ];
+
+/** The code files whose added lines are judged: Python and JavaScript or TypeScript sources. Prose, markdown and data are not. */
+const CODE_FILE = /\.(py|pyi|ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 
 /** The Role that may switch checks off: it is the one that writes the checks. */
 const CHECK_MAKER = "check-maker";
@@ -42,8 +49,17 @@ const HUNK = /^@@ -\S+ \+(\d+)/;
 /** A [tool.ruff] or [tool.ruff.*] table header, or an array-of-tables one, in TOML. */
 const RUFF_HEADER = /^\s*\[\[?\s*tool\.ruff(\.[^\]]*)?\s*\]\]?\s*(#.*)?$/;
 
+/** A [tool] table header, whose dotted keys may set ruff (ruff.line-length = ...). */
+const TOOL_HEADER = /^\s*\[\s*tool\s*\]\s*(#.*)?$/;
+
 /** Any table header with bare keys, which ends the section before it. */
 const TOML_HEADER = /^\s*\[\[?\s*[A-Za-z0-9_.-]+\s*\]\]?\s*(#.*)?$/;
+
+/** A root-level dotted key that sets ruff (tool.ruff.line-length = ...), before any table header. */
+const ROOT_RUFF_KEY = /^\s*tool\.ruff\s*(\.|=)/;
+
+/** A dotted key under [tool] that sets ruff (ruff.line-length = ...). */
+const TOOL_RUFF_KEY = /^\s*ruff\s*(\.|=)/;
 
 /** An added line, by its number in the checkout and its text. */
 type AddedLine = { line: number; text: string };
@@ -60,13 +76,19 @@ function isLintConfig(file: string): boolean {
   return name === "ruff.toml" || name === ".ruff.toml" || name.startsWith("eslint.config.") || name.startsWith(".eslintrc");
 }
 
-/** The text of every [tool.ruff] section in a TOML file, each from its header to the next header. */
-function ruffSections(toml: string): string {
+/**
+ * The lines of a pyproject.toml that set ruff: every line of each [tool.ruff] table (from its
+ * header to the next), and the dotted ruff keys at the root and under [tool].
+ */
+function ruffSettings(toml: string): string {
   const kept: string[] = [];
-  let inRuff = false;
+  let section: "root" | "ruff" | "tool" | "other" = "root";
   for (const line of toml.split("\n")) {
-    if (TOML_HEADER.test(line)) inRuff = RUFF_HEADER.test(line);
-    if (inRuff) kept.push(line);
+    if (TOML_HEADER.test(line)) {
+      section = RUFF_HEADER.test(line) ? "ruff" : TOOL_HEADER.test(line) ? "tool" : "other";
+    }
+    const dotted = (section === "root" && ROOT_RUFF_KEY.test(line)) || (section === "tool" && TOOL_RUFF_KEY.test(line));
+    if (section === "ruff" || dotted) kept.push(line);
   }
   return kept.join("\n");
 }
@@ -112,23 +134,29 @@ function undoConfig(base: string, file: string): string {
   return `checks can't be switched off outside a Check-maker Ticket: undo the change (git checkout ${base} -- ${file}, or delete a new file) and stop again`;
 }
 
+/** Why a pyproject.toml's ruff settings changed, or undefined when they did not (a dependency change passes). */
+function ruffChange(root: string, base: string, file: string): string | undefined {
+  const before = git(root, ["cat-file", "-p", `${base}:${file}`]) ?? "";
+  const now = currentText(join(root, file));
+  if (now === undefined) return `the Gate could not read ${file}; nothing passes`;
+  if (ruffSettings(before) === ruffSettings(now)) return undefined;
+  return `the Gate refused: ${file} changes ruff settings; ${undoConfig(base, file)}`;
+}
+
 /** Why one changed file may not stay as it is, or undefined when it is fine. */
 function fileFinding(root: string, base: string, file: string, untracked: boolean): string | undefined {
   if (isLintConfig(file)) return `the Gate refused: ${file} changes lint config; ${undoConfig(base, file)}`;
   if (basename(file) === "pyproject.toml") {
-    const before = git(root, ["cat-file", "-p", `${base}:${file}`]) ?? "";
-    const now = currentText(join(root, file));
-    if (now === undefined) return `the Gate could not read ${file}; nothing passes`;
-    if (ruffSections(before) !== ruffSections(now)) {
-      return `the Gate refused: ${file} changes its [tool.ruff] section; ${undoConfig(base, file)}`;
-    }
+    const changed = ruffChange(root, base, file);
+    if (changed !== undefined) return changed;
   }
+  if (!CODE_FILE.test(file)) return undefined;
   const added = untracked ? untrackedLines(root, file) : addedInTracked(root, base, file);
   if (added === undefined) return `the Gate could not read the lines ${file} adds; nothing passes`;
   for (const { line, text } of added) {
-    const pattern = SWITCH_OFF_PATTERNS.find((p) => text.includes(p));
-    if (pattern !== undefined) {
-      return `the Gate refused: ${file}:${line} adds \`${pattern}\`; checks can't be switched off outside a Check-maker Ticket: fix the code instead and remove it`;
+    const hit = SWITCH_OFF_PATTERNS.find(({ pattern }) => pattern.test(text));
+    if (hit !== undefined) {
+      return `the Gate refused: ${file}:${line} adds \`${hit.label}\`; checks can't be switched off outside a Check-maker Ticket: fix the code instead and remove it`;
     }
   }
   return undefined;

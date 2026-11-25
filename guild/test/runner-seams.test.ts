@@ -159,3 +159,28 @@ test("a Verifier failure after the Seam tests passed says the bug is between the
   assert.match(report, /Step: Verifier/);
   assert.match(report, /The Seam tests pass but the Verifier fails, so the bug is between the Seam and the screen\./);
 });
+
+/**
+ * red-on-base copies the branch's conftest.py, pytest's shared fixtures, as it copies test files.
+ * The base already says "fixed", so the Seam test passes on the old code once the fixture reaches
+ * the base checkout: that is a test that doesn't catch the problem, and red-on-base must say so.
+ * Without the copy, the base checkout has no fixture, the test fails for that reason, and the
+ * Attempt would pass red-on-base wrongly.
+ */
+test("red-on-base copies conftest.py: a Seam test that passes on the old code with the branch's fixture fails the step", async () => {
+  const t = setup();
+  t.fixture.write("src/app.txt", "fixed\n");
+  t.fixture.git("add", "-A");
+  t.fixture.git("commit", "-q", "-m", "app is already fixed");
+  await queue(t, "H-02", "builder", { redOnBase: true, seamTests: [CHECK_CMD] });
+  attemptChanges(t, 1, {
+    "tests/check.sh": 'test "$(cat conftest.py 2>/dev/null)" = shared\n',
+    "conftest.py": "shared\n",
+  });
+  t.fixture.setVerifierExits(0);
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: attempt 1 failed at red-on-base: `sh tests\/check\.sh` passes on the old code/);
+  assert.equal(verifierRan(t), false, "the Verifier must not run after red-on-base fails");
+});

@@ -92,7 +92,7 @@ function work(item: Item, header: TicketHeader, adapter: string, say: (line: str
 
   const verifierExits: number[] = [];
   let failure: Failure | undefined;
-  const planning: boolean[] = [];
+  const planningMisses: boolean[] = [];
   for (let attempt = 1; ; attempt++) {
     say(`attempt ${attempt} of ${MAX_ATTEMPTS}`);
     const dir = attemptDir(id, attempt);
@@ -125,10 +125,10 @@ function work(item: Item, header: TicketHeader, adapter: string, say: (line: str
     if (gate.kind === "passed") return { state: "held", reason: PASSED_NOTE, verifierExits, attempts: attempt };
     if (gate.kind === "blocked") return blocked(gate.reason, verifierExits, attempt);
     failure = gate.failure;
-    planning.push(planningMiss(failure, header.seamTests));
+    planningMisses.push(planningMiss(failure, header.seamTests));
     say(`attempt ${attempt} failed at ${failureLine(failure)}`);
     if (attempt === MAX_ATTEMPTS) {
-      const flag = planning.every(Boolean) ? PLANNING_FLAG : "";
+      const flag = planningMisses.every(Boolean) ? PLANNING_FLAG : "";
       return blocked(`${MAX_ATTEMPTS} Attempts failed; last: ${failureLine(failure)}; Evidence: ${homePath(evidence)}${flag}`, verifierExits, attempt);
     }
   }

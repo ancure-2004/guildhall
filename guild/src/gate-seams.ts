@@ -39,12 +39,15 @@ export type SeamInput = {
 /** The folder name of the red-on-base checkout inside the Attempt's records. */
 const BASE_CHECKOUT = "base-checkout";
 
-/** A test by its place or name: under a test, tests or __tests__ folder, or named test_*.py, *_test.py, *.test.* or *.spec.*. */
+/**
+ * A test by its place or name: under a test, tests or __tests__ folder, or named test_*.py, *_test.py,
+ * *.test.* or *.spec.*, or conftest.py (pytest's shared fixtures, which red-on-base must copy too).
+ */
 export function isTestPath(path: string): boolean {
   const parts = path.split("/");
   const name = parts[parts.length - 1];
   if (parts.slice(0, -1).some((p) => p === "test" || p === "tests" || p === "__tests__")) return true;
-  return /^test_.*\.py$/.test(name) || /_test\.py$/.test(name) || /\.(test|spec)\./.test(name);
+  return name === "conftest.py" || /^test_.*\.py$/.test(name) || /_test\.py$/.test(name) || /\.(test|spec)\./.test(name);
 }
 
 /** One Seam test command, as `sh -c <command>` in `cwd`, with the Runner's environment minus its GUILD_* and VERIFY_* keys. */

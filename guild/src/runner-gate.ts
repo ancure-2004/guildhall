@@ -105,8 +105,9 @@ export function runGate(input: GateInput, exits: number[], say: (line: string) =
     }
   }
   if (result.status === 0) return { kind: "passed" };
-  const note = input.seamTests.length > 0 ? SEAM_NOTE : undefined;
-  return { kind: "failed", failure: { step: VERIFIER_STEP, reason: howItEnded(result), output: result.output, note } };
+  const failure: Failure = { step: VERIFIER_STEP, reason: howItEnded(result), output: result.output };
+  if (verifierFailedAfterSeams(failure, input.seamTests)) failure.note = SEAM_NOTE;
+  return { kind: "failed", failure };
 }
 
 /**
@@ -130,12 +131,20 @@ export function gateReport(ticket: string, failedAttempt: number, failure: Failu
 }
 
 /**
+ * Whether a failed Attempt failed at the Verifier after the Ticket's Seam tests passed. The Seam
+ * steps run before the Verifier, so a Verifier failure on a Ticket with Seam tests means they
+ * passed. One condition for both the Gate report's note and the planning flag.
+ */
+export function verifierFailedAfterSeams(failure: Failure, seamTests: string[]): boolean {
+  return failure.step === VERIFIER_STEP && seamTests.length > 0;
+}
+
+/**
  * Whether a failed Attempt was a planning miss (ticket 06): it failed at red-on-base, or at the
- * Verifier after the Ticket's Seam tests passed. The Seam steps run before the Verifier, so a
- * Verifier failure on a Ticket with Seam tests means they passed.
+ * Verifier after the Seam tests passed (verifierFailedAfterSeams).
  */
 export function planningMiss(failure: Failure, seamTests: string[]): boolean {
-  return failure.step === RED_STEP || (failure.step === VERIFIER_STEP && seamTests.length > 0);
+  return failure.step === RED_STEP || verifierFailedAfterSeams(failure, seamTests);
 }
 
 /** The one-line form of a failed Attempt for the Blocked reason and the console: "<step>: <reason>". */

@@ -5,24 +5,30 @@ import { join } from "node:path";
 import { makeDiff } from "./harness.ts";
 import { outcomes, queue, runner, setup, type Run } from "./runner-setup.ts";
 
-/** The listed suppressions and skipped tests (ticket 05), spelled out here rather than read from the Gate. */
-const PATTERNS = [
-  "noqa",
-  "type: ignore",
-  "eslint-disable",
-  "@ts-ignore",
-  "@ts-expect-error",
-  "pytest.skip",
-  "pytest.mark.skip",
-  "xfail",
-  "it.skip",
-  "test.skip",
-  "describe.skip",
-  ".only(",
+/**
+ * The listed suppressions and skipped tests (ticket 05), spelled out here rather than read from the
+ * Gate: a line that contains the text, and the label the reason must name.
+ */
+const PATTERNS: Array<[text: string, label: string]> = [
+  ["noqa", "noqa"],
+  ["type: ignore", "type: ignore"],
+  ["eslint-disable", "eslint-disable"],
+  ["@ts-ignore", "@ts-ignore"],
+  ["@ts-expect-error", "@ts-expect-error"],
+  ["pytest.skip", "pytest.skip"],
+  ["pytest.mark.skip", "pytest.mark.skip"],
+  ["xfail", "xfail"],
+  ["it.skip", "it.skip"],
+  ["test.skip", "test.skip"],
+  ["describe.skip", "describe.skip"],
+  ["it.only.each(", "it.only"],
 ];
 
 /** A pyproject.toml with a [tool.ruff] table and a dependency list. */
 const PYPROJECT = `[project]\nname = "fixture"\ndependencies = ["requests>=2"]\n\n[tool.ruff]\nline-length = 100\n`;
+
+/** A pyproject.toml with no ruff settings at all, for a change that adds them. */
+const PYPROJECT_NO_RUFF = `[project]\nname = "fixture"\ndependencies = ["requests>=2"]\n`;
 
 /** Write the stub Adapter's Attempt 1 change for H-02: the files the Worker leaves, as a diff. */
 function attempt1(t: Run, files: Record<string, string>): void {
@@ -64,14 +70,43 @@ function assertHeld(run: { outcome: Record<string, unknown> }): void {
   assert.deepEqual(run.outcome.verifierExits, [0]);
 }
 
-for (const pattern of PATTERNS) {
-  test(`a builder adding \`${pattern}\` on a line is refused, naming file and line; the Verifier never runs`, async () => {
+for (const [text, label] of PATTERNS) {
+  test(`a builder adding \`${text}\` on a line is refused, naming file and line as \`${label}\`; the Verifier never runs`, async () => {
     const t = setup();
-    attempt1(t, { "src/feature.ts": `export const f = 1;\nconst x = 1; // ${pattern}\n` });
+    attempt1(t, { "src/feature.ts": `export const f = 1;\nconst x = 1; // ${text}\n` });
     const run = await runCase(t);
-    assertRefused(t, run, "no switching checks off", `src/feature.ts:2 adds \`${pattern}\``);
+    assertRefused(t, run, "no switching checks off", `src/feature.ts:2 adds \`${label}\``);
   });
 }
+
+test("only code files are judged: a markdown file that mentions noqa, and a test named unit.skip, both pass", async () => {
+  const t = setup();
+  attempt1(t, { "docs/notes.md": "We never add noqa here.\n", "src/unit.ts": `export const u = 1;\nunit.skip("x", () => {});\n` });
+  assertHeld(await runCase(t));
+});
+
+test("the word-bounded patterns match real uses: it.only.each( is refused as it.only", async () => {
+  const t = setup();
+  attempt1(t, { "src/feature.test.ts": `export const f = 1;\nit.only.each([1])("n", () => {});\n` });
+  const run = await runCase(t);
+  assertRefused(t, run, "no switching checks off", "src/feature.test.ts:2 adds `it.only`");
+});
+
+test("a ruff setting as a root dotted key in pyproject.toml is refused, naming the file", async () => {
+  const t = setup();
+  commitBase(t, { "pyproject.toml": PYPROJECT_NO_RUFF });
+  attempt1(t, { "pyproject.toml": `tool.ruff.line-length = 100\n${PYPROJECT_NO_RUFF}` });
+  const run = await runCase(t);
+  assertRefused(t, run, "no switching checks off", "pyproject.toml changes ruff settings");
+});
+
+test("a ruff setting as ruff.line-length under [tool] in pyproject.toml is refused, naming the file", async () => {
+  const t = setup();
+  commitBase(t, { "pyproject.toml": PYPROJECT_NO_RUFF });
+  attempt1(t, { "pyproject.toml": `${PYPROJECT_NO_RUFF}\n[tool]\nruff.line-length = 100\n` });
+  const run = await runCase(t);
+  assertRefused(t, run, "no switching checks off", "pyproject.toml changes ruff settings");
+});
 
 test("the same suppressions on unchanged or removed lines pass: the Verifier runs and the Ticket is held", async () => {
   const t = setup();
@@ -85,7 +120,7 @@ test("a [tool.ruff] change in pyproject.toml is refused, naming the file; the Ve
   commitBase(t, { "pyproject.toml": PYPROJECT });
   attempt1(t, { "pyproject.toml": PYPROJECT.replace("line-length = 100", "line-length = 120") });
   const run = await runCase(t);
-  assertRefused(t, run, "no switching checks off", "pyproject.toml changes its [tool.ruff] section");
+  assertRefused(t, run, "no switching checks off", "pyproject.toml changes ruff settings");
 });
 
 test("a dependency change in pyproject.toml passes: the Verifier runs and the Ticket is held", async () => {

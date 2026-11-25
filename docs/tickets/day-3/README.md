@@ -17,6 +17,7 @@ Source: `docs/specs/0001-guildhall-pilot.md` (build order Day 3; stories 19-28, 
   seam-tests:
     - <one command per Seam test>
   ```
+  The header sits between two `---` lines at the top of the file, followed by a `# <title>` line; the file name without `.md` is the Ticket's id. `seam-tests` is required when `red-on-base: yes`; with `no` it may be listed (the Gate still runs them on the branch) or left out.
 - **Gate split (ADR 0007):** the Stop hook keeps the fast checks (allowed files, lint). After the Worker exits, the Runner runs the full Gate on what it left, cheapest first, stopping at the first failure: (1) suppressions, skipped tests, lint config; (2) Seam tests pass on the branch; (3) red-on-base: they fail on the base commit; (4) the Verifier through the Verifier queue. A failure ends the Attempt; the next Attempt is a fresh Worker on the same worktree, prompted with the Ticket and the failure report.
 - **Attempts:** 3 per Ticket. A test that passes on the base fails the Attempt ("fix the test"), it does not Block at once. Verifier exit 2: one free re-run of the Verifier only, then Blocked ("the Verifier could not run", the environment's fault). Three failed Attempts: Blocked, worktree kept; if all three failed at red-on-base or the Verifier, flagged as a likely planning mistake.
 - **Turn budget:** a warning at 40, at 80 every tool is denied and the Runner stops the process; the Ticket goes straight to Blocked ("too big, split it"), no further Attempt.

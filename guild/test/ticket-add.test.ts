@@ -86,6 +86,7 @@ test("each missing or invalid header field is refused with exit 1 and one line n
     ["red-on-base invalid", (l) => l.map((x) => (x.startsWith("red-on-base:") ? "red-on-base: maybe" : x)), /red-on-base: must be yes or no/],
     ["seam-tests missing with red-on-base yes", (l) => l.slice(0, 5), /seam-tests: required when red-on-base is yes/],
     ["seam-tests not a list", (l) => l.map((x) => (x === "seam-tests:" ? "seam-tests: pytest" : x)).filter((x) => !x.startsWith("  -")), /seam-tests: must be a list/],
+    ["seam-tests entry empty", (l) => [...l, "  - "], /seam-tests: an entry is empty/],
     ["unknown key", (l) => [...l, "owner: someone"], /unknown field: owner/],
     ["no front matter", () => [], /missing front matter/],
   ];

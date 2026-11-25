@@ -5,7 +5,7 @@
  * The Runner reuses it.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { HOME_ROOT } from "./home-root.ts";
 
 export const TICKET_ROLES = ["builder", "check-maker", "verifier-keeper"] as const;
@@ -24,7 +24,8 @@ export type TicketHeader = {
 };
 
 const SCALAR_FIELDS = ["project", "role", "playbook", "model", "red-on-base"] as const;
-const PROJECT_NAME = /^[a-z0-9][a-z0-9._-]*$/;
+/** A Project name, as the Backlog tags items. */
+export const PROJECT_NAME = /^[a-z0-9][a-z0-9._-]*$/;
 const PLAYBOOK_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
 /** Read a Ticket file's header: the parsed header, or the reason it is refused (one line, naming the field). */
@@ -45,10 +46,10 @@ export function readTicket(file: string): TicketHeader | string {
   let inSeamTests = false;
   for (const line of lines.slice(1, end)) {
     if (line.trim() === "") continue;
-    const item = line.match(/^ {2}- (.+)$/);
+    const item = line.match(/^ {2}-(?: (.*))?$/);
     if (item) {
       if (!inSeamTests) return `unexpected list item (only seam-tests takes a list): ${line.trim()}`;
-      seamTests?.push(item[1].trim());
+      seamTests?.push((item[1] ?? "").trim());
       continue;
     }
     const kv = line.match(/^([a-z][a-z-]*):(.*)$/);
@@ -101,4 +102,22 @@ export function readTicket(file: string): TicketHeader | string {
     seamTests: tests,
     title,
   };
+}
+
+/**
+ * Check a Ticket file where `guild ticket add` takes it from: a `.md` file directly in
+ * `<ticketsDir>/<project>/`, whose header names that same Project.
+ */
+export function checkTicketFile(path: string, ticketsDir: string): TicketHeader | string {
+  if (!path.endsWith(".md")) return `the Ticket file must end in .md: ${path}`;
+  const segments = relative(ticketsDir, path).split(sep);
+  if (segments.length !== 2 || !PROJECT_NAME.test(segments[0])) {
+    return `the Ticket file must sit in ${ticketsDir}/<project>/: ${path}`;
+  }
+  const header = readTicket(path);
+  if (typeof header === "string") return header;
+  if (header.project !== segments[0]) {
+    return `project: ${header.project} does not match the folder ${segments[0]} the file sits in`;
+  }
+  return header;
 }

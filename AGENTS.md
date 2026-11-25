@@ -62,7 +62,7 @@ Not built yet (Day 2+). Tell the Master plainly when a plan depends on one:
 - **Gate:** the stop hook only refuses a branch that changed files outside the Role's allowed files or still has lint findings in changed files, and records each request in `state/gate-requests.jsonl`. No Verifier run, no Evidence.
 - **Reviewer:** the Role file exists; no review step runs.
 - **`guild board`, `guild peek`, `guild stats`:** not commands yet.
-- **Project Tickets in the Backlog:** `guild` has no Ticket command yet. Until it does, a Project's Tickets live in the private `state/tickets/<project>/` (the Master's choice), and a Worker run's logs in `state/runs/<ticket>/`.
+- **Project Tickets:** each is a file in the private `state/tickets/<project>/` (the Master's choice; header format in `docs/tickets/day-3/README.md`); `guild ticket add <file>` queues it in the Backlog. Nothing runs it yet. A Worker run's logs go in `state/runs/<ticket>/`.
 
 Build order and what's next: the spec's "Build order" and `docs/tickets/<day>/README.md`.
 

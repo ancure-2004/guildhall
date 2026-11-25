@@ -4,13 +4,12 @@
  */
 import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { Command } from "./cli.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { asObject } from "./json.ts";
 import { stateDir } from "./state.ts";
-import { readTicket } from "./ticket.ts";
-const PROJECT_NAME = /^[a-z0-9][a-z0-9._-]*$/;
+import { checkTicketFile, PROJECT_NAME } from "./ticket.ts";
 
 /** The Backlog file: $GUILD_BACKLOG, else the Home's gitignored backlog/backlog.md. */
 function backlogFile(): string {
@@ -166,8 +165,8 @@ function addRequest(args: string[]): number {
 
 const TICKET_USAGE = "ticket add <file>";
 
-/** A Ticket file's Backlog body: its path relative to the Home when inside it, else absolute. */
-function ticketBody(path: string): string {
+/** Where a Ticket's Backlog entry points (its body): the file's path relative to the Home when inside it, else absolute. */
+function ticketFileRef(path: string): string {
   const rel = relative(HOME_ROOT, path);
   return rel.startsWith("..") || isAbsolute(rel) ? path : rel;
 }
@@ -183,20 +182,11 @@ function addTicket(args: string[]): number {
   if (args.length > 1) return refuse(`unexpected argument: ${args[1]}\n${usage}`);
 
   const path = resolve(args[0]);
-  if (!path.endsWith(".md")) return refuse(`the Ticket file must end in .md: ${args[0]}`);
-  const tickets = join(stateDir(), "tickets");
-  const place = relative(tickets, path).split(sep);
-  if (place.length !== 2 || !PROJECT_NAME.test(place[0])) {
-    return refuse(`the Ticket file must sit in ${tickets}/<project>/: ${args[0]}`);
-  }
-  const header = readTicket(path);
+  const header = checkTicketFile(path, join(stateDir(), "tickets"));
   if (typeof header === "string") return refuse(header);
-  if (header.project !== place[0]) {
-    return refuse(`project: ${header.project} does not match the folder ${place[0]} the file sits in`);
-  }
 
   const id = basename(path, ".md");
-  const body = ticketBody(path);
+  const body = ticketFileRef(path);
   try {
     const existing = listItems().find((it) => it.id === id || it.body === body);
     if (existing) return refuse(`already added as Ticket ${existing.id}: ${body}`);
@@ -262,7 +252,7 @@ export const requestCommand: Command = {
 export const ticketCommand: Command = {
   name: "ticket",
   usage: TICKET_USAGE,
-  summary: "Add a Project Ticket from its file in state/tickets/<project>/ to the Backlog, queued",
+  summary: "Queue a Ticket from its file in state/tickets/<project>/ in the Backlog",
   run: guarded(ticket),
 };
 

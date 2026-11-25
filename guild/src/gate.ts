@@ -6,7 +6,7 @@
  * shell included. Then (ticket 16) every changed file must be clean under the
  * Project's per-edit lint, so lint findings never die unseen when a Worker stops.
  * Otherwise it only records "gate requested"; the real Gate
- * (the Runner's Gate, runner.ts, after the Worker exits) also runs the Verifier and
+ * (the Runner's Gate, runner-gate.ts, after the Worker exits) also runs the Verifier and
  * Seam tests and decides pass or fail by script.
  * Nothing the Worker says is passed in here, so a Worker's own claim of
  * verification can never become a recorded pass.

@@ -1,8 +1,8 @@
 /**
  * The Runner's records under the state folder, and their one writer (ADR 0006):
  * runner.json (live state while `guild run` works), outcomes.jsonl (one line per
- * finished Ticket), and each Attempt's worker.log and verify.log. Also what
- * `guild today` prints about the Runner (runnerLine).
+ * finished Ticket), and each Attempt's worker.log and gate-report.md under state/runs/,
+ * and its verify.log under evidence/. Also what `guild today` prints about the Runner (runnerLine).
  */
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,8 +17,9 @@ export type Outcome = {
   project: string;
   role: string;
   model: string;
+  /** Attempts started (0 when none was). */
   attempts: number;
-  /** One per Verifier run; -1: ended by a signal. */
+  /** One per Verifier run, re-runs included, in order; -1: ended by a signal. */
   verifierExits: number[];
   state: "held" | "blocked";
   reason: string;
@@ -26,9 +27,9 @@ export type Outcome = {
 
 const runnerFile = () => join(stateDir(), "runner.json");
 
-/** Where one Attempt keeps its files; a Worker's GUILD_STATE is its `state` folder. */
-export function attemptDir(ticket: string): string {
-  return join(stateDir(), "runs", ticket, "attempt-1");
+/** Where one Attempt keeps its files: worker.log, gate-report.md, and its Worker's GUILD_STATE in `state`. */
+export function attemptDir(ticket: string, attempt: number): string {
+  return join(stateDir(), "runs", ticket, `attempt-${attempt}`);
 }
 
 /** Write the live state (runner.json). */
@@ -43,15 +44,23 @@ export function removeRunnerLive(): void {
 }
 
 /** Save the Adapter's stdout and stderr for one Attempt (worker.log). */
-export function writeWorkerLog(ticket: string, text: string): void {
-  mkdirSync(attemptDir(ticket), { recursive: true });
-  writeFileSync(join(attemptDir(ticket), "worker.log"), text);
+export function writeWorkerLog(ticket: string, attempt: number, text: string): void {
+  mkdirSync(attemptDir(ticket, attempt), { recursive: true });
+  writeFileSync(join(attemptDir(ticket, attempt), "worker.log"), text);
 }
 
-/** Save the Verifier's stdout and stderr in the Ticket's Evidence folder (verify.log). */
-export function writeVerifyLog(evidenceTicketDir: string, text: string): void {
-  mkdirSync(evidenceTicketDir, { recursive: true });
-  writeFileSync(join(evidenceTicketDir, "verify.log"), text);
+/** Save the Gate's failure report for the Attempt about to start (gate-report.md); returns its absolute path, which the Worker is given. */
+export function writeGateReport(ticket: string, attempt: number, text: string): string {
+  mkdirSync(attemptDir(ticket, attempt), { recursive: true });
+  const file = join(attemptDir(ticket, attempt), "gate-report.md");
+  writeFileSync(file, text);
+  return file;
+}
+
+/** Append Verifier output to one Attempt's Evidence folder (verify.log); a re-run appends to the same file. */
+export function writeVerifyLog(evidenceAttemptDir: string, text: string): void {
+  mkdirSync(evidenceAttemptDir, { recursive: true });
+  appendFileSync(join(evidenceAttemptDir, "verify.log"), text.endsWith("\n") ? text : text + "\n");
 }
 
 /** Append one finished Ticket to the outcome log. */

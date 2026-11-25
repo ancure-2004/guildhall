@@ -3,17 +3,20 @@
  * Stub Adapter: "works" a Ticket by applying a canned diff in the current
  * worktree and committing it, instead of calling agy.
  * Usage: stub-adapter.ts <diff-file>. With no argument (how the Runner starts it),
- * it reads $STUB_DIFF_DIR/$GUILD_TICKET.diff, and changes nothing when that file is
- * missing. Test hooks: STUB_WAIT_FILE is waited for first (a test holds a run open);
- * STUB_ENV_DIR gets <ticket>.json with the env it was started with; STUB_QUEUE_CMD
+ * it reads $STUB_DIFF_DIR/$GUILD_TICKET.attempt-<n>.diff (n is $GUILD_ATTEMPT, default 1),
+ * else $GUILD_TICKET.diff, and changes nothing when neither exists. Test hooks: STUB_WAIT_FILE
+ * is waited for first (a test holds a run open); STUB_ENV_DIR gets <ticket>.json and
+ * <ticket>.attempt-<n>.json with the env it was started with, and a copy of the Gate report it
+ * was given (GUILD_GATE_REPORT) as <ticket>.attempt-<n>.report.md; STUB_QUEUE_CMD
  * runs (through sh) while it works the Ticket named by STUB_QUEUE_FOR.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const [argDiff] = process.argv.slice(2);
 const ticket = process.env.GUILD_TICKET ?? "";
+const attempt = process.env.GUILD_ATTEMPT ?? "1";
 
 const waitFile = process.env.STUB_WAIT_FILE;
 if (!argDiff && waitFile) {
@@ -21,7 +24,12 @@ if (!argDiff && waitFile) {
 }
 
 if (process.env.STUB_ENV_DIR) {
-  writeFileSync(join(process.env.STUB_ENV_DIR, `${ticket}.json`), JSON.stringify(process.env));
+  const env = JSON.stringify(process.env);
+  writeFileSync(join(process.env.STUB_ENV_DIR, `${ticket}.json`), env);
+  writeFileSync(join(process.env.STUB_ENV_DIR, `${ticket}.attempt-${attempt}.json`), env);
+  if (process.env.GUILD_GATE_REPORT) {
+    copyFileSync(process.env.GUILD_GATE_REPORT, join(process.env.STUB_ENV_DIR, `${ticket}.attempt-${attempt}.report.md`));
+  }
 }
 
 if (process.env.STUB_QUEUE_CMD && process.env.STUB_QUEUE_FOR === ticket) {
@@ -29,7 +37,9 @@ if (process.env.STUB_QUEUE_CMD && process.env.STUB_QUEUE_FOR === ticket) {
   if (r.status !== 0) process.exit(1);
 }
 
-const diffFile = argDiff ?? join(process.env.STUB_DIFF_DIR ?? "", `${ticket}.diff`);
+const diffDir = process.env.STUB_DIFF_DIR ?? "";
+const attemptDiff = join(diffDir, `${ticket}.attempt-${attempt}.diff`);
+const diffFile = argDiff ?? (existsSync(attemptDiff) ? attemptDiff : join(diffDir, `${ticket}.diff`));
 if (!argDiff && !existsSync(diffFile)) process.exit(0);
 
 function git(...args: string[]): void {

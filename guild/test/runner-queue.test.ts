@@ -61,7 +61,7 @@ test("a Worker and the Verifier get none of the Runner's GUILD_ keys, only what 
   assert.ok(worker.GUILD_STATE?.endsWith("runs/H-02/attempt-1/state"), worker.GUILD_STATE);
   assert.ok(worker.STUB_DIFF_DIR, "test-only STUB_ variables pass through");
 
-  const verifier = readFileSync(join(t.evidence, "H-02", "env.txt"), "utf8");
+  const verifier = readFileSync(join(t.evidence, "H-02", "attempt-1", "env.txt"), "utf8");
   assert.doesNotMatch(verifier, /^GUILD_/m);
   assert.doesNotMatch(verifier, /^GUILD_BACKLOG=/m);
   assert.ok(verifier.includes("VERIFY_BASE="));

@@ -36,14 +36,14 @@ test("a queued Ticket whose stub diff passes ends held with the note, its branch
   assert.equal(lines[0].reason, "Gate passed; Reviewer and PR come on Day 4");
 });
 
-test("the Verifier sees VERIFY_BASE and VERIFY_EVIDENCE_DIR, and its Evidence lands in evidence/<ticket>/", async () => {
+test("the Verifier sees VERIFY_BASE and VERIFY_EVIDENCE_DIR, and its Evidence lands in evidence/<ticket>/attempt-<n>/", async () => {
   const t = setup();
   await queue(t);
   workerChanges(t, passingChange);
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  const dir = join(t.evidence, "H-02");
+  const dir = join(t.evidence, "H-02", "attempt-1");
   const env = readFileSync(join(dir, "env.txt"), "utf8");
   assert.ok(env.includes(`VERIFY_BASE=${t.fixture.baseSha}\n`), env);
   assert.ok(env.includes(`VERIFY_EVIDENCE_DIR=${dir}/\n`), env);
@@ -103,7 +103,7 @@ test("guild today reads a planted runner.json: a live pid is running, a dead pid
   assert.match(stale.stdout, /^Runner: not running$/m);
 });
 
-test("a Verifier exit 1 ends the Ticket blocked with the reason, its worktree kept", async () => {
+test("a Verifier exit 1 on every Attempt ends the Ticket blocked after three, its worktree kept", async () => {
   const t = setup();
   await queue(t);
   workerChanges(t, passingChange);
@@ -112,28 +112,29 @@ test("a Verifier exit 1 ends the Ticket blocked with the reason, its worktree ke
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /H-02: Verifier exit 1/);
-  assert.match(r.stdout, /H-02: blocked - Verifier exit 1/);
+  assert.match(r.stdout, /H-02: blocked - 3 Attempts failed; last: Verifier: exit 1/);
   const board = await today(t.env, "herald");
   assert.match(board.section, /blocked +ticket +H-02/);
-  assert.match(board.section, /^ {6}Blocked: Verifier exit 1$/m);
+  assert.match(board.section, /^ {6}Blocked: 3 Attempts failed; last: Verifier: exit 1$/m);
   assert.ok(existsSync(join(t.projects, "herald--H-02", "src/new.ts")));
   const lines = outcomes(t);
   assert.equal(lines[0].state, "blocked");
-  assert.equal(lines[0].reason, "Verifier exit 1");
-  assert.deepEqual(lines[0].verifierExits, [1]);
+  assert.equal(lines[0].reason, "3 Attempts failed; last: Verifier: exit 1");
+  assert.deepEqual(lines[0].verifierExits, [1, 1, 1]);
 });
 
-test("a change outside the Role's allowed files ends the Ticket blocked by the scope check, and ./verify never runs", async () => {
+test("a change outside the Role's allowed files fails each Attempt at the scope check, and ./verify never runs", async () => {
   const t = setup();
   await queue(t);
   workerChanges(t, { "eslint.config.js": "export default [];\n" });
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /H-02: blocked - the Gate refused: .*eslint\.config\.js/);
-  assert.equal(existsSync(join(t.evidence, "H-02", "env.txt")), false);
+  assert.match(r.stdout, /H-02: blocked - 3 Attempts failed; last: allowed files and lint: the Gate refused: .*eslint\.config\.js/);
+  assert.equal(existsSync(join(t.evidence, "H-02")), false);
   const lines = outcomes(t);
   assert.equal(lines[0].state, "blocked");
+  assert.equal(lines[0].attempts, 3);
   assert.deepEqual(lines[0].verifierExits, []);
 });
 

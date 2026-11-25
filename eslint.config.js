@@ -33,7 +33,7 @@ const FILE_OWNERS = {
   "guild/src/gate.ts": "state/gate-requests.jsonl",
   "guild/src/hook/lint-notes.ts": "state/lint-notes/",
   "guild/src/hook/index.ts": "GUILD_HOOK_LOG",
-  "guild/src/runner-state.ts": "state/runner.json, state/outcomes.jsonl, runs/<ticket>/attempt-N/worker.log, evidence/<ticket>/verify.log",
+  "guild/src/runner-state.ts": "state/runner.json, state/outcomes.jsonl, runs/<ticket>/attempt-N/worker.log and gate-report.md, evidence/<ticket>/attempt-N/verify.log",
   "adapters/install-log.ts": "harness config through InstallLog",
 };
 const FS_WRITES = [

@@ -1,11 +1,12 @@
 /**
- * `guild run [<ticket-id>]` (ADR 0002, ADR 0007; docs/tickets/day-3 ticket 03): the Runner.
+ * `guild run [<ticket-id>]` (ADR 0002, ADR 0007; docs/tickets/day-3 tickets 03 and 04): the Runner.
  * It works each queued Ticket in Backlog order, one at a time, re-reading the queue after
  * each one so Tickets queued meanwhile are picked up (or only the one named): a worktree
- * and branch from the Project's main, the Project's setup command, the Worker hooks, the
- * Adapter (a Worker), then the Gate: the scope and lint check, then the Project's ./verify.
- * A Ticket that passes is held as Gate passed; any other end is Blocked. A Ticket left in
- * flight by a Runner that stopped is Blocked when the next `guild run` starts.
+ * and branch from the Project's main, the Project's setup command, the Worker hooks, then
+ * Attempts (up to MAX_ATTEMPTS): a fresh Worker on the same worktree, then the Gate
+ * (runner-gate.ts). A Ticket that passes is held as Gate passed; a failed Attempt starts the
+ * next with the Gate report; any other end is Blocked. A Ticket left in flight by a Runner
+ * that stopped is Blocked when the next `guild run` starts.
  */
 import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -14,10 +15,10 @@ import { InstallLog } from "../../adapters/install-log.ts";
 import type { Command } from "./cli.ts";
 import { BLOCKED_HOLD, PASSED_HOLD, type Item } from "./backlog.ts";
 import { holdTicket, inFlightTickets, queuedTickets, startTicket } from "./tickets.ts";
-import { judgeCheckout } from "./gate.ts";
 import { HOME_ROOT } from "./home-root.ts";
-import { appendOutcome, attemptDir, liveRunner, removeRunnerLive, writeRunnerLive, writeVerifyLog, writeWorkerLog, type RunnerLive } from "./runner-state.ts";
-import { addWorktree, branchExists, exec, howItEnded, inheritedEnv, mainCommit, runSetup } from "./runner-steps.ts";
+import { failureLine, gateReport, runGate, type Failure } from "./runner-gate.ts";
+import { appendOutcome, attemptDir, liveRunner, removeRunnerLive, writeGateReport, writeRunnerLive, writeWorkerLog, type RunnerLive } from "./runner-state.ts";
+import { addWorktree, branchExists, exec, inheritedEnv, mainCommit, runSetup } from "./runner-steps.ts";
 import { readTicket, type TicketHeader } from "./ticket.ts";
 
 /** The note a Ticket that passed the Gate is held with, until the Reviewer and PRs exist (Day 4). */
@@ -26,13 +27,16 @@ const PASSED_NOTE = "Gate passed; Reviewer and PR come on Day 4";
 /** The reason a Ticket left in flight by a stopped Runner is Blocked with. */
 const STOPPED_REASON = "the Runner stopped while this Ticket was in flight; its worktree and branch are kept";
 
-/** How one Ticket ended: its state, the reason, and every Verifier exit code it got. */
-type Finish = { state: "held" | "blocked"; reason: string; verifierExits: number[] };
+/** Attempts per Ticket (ticket 07 moves it to config). */
+const MAX_ATTEMPTS = 3;
+
+/** How one Ticket ended: its state, the reason, every Verifier exit code in order, and the Attempts started. */
+type Finish = { state: "held" | "blocked"; reason: string; verifierExits: number[]; attempts: number };
 
 /** The Ticket's role and model, once its file is read (empty when it never was). */
 type Seen = { role: string; model: string };
 
-const blocked = (reason: string, verifierExits: number[] = []): Finish => ({ state: "blocked", reason, verifierExits });
+const blocked = (reason: string, verifierExits: number[] = [], attempts = 0): Finish => ({ state: "blocked", reason, verifierExits, attempts });
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
@@ -57,7 +61,7 @@ function writeHooks(worktree: string): string | undefined {
   return log.conflicts[0];
 }
 
-/** One Ticket from start to finish: the worktree, the Worker, the Gate. Says each step as it goes. */
+/** One Ticket from start to finish: the worktree, then its Attempts (a Worker, then the Gate each). Says each step as it goes. */
 function work(item: Item, header: TicketHeader, adapter: string, say: (line: string) => void): Finish {
   const id = item.id;
   const ticketFile = resolve(HOME_ROOT, item.body);
@@ -77,36 +81,44 @@ function work(item: Item, header: TicketHeader, adapter: string, say: (line: str
   const hooks = writeHooks(worktree);
   if (hooks !== undefined) return blocked(`worker hooks: ${hooks}`);
 
-  const workerState = join(attemptDir(id), "state");
-  mkdirSync(workerState, { recursive: true });
-  const worker = exec(adapter, [], worktree, {
-    ...inheritedEnv(),
-    GUILD_ROLE: header.role,
-    GUILD_TICKET: id,
-    GUILD_BASE: base,
-    GUILD_PROJECT_DIR: worktree,
-    GUILD_TICKET_FILE: ticketFile,
-    GUILD_MODEL: header.model,
-    GUILD_PLAYBOOK: header.playbook,
-    GUILD_STATE: workerState,
-  });
-  writeWorkerLog(id, worker.output);
-  if (worker.error !== undefined) return blocked(`the Adapter could not start: ${worker.error}`);
-  say(`Worker ${worker.status !== null ? `exited ${worker.status}` : `ended by ${worker.signal}`}`);
+  const verifierExits: number[] = [];
+  let failure: Failure | undefined;
+  for (let attempt = 1; ; attempt++) {
+    say(`attempt ${attempt} of ${MAX_ATTEMPTS}`);
+    const dir = attemptDir(id, attempt);
+    const env: NodeJS.ProcessEnv = {
+      ...inheritedEnv(),
+      GUILD_ROLE: header.role,
+      GUILD_TICKET: id,
+      GUILD_BASE: base,
+      GUILD_PROJECT_DIR: worktree,
+      GUILD_TICKET_FILE: ticketFile,
+      GUILD_MODEL: header.model,
+      GUILD_PLAYBOOK: header.playbook,
+      GUILD_STATE: join(dir, "state"),
+      GUILD_ATTEMPT: String(attempt),
+    };
+    if (failure) env.GUILD_GATE_REPORT = writeGateReport(id, attempt, gateReport(id, attempt - 1, failure));
+    mkdirSync(join(dir, "state"), { recursive: true });
 
-  const verdict = judgeCheckout({ ticket: id, role: header.role, projectDir: worktree, base });
-  if (verdict.status === "refused" || verdict.status === "not checked") return blocked(verdict.reason);
+    const worker = exec(adapter, [], worktree, env);
+    writeWorkerLog(id, attempt, worker.output);
+    if (worker.error !== undefined) return blocked(`the Adapter could not start: ${worker.error}`, verifierExits, attempt);
+    say(`Worker ${worker.status !== null ? `exited ${worker.status}` : `ended by ${worker.signal}`}`);
 
-  const verifier = join(worktree, "verify");
-  if (!existsSync(verifier)) return blocked("the Project has no ./verify");
-  const evidence = join(evidenceDir(), id);
-  mkdirSync(evidence, { recursive: true });
-  const verified = exec(verifier, [], worktree, { ...inheritedEnv(), VERIFY_BASE: base, VERIFY_EVIDENCE_DIR: `${evidence}/` });
-  writeVerifyLog(evidence, verified.output);
-  say(`Verifier ${howItEnded(verified)}`);
-  const verifierExits = [verified.status ?? -1];
-  if (verified.status !== 0) return { ...blocked(`Verifier ${howItEnded(verified)}`), verifierExits };
-  return { state: "held", reason: PASSED_NOTE, verifierExits };
+    const gate = runGate(
+      { ticket: id, role: header.role, worktree, base, evidence: join(evidenceDir(), id, `attempt-${attempt}`) },
+      verifierExits,
+      say,
+    );
+    if (gate.kind === "passed") return { state: "held", reason: PASSED_NOTE, verifierExits, attempts: attempt };
+    if (gate.kind === "blocked") return blocked(gate.reason, verifierExits, attempt);
+    failure = gate.failure;
+    say(`attempt ${attempt} failed at ${failureLine(failure)}`);
+    if (attempt === MAX_ATTEMPTS) {
+      return blocked(`${MAX_ATTEMPTS} Attempts failed; last: ${failureLine(failure)}`, verifierExits, attempt);
+    }
+  }
 }
 
 /**
@@ -129,7 +141,7 @@ function recordEnd(item: Item, finish: Finish, seen: Seen): void {
       project: item.project,
       role: seen.role,
       model: seen.model,
-      attempts: 1,
+      attempts: finish.attempts,
       verifierExits: finish.verifierExits,
       state: finish.state,
       reason: finish.reason + failure,

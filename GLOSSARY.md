@@ -34,12 +34,16 @@ _Avoid_: crewmate, subagent, ship
 A named kind of Worker (such as Builder or Check-maker) with its own short instructions and its own allowed files, enforced by Rails; each Ticket names one Role.
 _Avoid_: persona, profile, specialist
 
+**Box**:
+The sandbox (bwrap) a Worker and the Gate's steps run in: the machine is read-only except the Ticket's worktree and the folders that Attempt may write, so code a Worker wrote can't change anything else (ADR 0008).
+_Avoid_: container, jail, VM
+
 **Runner**:
 The script that starts Workers on Tickets, enforces concurrency, and records each outcome; it is not an agent.
 _Avoid_: supervisor, watcher, orchestrator
 
 **Adapter**:
-The harness-specific wiring (hook registration, skill install paths) that lets one harness run the Home.
+The harness-specific wiring (hook registration, skill install paths, and the launcher that starts one Worker in that harness) that lets one harness run the Home.
 _Avoid_: plugin, integration
 
 ## Work

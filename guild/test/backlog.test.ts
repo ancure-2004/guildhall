@@ -67,8 +67,9 @@ test("guild today lists active Requests and Tickets grouped by Project, not done
   assert.match(section("blog"), /held +ticket +tk-wait +Waiting on the Master/);
 });
 
-test("guild today shows the Runner as not running (stub until Day 3)", async () => {
+test("guild today shows the Runner as not running when no run is live", async () => {
   const { env } = tempBacklog();
+  env.GUILD_STATE = tempDir("guild-state-");
   const r = await runGuild(["today"], { env });
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /^Runner: not running$/m);

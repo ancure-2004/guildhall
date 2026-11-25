@@ -8,6 +8,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import type { Command } from "./cli.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { asObject } from "./json.ts";
+import { runnerLine } from "./runner-state.ts";
 import { stateDir } from "./state.ts";
 import { checkTicketFile, PROJECT_NAME } from "./ticket.ts";
 
@@ -16,7 +17,8 @@ function backlogFile(): string {
   return resolve(process.env.GUILD_BACKLOG || join(HOME_ROOT, "backlog/backlog.md"));
 }
 
-type Item = { id: string; state: string; kind: string; project: string; title: string; body: string };
+/** One Backlog item; `reason` is the hold's reason (empty when not held). */
+export type Item = { id: string; state: string; kind: string; project: string; title: string; body: string; reason: string };
 
 class BacklogError extends Error {}
 
@@ -66,7 +68,7 @@ function parseRow(row: string): string[] {
  * tasks-axi reports held and blocked items as `queued`, so guild names them itself.
  */
 function listItems(): Item[] {
-  const out = tasksAxi(["list", "--fields", "held,blocked,body"]);
+  const out = tasksAxi(["list", "--fields", "held,blocked,body,hold_kind,hold_reason"]);
   const lines = out.split("\n");
   const header = lines.findIndex((l) => /^tasks\[\d+\]\{/.test(l));
   const fieldList = lines[header]?.match(/\{(.*)\}/)?.[1];
@@ -77,10 +79,30 @@ function listItems(): Item[] {
     if (!line.startsWith("  ")) break;
     const cells = parseRow(line.slice(2));
     const get = (f: string) => cells[fields.indexOf(f)] ?? "";
-    const state = get("held") === "yes" ? "held" : get("blocked") === "yes" ? "blocked" : get("state");
-    items.push({ id: get("id"), state, kind: get("kind"), project: get("repo"), title: get("title"), body: get("body") });
+    /** A captain hold is a Blocked Ticket; any other hold is held. */
+    const state =
+      get("held") === "yes" ? (get("hold_kind") === "captain" ? "blocked" : "held") : get("blocked") === "yes" ? "blocked" : get("state");
+    items.push({ id: get("id"), state, kind: get("kind"), project: get("repo"), title: get("title"), body: get("body"), reason: get("hold_reason") });
   }
   return items;
+}
+
+/** The Tickets the Runner may start: queued (not held, blocked or in flight), in Backlog order. */
+export function queuedTickets(): Item[] {
+  return listItems().filter((it) => it.kind === "ticket" && it.state === "queued");
+}
+
+/** Mark a Ticket in flight. */
+export function startTicket(id: string): void {
+  tasksAxi(["start", id]);
+}
+
+/**
+ * Hold a Ticket: "parked" (Gate passed, waiting) or "captain" (Blocked, with the reason).
+ * tasks-axi refuses parentheses in a reason, so they become square brackets.
+ */
+export function holdTicket(id: string, kind: "parked" | "captain", reason: string): void {
+  tasksAxi(["hold", id, "--kind", kind, "--reason", reason.replace(/\(/g, "[").replace(/\)/g, "]")]);
 }
 
 /** A one-line title for a Request; the verbatim text is kept in the body. */
@@ -209,8 +231,7 @@ function today(): number {
   /** Active = everything not done: in flight, queued, blocked and held. */
   const items = listItems().filter((it) => it.state !== "done");
   const order = ["in_flight", "queued", "blocked", "held"];
-  /** Stub until the Runner is built. */
-  const lines = ["Runner: not running", ""];
+  const lines = [runnerLine(), ""];
   if (items.length === 0) {
     lines.push("Nothing active in the Backlog.");
   } else {
@@ -221,6 +242,9 @@ function today(): number {
       group.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
       for (const it of group) {
         lines.push(`  ${it.state.replace("_", " ").padEnd(9)} ${it.kind.padEnd(7)} ${it.id}  ${it.title}`);
+        if ((it.state === "held" || it.state === "blocked") && it.reason !== "") {
+          lines.push(`      ${it.reason.length > 100 ? it.reason.slice(0, 99) + "…" : it.reason}`);
+        }
       }
     }
   }

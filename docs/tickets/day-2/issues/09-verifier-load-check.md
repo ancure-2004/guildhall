@@ -12,7 +12,7 @@
 
 **Blocked by:** 08
 
-**Status:** approved by the Master 2026-11-25 (rewritten: a fake-data generator replaces the scrubbed copy; D5 two limits, three results, the Master's idea); building
+**Status:** done (herald `feat/verifier` 96da891, not pushed, not merged). Approved by the Master 2026-11-25 (rewritten: a fake-data generator replaces the scrubbed copy; D5 two limits, three results, the Master's idea)
 
 **Model hint:** haiku, checked by the Chief
 
@@ -55,9 +55,9 @@
 
 ## Acceptance criteria
 
-- [ ] `verifier/seed/generate.py`, `verifier/checks/load.ts`, the call list and limits in one file.
-- [ ] README: what the generator makes, how to run it by hand, the limits, how to run the load check.
-- [ ] Every locked check has a Seam test; no file over 300 lines.
+- [x] `verifier/seed/generate.py`, `verifier/checks/load.ts`, the call list and limits in one file.
+- [x] README: what the generator makes, how to run it by hand, the limits, how to run the load check.
+- [x] Every locked check has a Seam test; no file over 300 lines.
 
 ## Proof (the Chief runs it)
 
@@ -68,3 +68,11 @@
 ## Out of scope
 
 Copying or scrubbing the Master's real data; seeding the journeys' database (a later ticket); tuning herald's speed; network-level blocking (Day 3).
+
+## Comments
+
+- **Built** by two Haiku subagents in parallel, checked by the Chief: the generator (`verifier/seed/*.py`, herald's own models, 2,000 leads and about 30,000 rows in under 4 s, same seed same data, lead 1 always busy) and the check (`checks/load.ts`, `load-limits.ts`, `load/judge.ts`, `load/calls.ts`, `load/screens.load.ts` with its own Playwright config). Timed GETs only; `/api/leads/{id}/call-brief` left out because it can call the AI.
+- **Found in herald:** the won/lost stage mix-up (stage ids 7/8 hardcoded the wrong way round in entities.py, cockpit_service.py, agents.py), saved as a Request; the leads list is slow at 2,000 leads and cockpit-state writes on a GET, saved as a Request.
+- **A flaky test fixed:** the process-group test checked a killed child the instant after SIGKILL; it now waits up to 2 s.
+- **Review fixes (test-first), 8 findings:** the generator writes only inside the system temp folder (the old check only refused this worktree, so another herald clone or the home folder was allowed); a broken call fails even when the screens also broke; screen timings are honest (the Leads Table was timed including a whole Overview load and idle waits: 5.4 s before, 0.94 s after); screens.json written after each screen; a warm-up failure is named; one guaranteed busy lead for the inbox and calls timings; a scaled-limits test setting is printed when used; a generator refusal is could-not-run. 177 Verifier tests pass, three runs in a row.
+- **Proofs (after the fixes):** `./verify --full` exit 0 in 2 min 25 s, `load: pass (5 fast, 2 slow)`: leads list 1.51 s and cockpit-state 0.52 s slow, Overview 3.42 s, Leads Table 0.94 s, the rest fast. The generator twice with the same seed: identical databases (same dump hash). A 1 s sleep in the messages route and a 15 s sleep in the calls route: exit 1, `broken: GET /api/leads/1/calls (no answer within 10 s); 3 fast, 3 slow`; plants removed.

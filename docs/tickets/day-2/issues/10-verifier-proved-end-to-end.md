@@ -25,7 +25,7 @@
 
 ## Docs
 
-- **herald Card** (`cards/herald.md`, private): how to run the Verifier, the exit codes, where Evidence goes, the setup a worktree needs, the scrubbed-copy refresh, the known-failures list and the gaps report.
+- **herald Card** (`cards/herald.md`, private): how to run the Verifier, the exit codes, where Evidence goes, the setup a worktree needs, the known-failures list and the gaps report.
 - **AGENTS.md:** move "Verifier" from the stub list to "Built so far" (the Gate still does not run it until Day 3).
 - **Day 2 README:** progress closed; what Day 3 inherits (the Gate runs `./verify`, `VERIFY_BASE` = `GUILD_BASE`, `VERIFY_EVIDENCE_DIR` = `evidence/<ticket>/`).
 

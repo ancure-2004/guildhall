@@ -36,6 +36,6 @@ After ticket 03, an agy Builder Worker (by hand, Hydrogen Low by the Master's ch
 
 ## Where the session stopped (end of 2026-11-24)
 
-- Next session (2026-11-25): tickets 09 (step 7, load check on a scrubbed copy; the Master runs the scrubber by hand once, and approves D1-D7 first) and 10 (step 8, proved end to end, Card and AGENTS.md updated), then Day 3.
+- Next session (2026-11-25): tickets 09 (step 7, load check on generated fake data; rewritten 2026-11-25, the Master dropped the scrubbed copy) and 10 (step 8, proved end to end, Card and AGENTS.md updated), then Day 3.
 - The Master merges the herald branches after ticket 10 (`fix/e2e-seed` holds everything).
 - herald Requests found today, waiting for the Master: the add-lead 422 bug (unparks `global.lead-add`), the Master's real name hardcoded as the default profile (before open-sourcing), the unreachable Settings page, the problem report with no opener, naming mismatches, unused Cockpit files, the outdated `docs/project-specs.md`.

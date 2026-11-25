@@ -17,6 +17,8 @@ import { failureLine, gateReport, planningMiss, runGate, type Failure } from "./
 import { appendOutcome, attemptDir, writeGateReport, writeRunnerLive, writeWorkerLog, type RunnerLive } from "./runner-state.ts";
 import { addWorktree, branchExists, exec, inheritedEnv, mainCommit, runSetup } from "./runner-steps.ts";
 import { readTicket, type TicketHeader } from "./ticket.ts";
+import { configFile } from "./config.ts";
+import { readTurns, turnBudget } from "./turn-budget.ts";
 
 /** The note a Ticket that passed the Gate is held with, until the Reviewer and PRs exist (Day 4). */
 const PASSED_NOTE = "Gate passed; Reviewer and PR come on Day 4";
@@ -27,8 +29,8 @@ export const STOPPED_REASON = "the Runner stopped while this Ticket was in fligh
 /** Added to a Blocked reason when every Attempt was a planning miss (red-on-base, or the Verifier after the Seam tests passed). */
 const PLANNING_FLAG = "; likely a planning mistake: check the Seam";
 
-/** How one Ticket ended: its state, the reason, every Verifier exit code in order, and the Attempts started. */
-export type Finish = { state: "held" | "blocked"; reason: string; verifierExits: number[]; attempts: number };
+/** How one Ticket ended: its state, the reason, every Verifier exit code in order, the Attempts started, and the turns its Workers used. */
+export type Finish = { state: "held" | "blocked"; reason: string; verifierExits: number[]; attempts: number; turns: number };
 
 /** The Ticket's role and model, once its file is read (empty when it never was). */
 export type Seen = { role: string; model: string };
@@ -36,7 +38,7 @@ export type Seen = { role: string; model: string };
 /** What one Ticket's run needs from the Runner: the Adapter, the Attempts per Ticket, and the live state the Verifier queue lists waiting Tickets in. */
 export type Settings = { adapter: string; attempts: number; live: RunnerLive };
 
-export const blocked = (reason: string, verifierExits: number[] = [], attempts = 0): Finish => ({ state: "blocked", reason, verifierExits, attempts });
+export const blocked = (reason: string, verifierExits: number[] = [], attempts = 0, turns = 0): Finish => ({ state: "blocked", reason, verifierExits, attempts, turns });
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
@@ -90,6 +92,7 @@ async function work(item: Item, header: TicketHeader, settings: Settings, say: (
   const verifierExits: number[] = [];
   let failure: Failure | undefined;
   const planningMisses: boolean[] = [];
+  let turns = 0;
   for (let attempt = 1; ; attempt++) {
     say(`attempt ${attempt} of ${settings.attempts}`);
     const dir = attemptDir(id, attempt);
@@ -104,14 +107,18 @@ async function work(item: Item, header: TicketHeader, settings: Settings, say: (
       GUILD_PLAYBOOK: header.playbook,
       GUILD_STATE: join(dir, "state"),
       GUILD_ATTEMPT: String(attempt),
+      GUILD_CONFIG: configFile(),
     };
     if (failure) env.GUILD_GATE_REPORT = writeGateReport(id, attempt, gateReport(id, attempt - 1, failure));
     mkdirSync(join(dir, "state"), { recursive: true });
 
     const worker = await exec(settings.adapter, [], worktree, env);
     writeWorkerLog(id, attempt, worker.output);
-    if (worker.error !== undefined) return blocked(`the Adapter could not start: ${worker.error}`, verifierExits, attempt);
+    if (worker.error !== undefined) return blocked(`the Adapter could not start: ${worker.error}`, verifierExits, attempt, turns);
     say(`Worker ${worker.status !== null ? `exited ${worker.status}` : `ended by ${worker.signal}`}`);
+    const budget = readTurns(join(dir, "state"));
+    turns += budget.used;
+    if (budget.hardStopped) return blocked(`too big, split it: the Worker hit the ${turnBudget().turns.stop}-turn hard stop`, verifierExits, attempt, turns);
 
     const evidence = join(evidenceDir(), id, `attempt-${attempt}`);
     const gate = await runGate(
@@ -120,14 +127,14 @@ async function work(item: Item, header: TicketHeader, settings: Settings, say: (
       say,
       () => enterVerifierQueue(id, settings.live),
     );
-    if (gate.kind === "passed") return { state: "held", reason: PASSED_NOTE, verifierExits, attempts: attempt };
-    if (gate.kind === "blocked") return blocked(gate.reason, verifierExits, attempt);
+    if (gate.kind === "passed") return { state: "held", reason: PASSED_NOTE, verifierExits, attempts: attempt, turns };
+    if (gate.kind === "blocked") return blocked(gate.reason, verifierExits, attempt, turns);
     failure = gate.failure;
     planningMisses.push(planningMiss(failure, header.seamTests));
     say(`attempt ${attempt} failed at ${failureLine(failure)}`);
     if (attempt === settings.attempts) {
       const flag = planningMisses.every(Boolean) ? PLANNING_FLAG : "";
-      return blocked(`${settings.attempts} Attempts failed; last: ${failureLine(failure)}; Evidence: ${homePath(evidence)}${flag}`, verifierExits, attempt);
+      return blocked(`${settings.attempts} Attempts failed; last: ${failureLine(failure)}; Evidence: ${homePath(evidence)}${flag}`, verifierExits, attempt, turns);
     }
   }
 }
@@ -154,6 +161,7 @@ export function recordEnd(item: Item, finish: Finish, seen: Seen): void {
       model: seen.model,
       attempts: finish.attempts,
       verifierExits: finish.verifierExits,
+      turns: finish.turns,
       state: finish.state,
       reason: finish.reason + failure,
     });

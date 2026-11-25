@@ -31,6 +31,8 @@ export type Outcome = {
   attempts: number;
   /** One per Verifier run, re-runs included, in order; -1: ended by a signal. */
   verifierExits: number[];
+  /** Tool calls the Workers made, summed over every Attempt (the turn budget). */
+  turns: number;
   state: "held" | "blocked";
   reason: string;
 };

@@ -3,11 +3,13 @@
  * and deny any shell command that reaches for the Backlog or the Rails.
  * Answers agy's PreToolUse contract: {"decision":"allow"|"deny","reason":...}.
  * Every answer carries a decision: agy reads one without it as deny (ticket 12).
- * `allow` approves without asking, which headless Workers need anyway.
+ * `allow` approves without asking, which headless Workers need anyway. Each call is also one
+ * turn of the Worker's budget, and past turns.stop every call is denied (turn-budget.ts).
  */
 import { judgeWrite } from "./allowed-files.ts";
 import type { HookInput } from "./input.ts";
 import type { HookOutput } from "./index.ts";
+import { budgetDir, spentReason } from "../turn-budget.ts";
 import { shellCommand, writeTargets } from "./tool-call.ts";
 
 /** `name` as a whole path component or argument: `x/name/y`, `~/name`, `"name"`, `name;`. */
@@ -44,7 +46,14 @@ const DENIED_COMMANDS: Array<{ pattern: RegExp; reason: string }> = [
 
 const ALLOW: HookOutput = { decision: "allow" };
 
+/**
+ * Every call is a turn, denied ones too; past turns.stop every tool is denied (turn-budget.ts).
+ * Runs before the Role's checks, so a spent budget stops every tool, shell commands included.
+ */
 export function preToolUse(input: HookInput): HookOutput {
+  const dir = budgetDir();
+  const spent = dir === undefined ? undefined : spentReason(dir);
+  if (spent !== undefined) return { decision: "deny", reason: spent };
   if (!input.toolCall) return ALLOW;
   const command = shellCommand(input.toolCall);
   if (command !== undefined) {

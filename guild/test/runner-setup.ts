@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createFixtureProject, makeDiff, runGuild, stubAdapterCommand, tempDir, type FixtureProject, type GuildResult } from "./harness.ts";
 
@@ -128,4 +128,34 @@ export function tasksAxi(file: string, ...args: string[]): void {
     env: { ...process.env, HOME: tempDir("ta-home-") },
   });
   assert.equal(r.status, 0, r.stderr + r.stdout);
+}
+
+/** The Project's ./verify sleeps for `seconds` and first writes its pid to the Attempt's Evidence folder (verify.pid); committed to main, so the worktrees have it. */
+export function sleepyVerifier(t: Run, seconds: number): void {
+  t.fixture.write("verify", `#!/bin/sh\necho $$ > "$VERIFY_EVIDENCE_DIR/verify.pid"\nsleep ${seconds}\n`);
+  chmodSync(join(t.fixture.dir, "verify"), 0o755);
+  t.fixture.git("add", "-A");
+  t.fixture.git("commit", "-q", "-m", "sleepy verifier");
+}
+
+/** The Verifier queue's lock file in a test's state folder. */
+export const lockFile = (t: Run): string => join(t.state, "verifier-queue.json");
+
+/** Plant a Verifier queue lock, as a Runner (or a crashed one) would have left it. */
+export function plantLock(t: Run, lock: { pid: number; ticket: string; since: string }): void {
+  mkdirSync(t.state, { recursive: true });
+  writeFileSync(lockFile(t), JSON.stringify(lock) + "\n");
+}
+
+/** Kill the process group (else the process) whose pid a test recorded in a file, so a failing test leaves nothing behind. */
+export function killRecorded(pidFile: string): void {
+  if (!existsSync(pidFile)) return;
+  const pid = Number(readFileSync(pidFile, "utf8"));
+  for (const target of [-pid, pid]) {
+    try {
+      process.kill(target, "SIGKILL");
+    } catch {
+      continue;
+    }
+  }
 }

@@ -1,7 +1,7 @@
 /** `guild today`: the day's Requests and Tickets by Project, with the Runner's live state first. */
 import type { Command } from "./cli.ts";
 import { guarded, listItems } from "./backlog.ts";
-import { runnerLine, verifierLines } from "./runner-state.ts";
+import { runnerLine, verifierLines } from "./runner-status.ts";
 
 function today(): number {
   /** Active = everything not done: in flight, queued, blocked and held. */

@@ -5,23 +5,23 @@
  * It returns when no Ticket is in flight and none is left to start.
  */
 import type { Item } from "./backlog.ts";
-import { runTicket, type Settings } from "./runner-ticket.ts";
-import { interrupted } from "./runner-workers.ts";
+import { errorMessage } from "./errors.ts";
+import { runTicket, type RunOptions } from "./runner-ticket.ts";
+import { interrupted } from "./process-group.ts";
 import { queuedTickets } from "./tickets.ts";
 
-const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 /** One Ticket's run, whose own errors are printed and never reach the loop. */
-async function runOne(item: Item, settings: Settings): Promise<void> {
+async function runOne(item: Item, options: RunOptions): Promise<void> {
   try {
-    await runTicket(item, settings);
+    await runTicket(item, options);
   } catch (err) {
-    console.error(`${item.id}: could not finish: ${message(err)}`);
+    console.error(`${item.id}: could not finish: ${errorMessage(err)}`);
   }
 }
 
 /** Run the queued Tickets, up to `workers` at once, until none is left to start and none is in flight. */
-export async function runPool(settings: Settings, workers: number, only: string | undefined): Promise<void> {
+export async function runPool(options: RunOptions, workers: number, only: string | undefined): Promise<void> {
   const tried = new Set<string>();
   const running = new Map<string, Promise<void>>();
   for (;;) {
@@ -31,7 +31,7 @@ export async function runPool(settings: Settings, workers: number, only: string 
       tried.add(next.id);
       running.set(
         next.id,
-        runOne(next, settings).finally(() => running.delete(next.id)),
+        runOne(next, options).finally(() => running.delete(next.id)),
       );
     }
     if (running.size === 0) return;

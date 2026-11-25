@@ -9,18 +9,30 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { errorMessage } from "./errors.ts";
 import { asObject, readJson } from "./json.ts";
+import { interrupted, stopGroup, trackGroup, untrackGroup } from "./process-group.ts";
 import { stateDir } from "./state.ts";
 
 /** What a program did: its exit status (or the signal that ended it), its output (stdout, then stderr), and why it could not start. */
-export type Exec = { status: number | null; signal: string | null; output: string; error?: string };
+export type Exec = { status: number | null; signal: string | null; output: string; error?: string; timedOut?: number };
+
+/** How long one Gate step that runs Project code may run before its process group is stopped: 30 minutes. */
+export const GATE_STEP_TIMEOUT_MS = 30 * 60_000;
+
+/** The Gate step timeout: GATE_STEP_TIMEOUT_MS, or GUILD_GATE_STEP_TIMEOUT_MS (tests only) when it is a number of milliseconds. */
+export function gateStepTimeoutMs(): number {
+  const raw = process.env.GUILD_GATE_STEP_TIMEOUT_MS;
+  const ms = raw === undefined ? Number.NaN : Number(raw);
+  return Number.isFinite(ms) && ms >= 0 ? ms : GATE_STEP_TIMEOUT_MS;
+}
 
 /**
- * How to run a program (exec): `detached` gives it its own process group (a Worker's children go with
- * it); `log` receives every piece of its output as it arrives (a file, for a Worker or a Verifier run);
- * `onSpawn` gets its child once it has started.
+ * How to run a program (exec): `detached` gives it its own process group, so a stop takes its children too; a
+ * `timeoutMs` implies that (the timeout stops the group). `log` receives every piece of its output as it
+ * arrives (a file, for a Worker or a Verifier run); `onSpawn` gets its child once it has started.
  */
-export type ExecOptions = { detached?: boolean; log?: (text: string) => void; onSpawn?: (child: ChildProcess) => void };
+export type ExecOptions = { detached?: boolean; timeoutMs?: number; log?: (text: string) => void; onSpawn?: (child: ChildProcess) => void };
 
 /** Characters of each output stream kept in memory (the last ones): what a Gate report quotes, 1 MB at most. */
 export const KEEP_OUTPUT = 1024 * 1024;
@@ -32,22 +44,39 @@ const keepTail = (kept: string, piece: string): string => {
 };
 
 /**
- * Run a program to its end, in `cwd`, with `env`. Never rejects: a program that cannot start
- * says why in `error`. Its stdin is empty. Its output goes to `opts.log` as it arrives; `output`
- * keeps only the last KEEP_OUTPUT characters of each stream (stdout, then stderr).
+ * Run a program to its end, in `cwd`, with `env`. Never rejects: a program that cannot start says why in
+ * `error`, and a group-run program is not started at all once guild run is interrupted. Its stdin is empty.
+ * Its output goes to `opts.log` as it arrives; `output` keeps only the last KEEP_OUTPUT characters of each
+ * stream (stdout, then stderr). At `timeoutMs` its group is stopped and `timedOut` says how long was allowed.
  */
 export function exec(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, opts: ExecOptions = {}): Promise<Exec> {
   return new Promise((done) => {
-    let child: ChildProcess;
-    try {
-      child = spawn(file, args, { cwd, env, detached: opts.detached, stdio: ["ignore", "pipe", "pipe"] });
-    } catch (err) {
-      done({ status: null, signal: null, output: "", error: err instanceof Error ? err.message : String(err) });
+    const group = opts.detached === true || opts.timeoutMs !== undefined;
+    if (group && interrupted()) {
+      done({ status: null, signal: null, output: "", error: "guild run was interrupted" });
       return;
     }
+    let child: ChildProcess;
+    try {
+      child = spawn(file, args, { cwd, env, detached: group, stdio: ["ignore", "pipe", "pipe"] });
+    } catch (err) {
+      done({ status: null, signal: null, output: "", error: errorMessage(err) });
+      return;
+    }
+    if (group) trackGroup(child);
     opts.onSpawn?.(child);
     let stdout = "";
     let stderr = "";
+    let fired = false;
+    const timer = opts.timeoutMs === undefined ? undefined : setTimeout(() => {
+      fired = true;
+      if (child.pid !== undefined) void stopGroup(child.pid);
+    }, opts.timeoutMs);
+    const finish = (result: Exec) => {
+      clearTimeout(timer);
+      if (group) untrackGroup(child);
+      done(fired && opts.timeoutMs !== undefined ? { ...result, timedOut: opts.timeoutMs } : result);
+    };
     child.stdout?.setEncoding("utf8").on("data", (d: string) => {
       stdout = keepTail(stdout, d);
       opts.log?.(d);
@@ -56,8 +85,8 @@ export function exec(file: string, args: string[], cwd: string, env: NodeJS.Proc
       stderr = keepTail(stderr, d);
       opts.log?.(d);
     });
-    child.on("error", (err) => done({ status: null, signal: null, output: stdout + stderr, error: err.message }));
-    child.on("close", (status, signal) => done({ status, signal, output: stdout + stderr }));
+    child.on("error", (err) => finish({ status: null, signal: null, output: stdout + stderr, error: err.message }));
+    child.on("close", (status, signal) => finish({ status, signal, output: stdout + stderr }));
   });
 }
 
@@ -69,8 +98,12 @@ export function inheritedEnv(): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(GUILD|VERIFY)_/.test(key)));
 }
 
-/** One line for a failed program: "exit 3", "signal SIGKILL", or why it could not start. */
+/** A timeout's span as the Gate reports it: "30 min" for whole minutes, else milliseconds. */
+const span = (ms: number): string => (ms % 60_000 === 0 ? `${ms / 60_000} min` : `${ms} ms`);
+
+/** One line for a failed program: "exit 3", "signal SIGKILL", "timed out after 30 min", or why it could not start. */
 export function howItEnded(e: Exec): string {
+  if (e.timedOut !== undefined) return `timed out after ${span(e.timedOut)}`;
   if (e.error !== undefined) return e.error;
   return e.status !== null ? `exit ${e.status}` : `signal ${e.signal ?? "unknown"}`;
 }

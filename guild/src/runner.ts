@@ -1,32 +1,59 @@
 /**
  * `guild run [<ticket-id>]` (ADR 0002, ADR 0007; docs/tickets/day-3 tickets 03, 04 and 07): the Runner.
- * One Runner runs on the machine at a time (runner.json names it). It keeps up to config.workers
- * queued Tickets in flight (runner-pool.ts), each on its own worktree and branch from the Project's main
- * (runner-ticket.ts): the setup command, the Worker hooks, then Attempts, each a fresh Worker and the Gate
- * (runner-gate.ts). The Gate's Project-code steps wait in the Verifier queue (runner-queue.ts). A Ticket left
- * in flight by a Runner that stopped is Blocked when the next `guild run` starts. Interrupting it (SIGINT or
- * SIGTERM) stops its running Workers' process groups first (runner-workers.ts).
+ * One Runner runs on the machine at a time: it claims runner.json exclusively before anything else, and
+ * refuses when a live one holds it. It keeps up to config.workers queued Tickets in flight (runner-pool.ts),
+ * each on its own worktree and branch from the Project's main (runner-ticket.ts): the setup command, the
+ * Worker hooks, then Attempts, each a fresh Worker and the Gate (runner-gate.ts). The Gate's Project-code
+ * steps wait in the Verifier queue (runner-queue.ts). Only after the claim, a Ticket left in flight by a
+ * Runner that stopped is Blocked. Interrupting it (SIGINT or SIGTERM) stops every running process group
+ * first (process-group.ts), and starts nothing new.
  */
 import { resolve } from "node:path";
 import type { Command } from "./cli.ts";
 import { readConfig } from "./config.ts";
+import { errorMessage } from "./errors.ts";
 import { HOME_ROOT } from "./home-root.ts";
-import { removeRunnerLive, runningSince, writeRunnerLive, type RunnerLive } from "./runner-state.ts";
+import { stopAllGroups } from "./process-group.ts";
+import { claimRunner, removeRunnerLive, type RunnerLive } from "./runner-state.ts";
+import { clock } from "./runner-status.ts";
 import { runPool } from "./runner-pool.ts";
-import { stopAllWorkers } from "./runner-workers.ts";
 import { blocked, recordEnd, STOPPED_REASON, type Seen } from "./runner-ticket.ts";
 import { inFlightTickets, queuedTickets } from "./tickets.ts";
 import { readTicket } from "./ticket.ts";
 
-const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-
-/** Block each Ticket left in flight by a Runner that stopped (no live Runner now). */
+/** Block each Ticket left in flight by a Runner that stopped (called only after this Runner claimed runner.json). */
 function recoverStranded(): void {
   for (const item of inFlightTickets()) {
     const header = readTicket(resolve(HOME_ROOT, item.body));
     const seen: Seen = typeof header === "string" ? { role: "", model: "" } : { role: header.role, model: header.model };
     console.log(`${item.id}: blocked - ${STOPPED_REASON}`);
     recordEnd(item, blocked(STOPPED_REASON), seen);
+  }
+}
+
+/** Run the queued Tickets (or the one named) as this Runner, after its claim; the claim is released at the end. */
+async function runClaimed(live: RunnerLive, options: { adapter: string; attempts: number; workers: number }, only: string | undefined): Promise<number> {
+  const onSignal = (signal: NodeJS.Signals) => {
+    console.error(`guild run: ${signal}: stopping the running processes; the next guild run Blocks the Tickets they held`);
+    void stopAllGroups().then(() => {
+      removeRunnerLive();
+      process.exit(signal === "SIGINT" ? 130 : 143);
+    });
+  };
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
+  try {
+    recoverStranded();
+    if (queuedTickets().length === 0) {
+      console.log("Nothing queued.");
+      return 0;
+    }
+    await runPool({ adapter: options.adapter, attempts: options.attempts, live }, options.workers, only);
+    return 0;
+  } finally {
+    removeRunnerLive();
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
   }
 }
 
@@ -40,11 +67,6 @@ async function runQueued(args: string[]): Promise<number> {
     console.error(`guild run: ${config}`);
     return 1;
   }
-  const running = runningSince();
-  if (running !== undefined) {
-    console.error(`guild run: a Runner is already running since ${running.since} (pid ${running.pid}); wait for it or stop it`);
-    return 1;
-  }
   const adapter = process.env.GUILD_ADAPTER;
   if (!adapter) {
     console.error("guild run: no Adapter yet: the real agy Adapter comes in Day 3 ticket 11; set GUILD_ADAPTER");
@@ -55,31 +77,13 @@ async function runQueued(args: string[]): Promise<number> {
     console.error(`guild run: ${only} is not a queued Ticket (see guild today)`);
     return 1;
   }
-  recoverStranded();
-  if (queuedTickets().length === 0) {
-    console.log("Nothing queued.");
-    return 0;
-  }
-
   const live: RunnerLive = { pid: process.pid, startedAt: new Date().toISOString(), inFlight: [], waiting: [] };
-  writeRunnerLive(live);
-  const onSignal = (signal: NodeJS.Signals) => {
-    console.error(`guild run: ${signal}: stopping the running Workers; the next guild run Blocks the Tickets they held`);
-    void stopAllWorkers().then(() => {
-      removeRunnerLive();
-      process.exit(signal === "SIGINT" ? 130 : 143);
-    });
-  };
-  process.once("SIGINT", onSignal);
-  process.once("SIGTERM", onSignal);
-  try {
-    await runPool({ adapter, attempts: config.attempts, live }, config.workers, only);
-  } finally {
-    removeRunnerLive();
-    process.off("SIGINT", onSignal);
-    process.off("SIGTERM", onSignal);
+  const held = claimRunner(live);
+  if (held !== undefined) {
+    console.error(`guild run: a Runner is already running since ${clock(held.startedAt)} (pid ${held.pid}); wait for it or stop it`);
+    return 1;
   }
-  return 0;
+  return runClaimed(live, { adapter, attempts: config.attempts, workers: config.workers }, only);
 }
 
 export const runCommand: Command = {
@@ -90,7 +94,7 @@ export const runCommand: Command = {
     try {
       return await runQueued(args);
     } catch (err) {
-      console.error(`guild run: ${message(err)}`);
+      console.error(`guild run: ${errorMessage(err)}`);
       return 1;
     }
   },

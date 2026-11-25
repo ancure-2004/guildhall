@@ -13,7 +13,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { changedFiles } from "./gate.ts";
 import { copyIntoBaseCheckout, removeBaseFolder } from "./runner-state.ts";
-import { exec, howItEnded, inheritedEnv, runSetup } from "./runner-steps.ts";
+import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, runSetup } from "./runner-steps.ts";
 
 /** The step a Seam test that fails on the branch is reported at. */
 export const SEAM_STEP = "Seam tests";
@@ -51,9 +51,9 @@ export function isTestPath(path: string): boolean {
   return name === "conftest.py" || /^test_.*\.py$/.test(name) || /_test\.py$/.test(name) || /\.(test|spec)\./.test(name);
 }
 
-/** One Seam test command, as `sh -c <command>` in `cwd`, with the Runner's environment minus its GUILD_* and VERIFY_* keys. */
+/** One Seam test command, as `sh -c <command>` in `cwd`, with the Runner's environment minus its GUILD_* and VERIFY_* keys, in its own group with the Gate step timeout. */
 function runCommand(command: string, cwd: string) {
-  return exec("sh", ["-c", command], cwd, inheritedEnv());
+  return exec("sh", ["-c", command], cwd, inheritedEnv(), { detached: true, timeoutMs: gateStepTimeoutMs() });
 }
 
 /** Step 2: each Seam test exits 0 on the branch, in order; the first that does not ends the step with its output. */

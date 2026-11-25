@@ -14,7 +14,7 @@ import { judgeCheckout } from "./gate.ts";
 import { findSwitchedOffChecks } from "./gate-switched-off.ts";
 import { judgeSeams, RED_STEP, type SeamStep } from "./gate-seams.ts";
 import { appendLog, closeLog, openVerifyLog } from "./runner-state.ts";
-import { exec, howItEnded, inheritedEnv, type Exec } from "./runner-steps.ts";
+import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, type Exec } from "./runner-steps.ts";
 
 /** The step a scope or lint refusal fails an Attempt at. */
 export const SCOPE_STEP = "allowed files and lint";
@@ -74,7 +74,7 @@ async function verify(input: GateInput, exits: number[], runNumber: number): Pro
     ...inheritedEnv(),
     VERIFY_BASE: input.base,
     VERIFY_EVIDENCE_DIR: `${input.evidence}/`,
-  }, { log: (text) => appendLog(log, text) });
+  }, { log: (text) => appendLog(log, text), detached: true, timeoutMs: gateStepTimeoutMs() });
   closeLog(log, `\n== Verifier run ${runNumber} (${howItEnded(e)}) ==\n`);
   exits.push(e.status ?? -1);
   return e;
@@ -82,17 +82,17 @@ async function verify(input: GateInput, exits: number[], runNumber: number): Pro
 
 /**
  * Judge one Attempt's checkout, cheapest step first. `exits` collects every Verifier exit code
- * in order, re-runs included; `say` prints each Verifier step as it happens; `enterQueue` waits for
+ * in order, re-runs included; `say` prints each Verifier step as it happens; `waitForVerifier` waits for
  * the Verifier queue and resolves with its release, taken before any step that runs Project code.
  */
-export async function runGate(input: GateInput, exits: number[], say: (line: string) => void, enterQueue: () => Promise<() => void>): Promise<GateResult> {
+export async function runGate(input: GateInput, exits: number[], say: (line: string) => void, waitForVerifier: () => Promise<() => void>): Promise<GateResult> {
   const verdict = judgeCheckout({ ticket: input.ticket, role: input.role, projectDir: input.worktree, base: input.base });
   if (verdict.status === "not checked") return { kind: "blocked", reason: verdict.reason };
   if (verdict.status === "refused") return { kind: "failed", failure: { step: SCOPE_STEP, reason: verdict.reason } };
   const switched = findSwitchedOffChecks(input.worktree, input.base, input.role);
   if (switched !== undefined) return { kind: "failed", failure: { step: SWITCHED_OFF_STEP, reason: switched } };
 
-  const release = await enterQueue();
+  const release = await waitForVerifier();
   try {
     return await projectSteps(input, exits, say);
   } finally {

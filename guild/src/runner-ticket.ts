@@ -17,7 +17,9 @@ import { enterVerifierQueue } from "./runner-queue.ts";
 import { failureLine, gateReport, planningMiss, runGate, type Failure } from "./runner-gate.ts";
 import { appendLog, appendOutcome, attemptDir, closeLog, openWorkerLog, writeGateReport, writeRunnerLive, type RunnerLive } from "./runner-state.ts";
 import { addWorktree, branchExists, inheritedEnv, mainCommit, runSetup } from "./runner-steps.ts";
-import { interrupted, runWorker } from "./runner-workers.ts";
+import { interrupted } from "./process-group.ts";
+import { runWorker } from "./runner-workers.ts";
+import { errorMessage } from "./errors.ts";
 import { readTicket, type TicketHeader } from "./ticket.ts";
 import { configFile } from "./config.ts";
 import { readTurns, turnBudget } from "./turn-budget.ts";
@@ -38,11 +40,10 @@ export type Finish = { state: "held" | "blocked"; reason: string; verifierExits:
 export type Seen = { role: string; model: string };
 
 /** What one Ticket's run needs from the Runner: the Adapter, the Attempts per Ticket, and the live state the Verifier queue lists waiting Tickets in. */
-export type Settings = { adapter: string; attempts: number; live: RunnerLive };
+export type RunOptions = { adapter: string; attempts: number; live: RunnerLive };
 
 export const blocked = (reason: string, verifierExits: number[] = [], attempts = 0, turns = 0): Finish => ({ state: "blocked", reason, verifierExits, attempts, turns });
 
-const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 /** $GUILD_PROJECTS_DIR, else the Home's projects/. */
 function projectsDir(): string {
@@ -66,13 +67,13 @@ function writeHooks(worktree: string): string | undefined {
   try {
     writeAgyWorkerHooks({ homeRoot: HOME_ROOT }, worktree, log);
   } catch (err) {
-    return message(err);
+    return errorMessage(err);
   }
   return log.conflicts[0];
 }
 
 /** One Ticket from start to finish: the worktree, then its Attempts (a Worker, then the Gate each). Says each step as it goes. */
-async function work(item: Item, header: TicketHeader, settings: Settings, say: (line: string) => void): Promise<Finish> {
+async function work(item: Item, header: TicketHeader, options: RunOptions, say: (line: string) => void): Promise<Finish> {
   const id = item.id;
   const ticketFile = resolve(HOME_ROOT, item.body);
   const projectDir = join(projectsDir(), header.project);
@@ -96,7 +97,7 @@ async function work(item: Item, header: TicketHeader, settings: Settings, say: (
   const planningMisses: boolean[] = [];
   let turns = 0;
   for (let attempt = 1; ; attempt++) {
-    say(`attempt ${attempt} of ${settings.attempts}`);
+    say(`attempt ${attempt} of ${options.attempts}`);
     const dir = attemptDir(id, attempt);
     const env: NodeJS.ProcessEnv = {
       ...inheritedEnv(),
@@ -115,7 +116,7 @@ async function work(item: Item, header: TicketHeader, settings: Settings, say: (
     mkdirSync(join(dir, "state"), { recursive: true });
 
     const log = openWorkerLog(id, attempt);
-    const worker = await runWorker(settings.adapter, worktree, env, join(dir, "state"), (text) => appendLog(log, text)).finally(() => closeLog(log));
+    const worker = await runWorker(options.adapter, worktree, env, join(dir, "state"), (text) => appendLog(log, text)).finally(() => closeLog(log));
     if (interrupted()) return blocked(STOPPED_REASON, verifierExits, attempt, turns);
     if (worker.error !== undefined) return blocked(`the Adapter could not start: ${worker.error}`, verifierExits, attempt, turns);
     say(`Worker ${worker.status !== null ? `exited ${worker.status}` : `ended by ${worker.signal}`}`);
@@ -128,16 +129,17 @@ async function work(item: Item, header: TicketHeader, settings: Settings, say: (
       { ticket: id, project: header.project, role: header.role, worktree, base, evidence, records: dir, seamTests: header.seamTests, redOnBase: header.redOnBase },
       verifierExits,
       say,
-      () => enterVerifierQueue(id, settings.live),
+      () => enterVerifierQueue(id, options.live),
     );
+    if (interrupted()) return blocked(STOPPED_REASON, verifierExits, attempt, turns);
     if (gate.kind === "passed") return { state: "held", reason: PASSED_NOTE, verifierExits, attempts: attempt, turns };
     if (gate.kind === "blocked") return blocked(gate.reason, verifierExits, attempt, turns);
     failure = gate.failure;
     planningMisses.push(planningMiss(failure, header.seamTests));
     say(`attempt ${attempt} failed at ${failureLine(failure)}`);
-    if (attempt === settings.attempts) {
+    if (attempt === options.attempts) {
       const flag = planningMisses.every(Boolean) ? PLANNING_FLAG : "";
-      return blocked(`${settings.attempts} Attempts failed; last: ${failureLine(failure)}; Evidence: ${homePath(evidence)}${flag}`, verifierExits, attempt, turns);
+      return blocked(`${options.attempts} Attempts failed; last: ${failureLine(failure)}; Evidence: ${homePath(evidence)}${flag}`, verifierExits, attempt, turns);
     }
   }
 }
@@ -153,7 +155,7 @@ export function recordEnd(item: Item, finish: Finish, seen: Seen): void {
     if (finish.state === "held") holdTicket(item.id, PASSED_HOLD, finish.reason);
     else holdTicket(item.id, BLOCKED_HOLD, `Blocked: ${finish.reason}`);
   } catch (err) {
-    failure = `; recording the end failed: ${message(err)}`;
+    failure = `; recording the end failed: ${errorMessage(err)}`;
   }
   try {
     appendOutcome({
@@ -169,7 +171,7 @@ export function recordEnd(item: Item, finish: Finish, seen: Seen): void {
       reason: finish.reason + failure,
     });
   } catch (err) {
-    console.error(`${item.id}: could not write the outcome line: ${message(err)}`);
+    console.error(`${item.id}: could not write the outcome line: ${errorMessage(err)}`);
   }
 }
 
@@ -177,9 +179,9 @@ export function recordEnd(item: Item, finish: Finish, seen: Seen): void {
  * Work one Ticket: start it, run it, record its end. Its id leaves runner.json's in-flight list
  * when it ends, even when recording fails.
  */
-export async function runTicket(item: Item, settings: Settings): Promise<void> {
+export async function runTicket(item: Item, options: RunOptions): Promise<void> {
   const id = item.id;
-  const live = settings.live;
+  const live = options.live;
   const say = (line: string) => console.log(`${id}: ${line}`);
   const seen: Seen = { role: "", model: "" };
   startTicket(id);
@@ -194,10 +196,10 @@ export async function runTicket(item: Item, settings: Settings): Promise<void> {
     } else {
       seen.role = header.role;
       seen.model = header.model;
-      finish = await work(item, header, settings, say);
+      finish = await work(item, header, options, say);
     }
   } catch (err) {
-    finish = blocked(`the Runner failed: ${message(err)}`);
+    finish = blocked(`the Runner failed: ${errorMessage(err)}`);
   }
 
   /** After an interrupt nothing is recorded: the Ticket stays in flight, and the next guild run Blocks it. */

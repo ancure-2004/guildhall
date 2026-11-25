@@ -23,11 +23,15 @@ export function budgetDir(): string | undefined {
   return process.env.GUILD_STATE ? stateDir() : undefined;
 }
 
-/** The turn budget from guild.config.json; a refused file is said on stderr and the defaults are used. */
+/** Whether the refused-config line was already printed in this process. */
+let refusalSaid = false;
+
+/** The turn budget from guild.config.json; a refused file is said on stderr (once per process) and the defaults are used. */
 export function turnBudget(): Config {
   const config = readConfig();
   if (typeof config !== "string") return config;
-  console.error(`guild: ${config}; the turn budget uses the defaults`);
+  if (!refusalSaid) console.error(`guild: ${config}; the turn budget uses the defaults`);
+  refusalSaid = true;
   return DEFAULT_CONFIG;
 }
 

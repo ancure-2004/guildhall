@@ -3,9 +3,10 @@
  * runner.json (live state while `guild run` works), outcomes.jsonl (one line per
  * finished Ticket), verifier-queue.json (the lock the Verifier queue holds, runner-queue.ts),
  * each Attempt's worker.log (streamed as the Worker writes) and gate-report.md under state/runs/, the copies
- * a red-on-base checkout gets (base-checkout), and its verify.log under evidence/. Also what `guild today` prints about the Runner and the Verifier queue (runnerLine, verifierLines).
+ * a red-on-base checkout gets (base-checkout), and its verify.log under evidence/. Status reads for `guild today` are in runner-status.ts.
  */
-import { appendFileSync, closeSync, copyFileSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { asObject } from "./json.ts";
 import { stateDir } from "./state.ts";
@@ -45,10 +46,103 @@ export function attemptDir(ticket: string, attempt: number): string {
   return join(stateDir(), "runs", ticket, `attempt-${attempt}`);
 }
 
-/** Write the live state (runner.json). */
+/** A file's text, or undefined when there is no such file. */
+function readText(file: string): string | undefined {
+  try {
+    return readFileSync(file, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw err;
+  }
+}
+
+/** A temporary name beside `file`, unique to this process and this call. */
+const tempName = (file: string, tag: string): string => `${file}.${tag}.${process.pid}.${randomUUID()}.tmp`;
+
+/**
+ * Create `file` with `text` as its whole content, exclusively: the text goes to a temporary file beside
+ * it, which is then linked to the name (link fails when the name exists), so no reader sees the file
+ * empty or partial. True when this call created it.
+ */
+function claimFile(file: string, text: string): boolean {
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = tempName(file, "claim");
+  writeFileSync(tmp, text);
+  try {
+    linkSync(tmp, file);
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw err;
+  } finally {
+    rmSync(tmp, { force: true });
+  }
+}
+
+/** Replace `file`'s content with `text` in one step: a temporary file renamed over the name, so no reader sees a partial file. */
+function replaceFile(file: string, text: string): void {
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = tempName(file, "write");
+  writeFileSync(tmp, text);
+  renameSync(tmp, file);
+}
+
+/**
+ * Remove a file judged stale (it read as `staleText`). It is first moved to a unique name, so a racing
+ * taker cannot remove a fresh file that took the name. When what was moved is not the stale text, a fresh
+ * claim got in first: the moved file is linked back, unless the name is taken again (then it is dropped).
+ */
+function takeOverStale(file: string, staleText: string): void {
+  const aside = tempName(file, "stale");
+  try {
+    renameSync(file, aside);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw err;
+  }
+  if (readText(aside) !== staleText) linkBack(aside, file);
+  rmSync(aside, { force: true });
+}
+
+/** Link a moved file back to its name; when the name is taken again, the moved file is dropped (the name keeps its file). */
+function linkBack(moved: string, file: string): void {
+  try {
+    linkSync(moved, file);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+  }
+}
+
+/** The live state as runner.json holds it: one line of JSON. */
+const runnerText = (live: RunnerLive): string => JSON.stringify(live) + "\n";
+
+/** Write the live state (runner.json), replacing it in one step so `guild today` never reads a partial file. */
 export function writeRunnerLive(live: RunnerLive): void {
-  mkdirSync(stateDir(), { recursive: true });
-  writeFileSync(runnerFile(), JSON.stringify(live) + "\n");
+  replaceFile(runnerFile(), runnerText(live));
+}
+
+/**
+ * Claim the Runner by creating runner.json exclusively: undefined when this Runner now holds it, else the
+ * live Runner that holds it. A stale runner.json (its pid is no live guild process) is taken over once, and
+ * the claim is tried again. Recovery of stranded Tickets runs only after a claim.
+ */
+export function claimRunner(live: RunnerLive): RunnerLive | undefined {
+  for (let tries = 0; tries < 2; tries++) {
+    if (claimFile(runnerFile(), runnerText(live))) return undefined;
+    const held = liveRunner();
+    if (held !== undefined) return held;
+    breakStaleRunner();
+  }
+  throw new Error("could not claim runner.json");
+}
+
+/** Take over runner.json when the Runner its text names is no longer a live guild process. */
+function breakStaleRunner(): void {
+  const text = readText(runnerFile());
+  if (text === undefined) return;
+  const held = parseRunner(text);
+  if (held !== undefined && isLiveGuild(held.pid)) return;
+  takeOverStale(runnerFile(), text);
 }
 
 /** Remove the live state when the Runner ends. */
@@ -109,25 +203,11 @@ export function appendOutcome(outcome: Outcome): void {
   appendFileSync(join(stateDir(), "outcomes.jsonl"), JSON.stringify(outcome) + "\n");
 }
 
-/**
- * Take the Verifier queue's lock by creating verifier-queue.json exclusively (`wx`): true when
- * this call created it, false when a lock file already exists.
- */
-export function createVerifierLock(lock: VerifierLock): boolean {
-  mkdirSync(stateDir(), { recursive: true });
+/** The Verifier queue's lock from the lock file's text, or undefined when it does not parse. */
+function parseLock(text: string | undefined): VerifierLock | undefined {
+  if (text === undefined) return undefined;
   try {
-    writeFileSync(lockFile(), JSON.stringify(lock) + "\n", { flag: "wx" });
-    return true;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
-    throw err;
-  }
-}
-
-/** The Verifier queue's lock, or undefined when there is no lock file or it does not parse. */
-export function readVerifierLock(): VerifierLock | undefined {
-  try {
-    const data = asObject(JSON.parse(readFileSync(lockFile(), "utf8")) as unknown);
+    const data = asObject(JSON.parse(text) as unknown);
     const { pid, ticket, since } = data ?? {};
     if (typeof pid !== "number" || typeof ticket !== "string" || typeof since !== "string") return undefined;
     return { pid, ticket, since };
@@ -136,9 +216,29 @@ export function readVerifierLock(): VerifierLock | undefined {
   }
 }
 
-/** Release the Verifier queue's lock (or clear a stale one). */
-export function removeVerifierLock(): void {
-  rmSync(lockFile(), { force: true });
+/** Take the Verifier queue's lock: true when this call created lock file (its whole content at once, see claimFile). */
+export function createVerifierLock(lock: VerifierLock): boolean {
+  return claimFile(lockFile(), JSON.stringify(lock) + "\n");
+}
+
+/** The Verifier queue's lock, or undefined when there is no lock file or it does not parse. */
+export function readVerifierLock(): VerifierLock | undefined {
+  return parseLock(readText(lockFile()));
+}
+
+/** Take over the Verifier queue's lock when its holder is not a live guild process (or the file does not parse). */
+export function breakStaleVerifierLock(): void {
+  const text = readText(lockFile());
+  if (text === undefined) return;
+  const held = parseLock(text);
+  if (held !== undefined && isLiveGuild(held.pid)) return;
+  takeOverStale(lockFile(), text);
+}
+
+/** Release the Verifier queue's lock, but only while the lock file still names this holder (its pid and ticket). */
+export function releaseVerifierLock(lock: VerifierLock): void {
+  const held = readVerifierLock();
+  if (held?.pid === lock.pid && held.ticket === lock.ticket) rmSync(lockFile(), { force: true });
 }
 
 /** Whether a process with this pid exists (a signal 0 probe; EPERM still means it exists). */
@@ -168,50 +268,23 @@ export function isLiveGuild(pid: number): boolean {
   return pidAlive(pid) && isGuildProcess(pid);
 }
 
-/** The live Runner recorded in runner.json, or undefined when there is none or its pid is dead or not guild. */
-export function liveRunner(): RunnerLive | undefined {
+/** The Runner that runner.json's text names, or undefined when it does not parse or names no pid. */
+function parseRunner(text: string | undefined): RunnerLive | undefined {
+  if (text === undefined) return undefined;
   let data: Record<string, unknown> | undefined;
   try {
-    data = asObject(JSON.parse(readFileSync(runnerFile(), "utf8")) as unknown);
+    data = asObject(JSON.parse(text) as unknown);
   } catch {
     return undefined;
   }
   const pid = data?.pid;
-  if (typeof pid !== "number" || !isLiveGuild(pid)) return undefined;
+  if (typeof pid !== "number") return undefined;
   const list = (v: unknown) => (Array.isArray(v) ? v.filter((t): t is string => typeof t === "string") : []);
   return { pid, startedAt: typeof data?.startedAt === "string" ? data.startedAt : "", inFlight: list(data?.inFlight), waiting: list(data?.waiting) };
 }
 
-/** "HH:MM" of an ISO time, local; "?" when it does not parse. */
-function clock(iso: string): string {
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime())) return "?";
-  return `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
-}
-
-/** The start time of the live Runner, as `guild run` refuses with it ("HH:MM"), or undefined when none runs. */
-export function runningSince(): { since: string; pid: number } | undefined {
-  const live = liveRunner();
-  return live === undefined ? undefined : { since: clock(live.startedAt), pid: live.pid };
-}
-
-/** The first line of `guild today`: the Runner, when it started, and the Tickets in flight, or "not running". */
-export function runnerLine(): string {
-  const live = liveRunner();
-  if (!live) return "Runner: not running";
-  return `Runner: running since ${clock(live.startedAt)} (pid ${live.pid}), in flight: ${live.inFlight.join(", ") || "none"}`;
-}
-
-/**
- * The Verifier queue's lines for `guild today`, under the Runner line: which Ticket holds the
- * Verifier and since when, and the Tickets waiting for it. Nothing when the queue is not held
- * by a live process.
- */
-export function verifierLines(): string[] {
-  const lock = readVerifierLock();
-  if (!lock || !isLiveGuild(lock.pid)) return [];
-  const lines = [`Verifier: ${lock.ticket} since ${clock(lock.since)}`];
-  const waiting = liveRunner()?.waiting ?? [];
-  if (waiting.length > 0) lines.push(`waiting: ${waiting.join(", ")}`);
-  return lines;
+/** The live Runner recorded in runner.json, or undefined when there is none or its pid is dead or not guild. */
+export function liveRunner(): RunnerLive | undefined {
+  const live = parseRunner(readText(runnerFile()));
+  return live !== undefined && isLiveGuild(live.pid) ? live : undefined;
 }

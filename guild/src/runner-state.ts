@@ -1,11 +1,11 @@
 /**
  * The Runner's records under the state folder, and their one writer (ADR 0006):
  * runner.json (live state while `guild run` works), outcomes.jsonl (one line per
- * finished Ticket), and each Attempt's worker.log and gate-report.md under state/runs/,
- * and its verify.log under evidence/. Also what `guild today` prints about the Runner (runnerLine).
+ * finished Ticket), each Attempt's worker.log and gate-report.md under state/runs/, the copies
+ * a red-on-base checkout gets (base-checkout), and its verify.log under evidence/. Also what `guild today` prints about the Runner (runnerLine).
  */
-import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { asObject } from "./json.ts";
 import { stateDir } from "./state.ts";
 
@@ -55,6 +55,17 @@ export function writeGateReport(ticket: string, attempt: number, text: string): 
   const file = join(attemptDir(ticket, attempt), "gate-report.md");
   writeFileSync(file, text);
   return file;
+}
+
+/** Copy one file the branch changed into the red-on-base checkout (base-checkout), at the same relative path. */
+export function copyIntoBaseCheckout(checkout: string, rel: string, source: string): void {
+  mkdirSync(dirname(join(checkout, rel)), { recursive: true });
+  copyFileSync(source, join(checkout, rel));
+}
+
+/** Remove what is left of a red-on-base checkout's folder after git has removed its worktree. */
+export function removeBaseFolder(checkout: string): void {
+  rmSync(checkout, { recursive: true, force: true });
 }
 
 /** Append Verifier output to one Attempt's Evidence folder (verify.log); a re-run appends to the same file. */

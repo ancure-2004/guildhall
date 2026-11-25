@@ -16,7 +16,7 @@ import type { Command } from "./cli.ts";
 import { BLOCKED_HOLD, PASSED_HOLD, type Item } from "./backlog.ts";
 import { holdTicket, inFlightTickets, queuedTickets, startTicket } from "./tickets.ts";
 import { HOME_ROOT } from "./home-root.ts";
-import { failureLine, gateReport, runGate, type Failure } from "./runner-gate.ts";
+import { failureLine, gateReport, planningMiss, runGate, type Failure } from "./runner-gate.ts";
 import { appendOutcome, attemptDir, liveRunner, removeRunnerLive, writeGateReport, writeRunnerLive, writeWorkerLog, type RunnerLive } from "./runner-state.ts";
 import { addWorktree, branchExists, exec, inheritedEnv, mainCommit, runSetup } from "./runner-steps.ts";
 import { readTicket, type TicketHeader } from "./ticket.ts";
@@ -29,6 +29,9 @@ const STOPPED_REASON = "the Runner stopped while this Ticket was in flight; its 
 
 /** Attempts per Ticket (ticket 07 moves it to config). */
 const MAX_ATTEMPTS = 3;
+
+/** Added to a Blocked reason when every Attempt was a planning miss (red-on-base, or the Verifier after the Seam tests passed). */
+const PLANNING_FLAG = "; likely a planning mistake: check the Seam";
 
 /** How one Ticket ended: its state, the reason, every Verifier exit code in order, and the Attempts started. */
 type Finish = { state: "held" | "blocked"; reason: string; verifierExits: number[]; attempts: number };
@@ -89,6 +92,7 @@ function work(item: Item, header: TicketHeader, adapter: string, say: (line: str
 
   const verifierExits: number[] = [];
   let failure: Failure | undefined;
+  const planning: boolean[] = [];
   for (let attempt = 1; ; attempt++) {
     say(`attempt ${attempt} of ${MAX_ATTEMPTS}`);
     const dir = attemptDir(id, attempt);
@@ -114,16 +118,18 @@ function work(item: Item, header: TicketHeader, adapter: string, say: (line: str
 
     const evidence = join(evidenceDir(), id, `attempt-${attempt}`);
     const gate = runGate(
-      { ticket: id, role: header.role, worktree, base, evidence },
+      { ticket: id, project: header.project, role: header.role, worktree, base, evidence, records: dir, seamTests: header.seamTests, redOnBase: header.redOnBase },
       verifierExits,
       say,
     );
     if (gate.kind === "passed") return { state: "held", reason: PASSED_NOTE, verifierExits, attempts: attempt };
     if (gate.kind === "blocked") return blocked(gate.reason, verifierExits, attempt);
     failure = gate.failure;
+    planning.push(planningMiss(failure, header.seamTests));
     say(`attempt ${attempt} failed at ${failureLine(failure)}`);
     if (attempt === MAX_ATTEMPTS) {
-      return blocked(`${MAX_ATTEMPTS} Attempts failed; last: ${failureLine(failure)}; Evidence: ${homePath(evidence)}`, verifierExits, attempt);
+      const flag = planning.every(Boolean) ? PLANNING_FLAG : "";
+      return blocked(`${MAX_ATTEMPTS} Attempts failed; last: ${failureLine(failure)}; Evidence: ${homePath(evidence)}${flag}`, verifierExits, attempt);
     }
   }
 }

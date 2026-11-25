@@ -1,0 +1,115 @@
+/**
+ * The Gate's Seam steps (ADR 0007; docs/tickets/day-3 ticket 06). Step 2 runs each Seam test
+ * command on the branch in the worktree; each must exit 0. Step 3, only when red-on-base is yes,
+ * makes a temporary checkout of the base commit under the Attempt's records folder, runs the
+ * Project's setup command there, copies in the branch's test files, and runs the same commands:
+ * each must fail. The checkout is removed afterwards, pass or fail. It is a temporary folder in
+ * the Attempt's records rather than the system temp dir, so it sits on the Home's disk beside the
+ * Attempt's other records and is never left behind by a shared temp folder. File copies and the
+ * removal go through runner-state.ts (the one writer).
+ */
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { changedFiles } from "./gate.ts";
+import { copyIntoBaseCheckout, removeBaseFolder } from "./runner-state.ts";
+import { exec, howItEnded, inheritedEnv, runSetup } from "./runner-steps.ts";
+
+/** The step a Seam test that fails on the branch is reported at. */
+export const SEAM_STEP = "Seam tests";
+
+/** The step a Seam test that passes on the base is reported at. */
+export const RED_STEP = "red-on-base";
+
+/** What the Seam steps decided: passed; failed at one step, with the failing command's output when one ran; or blocked (the environment). */
+export type SeamStep =
+  | { status: "passed" }
+  | { status: "failed"; step: string; reason: string; output?: string }
+  | { status: "blocked"; reason: string };
+
+/** What the Seam steps need: the Project, the worktree, the base commit, the Attempt's records folder, and the Ticket's Seam tests and red-on-base. */
+export type SeamInput = {
+  project: string;
+  worktree: string;
+  base: string;
+  records: string;
+  seamTests: string[];
+  redOnBase: boolean;
+};
+
+/** The folder name of the red-on-base checkout inside the Attempt's records. */
+const BASE_CHECKOUT = "base-checkout";
+
+/** A test by its place or name: under a test, tests or __tests__ folder, or named test_*.py, *_test.py, *.test.* or *.spec.*. */
+export function isTestPath(path: string): boolean {
+  const parts = path.split("/");
+  const name = parts[parts.length - 1];
+  if (parts.slice(0, -1).some((p) => p === "test" || p === "tests" || p === "__tests__")) return true;
+  return /^test_.*\.py$/.test(name) || /_test\.py$/.test(name) || /\.(test|spec)\./.test(name);
+}
+
+/** One Seam test command, as `sh -c <command>` in `cwd`, with the Runner's environment minus its GUILD_* and VERIFY_* keys. */
+function runCommand(command: string, cwd: string) {
+  return exec("sh", ["-c", command], cwd, inheritedEnv());
+}
+
+/** Step 2: each Seam test exits 0 on the branch, in order; the first that does not ends the step with its output. */
+function seamsOnBranch(input: SeamInput): SeamStep {
+  for (const command of input.seamTests) {
+    const e = runCommand(command, input.worktree);
+    if (e.status !== 0) return { status: "failed", step: SEAM_STEP, reason: `${command}: ${howItEnded(e)}`, output: e.output };
+  }
+  return { status: "passed" };
+}
+
+/**
+ * Make the red-on-base checkout: a detached worktree at the base commit, the Project's setup
+ * command run in it, and the branch's test files copied in (files the branch added or changed
+ * since base, that exist in the worktree). Returns why it could not be made, or undefined.
+ */
+function makeBaseCheckout(input: SeamInput, checkout: string): string | undefined {
+  const added = exec("git", ["worktree", "add", "--detach", checkout, input.base], input.worktree, process.env);
+  if (added.status !== 0 || added.error !== undefined) {
+    return `git worktree add failed: ${(added.output || added.error || howItEnded(added)).trim()}`;
+  }
+  const setup = runSetup(input.project, checkout);
+  if (setup !== undefined) return `project setup failed: ${setup}`;
+  const changed = changedFiles(input.worktree, input.base);
+  if (changed === undefined) return `cannot list the files the branch changed since ${input.base}`;
+  for (const file of changed) {
+    const source = join(input.worktree, file);
+    if (isTestPath(file) && existsSync(source)) copyIntoBaseCheckout(checkout, file, source);
+  }
+  return undefined;
+}
+
+/** Remove the red-on-base checkout: git's worktree remove, then the folder if git left any, then the prune, so the worktree list is as it was. */
+function removeBaseCheckout(input: SeamInput, checkout: string): void {
+  exec("git", ["worktree", "remove", "--force", checkout], input.worktree, process.env);
+  removeBaseFolder(checkout);
+  exec("git", ["worktree", "prune"], input.worktree, process.env);
+}
+
+/** Step 3: each Seam test fails on the base checkout; one that passes there fails the step, and the checkout is always removed. */
+function redOnBase(input: SeamInput): SeamStep {
+  const checkout = join(input.records, BASE_CHECKOUT);
+  try {
+    const notMade = makeBaseCheckout(input, checkout);
+    if (notMade !== undefined) return { status: "blocked", reason: `the base checkout for red-on-base could not be made: ${notMade}` };
+    for (const command of input.seamTests) {
+      if (runCommand(command, checkout).status === 0) {
+        return { status: "failed", step: RED_STEP, reason: `\`${command}\` passes on the old code, so it doesn't catch the problem; fix the test` };
+      }
+    }
+    return { status: "passed" };
+  } finally {
+    removeBaseCheckout(input, checkout);
+  }
+}
+
+/** The Seam steps in order: step 2 on the branch, then step 3 on the base when red-on-base is yes. No Seam tests: nothing to run. */
+export function judgeSeams(input: SeamInput): SeamStep {
+  if (input.seamTests.length === 0) return { status: "passed" };
+  const onBranch = seamsOnBranch(input);
+  if (onBranch.status !== "passed" || !input.redOnBase) return onBranch;
+  return redOnBase(input);
+}

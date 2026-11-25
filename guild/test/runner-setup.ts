@@ -36,14 +36,23 @@ export function setup(): Run {
   return { state, projects, evidence, diffs, fixture, env };
 }
 
+/** A Ticket header's Seam settings: red-on-base (default no) and the Seam test commands (default none). */
+export type SeamHeader = { redOnBase?: boolean; seamTests?: string[] };
+
 /** Queue a Ticket through `guild ticket add`, from a Ticket file in the state folder. */
-export async function queue(t: Run, id = "H-02", role = "builder"): Promise<void> {
+export async function queue(t: Run, id = "H-02", role = "builder", seams: SeamHeader = {}): Promise<void> {
   const file = join(t.state, "tickets", "herald", `${id}.md`);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(
-    file,
-    `---\nproject: herald\nrole: ${role}\nplaybook: feature\nmodel: gemini-3.8-flash-low\nred-on-base: no\n---\n# ${id}: Add a constant\nfree text\n`,
-  );
+  const header = [
+    "---",
+    "project: herald",
+    `role: ${role}`,
+    "playbook: feature",
+    "model: gemini-3.8-flash-low",
+    `red-on-base: ${seams.redOnBase ? "yes" : "no"}`,
+  ];
+  if (seams.seamTests?.length) header.push("seam-tests:", ...seams.seamTests.map((c) => `  - ${c}`));
+  writeFileSync(file, [...header, "---", `# ${id}: Add a constant`, "free text", ""].join("\n"));
   const add = await runGuild(["ticket", "add", file], { env: t.env });
   assert.equal(add.code, 0, add.stderr);
 }

@@ -35,6 +35,7 @@ const FILE_OWNERS = {
   "guild/src/hook/index.ts": "GUILD_HOOK_LOG",
   "guild/src/turn-budget.ts": "turns.log, turn-stop and turn-warned in a Worker's GUILD_STATE",
   "guild/src/runner-state.ts": "state/runner.json, state/outcomes.jsonl, state/verifier-queue.json, runs/<ticket>/attempt-N/worker.log and gate-report.md and the red-on-base base-checkout, evidence/<ticket>/attempt-N/verify.log",
+  "guild/src/git-guard.ts": "<Project>/.git/hooks, made empty before a box binds it read-only",
   "adapters/install-log.ts": "harness config through InstallLog",
   "adapters/agy/agy-state.ts": "the throwaway agy state folder, <attempt>/gemini (a copy of the agy parts of ~/.gemini)",
 };

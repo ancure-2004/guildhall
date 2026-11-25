@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFixtureProject, HOME_ROOT, runGuild, tempDir, type FixtureProject } from "./harness.ts";
 import { queue, setup } from "./runner-setup.ts";
@@ -255,4 +255,36 @@ test("guild run with GUILD_ADAPTER unset starts the real Adapter, so the Ticket'
   const log = readFileSync(join(t.state, "runs", "H-02", "attempt-1", "worker.log"), "utf8");
   assert.match(log, /fake agy output/);
   assert.equal(existsSync(join(record, "agy.args")), true, "the fake agy was started");
+});
+
+/** The index of the bwrap option `flag` followed by `source` and `target`, or -1. */
+function bindAt(args: string[], flag: string, source: string, target: string): number {
+  return args.findIndex((a, i) => a === flag && args[i + 1] === source && args[i + 2] === target);
+}
+
+test("the box re-binds the git common dir's hooks, config and info read-only after the writable bind, and a worktree's config.worktree too", () => {
+  const f = fixture();
+  const worktreeConfig = join(f.common, "worktrees", "herald--H-02", "config.worktree");
+  writeFileSync(worktreeConfig, "[core]\n");
+  const r = runWorker(f);
+  assert.equal(r.status, 0, r.stderr);
+  const args = bwrapArgs(f);
+  const writable = bindAt(args, "--bind", f.common, f.common);
+  assert.ok(writable >= 0, "the common dir is still bound writable");
+  for (const name of ["hooks", "config", "info"]) {
+    const path = join(f.common, name);
+    assert.ok(bindAt(args, "--ro-bind", path, path) > writable, `${name} is read-only after the common dir`);
+  }
+  assert.ok(bindAt(args, "--ro-bind", worktreeConfig, worktreeConfig) > writable, "config.worktree is read-only");
+});
+
+test("a Project with no hooks folder gets an empty one before the box starts, bound read-only", () => {
+  const f = fixture();
+  rmSync(join(f.common, "hooks"), { recursive: true, force: true });
+  const r = runWorker(f);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(existsSync(join(f.common, "hooks")), "the hooks folder was created");
+  const args = bwrapArgs(f);
+  const hooks = join(f.common, "hooks");
+  assert.ok(bindAt(args, "--ro-bind", hooks, hooks) > bindAt(args, "--bind", f.common, f.common));
 });

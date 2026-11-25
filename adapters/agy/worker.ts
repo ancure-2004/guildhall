@@ -9,7 +9,7 @@
 import { spawn } from "node:child_process";
 import { join, resolve } from "node:path";
 import { HOME_ROOT } from "../../guild/src/home-root.ts";
-import { bwrapBinary, BWRAP_MISSING, boxOptions, gitCommonDir, onPath, type Bind } from "../../guild/src/sandbox.ts";
+import { bwrapBinary, BWRAP_MISSING, boxOptions, gitCommonBind, gitCommonDir, onPath, type Bind } from "../../guild/src/sandbox.ts";
 import { makeAgyState, removeAgyState } from "./agy-state.ts";
 
 /** The signals the Adapter holds while agy ends, so it stays alive to remove the throwaway copy. */
@@ -83,7 +83,7 @@ async function main(): Promise<number> {
     const binds: Bind[] = [
       { source: copy, target: join(home, ".gemini") },
       { source: worktree ?? "" },
-      { source: common },
+      gitCommonBind(common),
       { source: state ?? "" },
     ];
     const prompt = promptFor(role ?? "", ticket ?? "", ticketFile ?? "", playbook ?? "", worktree ?? "", attempt);

@@ -54,15 +54,14 @@ This repo is committed and may go public. Private material stays in the gitignor
 
 Built (Day 1): `guild request add | done`, `guild today`, the Rails (`guild hook pre-tool-use | post-tool-use | post-invocation | stop`, active only in Worker folders), the agy Adapter, four Roles, two Playbooks.
 
-Built (Day 2): herald's Verifier, merged into herald `main` (PRs #11, #12, 2026-11-25): `./verify` (fast set) and `./verify --full`, exit 0/1/2, Evidence; how to run it is in the herald Card. `guild run` runs it as the Gate's last step (Day 3, in progress).
+Built (Day 2): herald's Verifier, merged into herald `main` (PRs #11, #12, 2026-11-25): `./verify` (fast set) and `./verify --full`, exit 0/1/2, Evidence; how to run it is in the herald Card. `guild run` runs it as the Gate's last step.
 
-Not built yet (Day 2+). Tell the Master plainly when a plan depends on one:
+Built (Day 3, proved on a real agy Ticket 2026-11-26): write a Ticket file in the private `state/tickets/<project>/` (header in `docs/tickets/day-3/README.md`), queue it with `guild ticket add <file>`, then `guild run`. The Runner works up to 2 Tickets at once (numbers in `guild.config.json`, `guild config`), one Runner per machine, each in a worktree `projects/<project>--<ticket>`, with up to 3 Attempts and a turn budget of 40/80 tool calls. Each Worker is real agy inside the Box (`adapters/agy/worker.ts`, ADR 0008). After a Worker exits, the Gate (ADR 0007) checks allowed files, lint and switched-off checks, then runs the Seam tests, red-on-base and `./verify` boxed, one at a time (the Verifier queue), with Evidence in `evidence/<ticket>/attempt-<n>/`. FOUND lists become Requests, the Master is notified (urgent finds, run end), and the fingerprint alarm Blocks a Ticket if the Home's machinery changed. A passing Ticket is held (no Reviewer or PR yet); logs and records in `state/runs/<ticket>/`, outcomes in `state/outcomes.jsonl`.
 
-- **Runner (Day 3, in progress):** `guild run` works queued Tickets, up to 2 at once and one Runner per machine (worktree `projects/<project>--<ticket>`, up to 3 Attempts each, a turn budget of 40/80 tool calls, Gate, held or Blocked; numbers in `guild.config.json`, see `guild config`); it files each Worker's FOUND list as Requests, notifies the Master (urgent finds, run end), and Blocks a Ticket if the Home's machinery or the Role agents changed while it ran. Each Worker is real agy inside `bwrap` (`adapters/agy/worker.ts`, ADR 0008) with a throwaway copy of agy's settings, and the Gate's steps run boxed too. Queue a Ticket with `guild ticket add <file>`, then `guild run`; not yet proved on a real Ticket (ticket 12).
-- **Gate (Day 3, in progress):** the stop hook refuses a branch that changed files outside the Role's allowed files or still has lint findings in changed files. After the Worker exits, `guild run` repeats that check, then runs `./verify` with Evidence in `evidence/<ticket>/attempt-<n>/`; a failure starts a fresh Worker with the Gate report, and a Verifier that could not run gets one free re-run. It also refuses switched-off checks (suppressions, skipped tests, lint config) and runs the Ticket's Seam tests and red-on-base before `./verify`. Steps that run Project code wait in the Verifier queue, one at a time; they still run outside `bwrap` (ticket 11).
-- **Reviewer:** the Role file exists; no review step runs.
+Not built yet (Day 4+). Tell the Master plainly when a plan depends on one:
+
+- **Reviewer and delivery:** the Reviewer Role file exists; no review step runs and no PR is opened, so a Ticket that passes the Gate stays held.
 - **`guild board`, `guild peek`, `guild stats`:** not commands yet.
-- **Project Tickets:** each is a file in the private `state/tickets/<project>/` (the Master's choice; header format in `docs/tickets/day-3/README.md`); `guild ticket add <file>` queues it in the Backlog. Nothing runs it yet. A Worker run's logs go in `state/runs/<ticket>/`.
 
 Build order and what's next: the spec's "Build order" and `docs/tickets/<day>/README.md`.
 

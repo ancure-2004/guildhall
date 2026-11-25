@@ -35,3 +35,11 @@ Source: `docs/specs/0001-guildhall-pilot.md` (build order Day 3; stories 19-28, 
 01 `guild ticket add` · 02 bwrap trial · 03 thin end-to-end path · 04 Attempts · 05 no switching checks off · 06 Seam tests and red-on-base · 07 Verifier queue and two Workers · 08 turn budget · 09 FOUND filing · 10 fingerprint alarm · 11 real agy in `guild run` · 12 proved end to end.
 
 Frontier at the start: 01 and 02.
+
+## Day 3 closed (2026-11-26)
+
+Tickets 01-12 done on `feat/day-3` (pushed after ticket 11). Built test-first by Haiku subagents, each checked by the Chief with Matt's two-axis review (standards and spec), plus a security review for the Box; tickets 05/06, 07/08 and 09/10 were built in parallel in separate worktrees and merged by the Chief. Groundwork the Chief wrote itself: `guild.config.json` and `guild config`, and the one notification sender. Ticket 12 proved the whole loop on real agy inside the Box (see its Comments).
+
+Beyond the plan, from reviews: Runner locking made race-free, Gate steps time out, a runaway Worker is stopped, Worker output streams to its log, and two security rounds on the Box (`.git` hooks and config read-only, secrets and private folders hidden, symlinks never followed). Incidents, all caught before commit: a builder deleted a still-valid test (restored), one wrote code before tests (reported), and several left test processes running (stopped by the Chief).
+
+Open for Day 4: FOUND filed once per Ticket (from the last Attempt); record each Attempt's tool calls; a faster commit loop (the suite takes ~5 minutes); herald's worktree setup (venv, `node_modules`, `*.egg-info`); then the Reviewer, PRs and the first unattended herald Tickets.

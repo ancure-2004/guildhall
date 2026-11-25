@@ -10,7 +10,7 @@
 
 **Blocked by:** 09
 
-**Status:** draft, waiting for the Master's approval
+**Status:** approved by the Master 2026-11-25; in progress (Chief)
 
 **Model hint:** none (Chief work)
 

@@ -1,7 +1,8 @@
 /**
  * The Gate after a Worker exits (ADR 0007; docs/tickets/day-3 ticket 04): the scope and lint
- * check on what the Worker left, then the Project's ./verify in the Attempt's Evidence folder.
- * A Verifier that could not run (exit 2, any exit but 0 and 1, or a signal) is re-run once
+ * check on what the Worker left, the Seam steps (gate-seams.ts, ticket 06: Seam tests on the
+ * branch, then red-on-base when the Ticket says so), then the Project's ./verify in the
+ * Attempt's Evidence folder. A Verifier that could not run (exit 2, any exit but 0 and 1, or a signal) is re-run once
  * with no new Worker. The result says whether the Attempt passed, failed (the Runner starts a
  * fresh Worker, unless it was the last) or Blocked the Ticket. This module writes no records:
  * the Verifier log goes through runner-state.ts.
@@ -9,6 +10,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { judgeCheckout } from "./gate.ts";
+import { judgeSeams, RED_STEP } from "./gate-seams.ts";
 import { writeVerifyLog } from "./runner-state.ts";
 import { exec, howItEnded, inheritedEnv, type Exec } from "./runner-steps.ts";
 
@@ -18,14 +20,27 @@ export const SCOPE_STEP = "allowed files and lint";
 /** The step a Verifier exit 1 fails an Attempt at. */
 export const VERIFIER_STEP = "Verifier";
 
-/** A failed Attempt: the step it failed at, the reason in one line, and the Verifier's output when it ran. */
-export type Failure = { step: string; reason: string; output?: string };
+/** The line the Gate report adds when the Verifier fails after the Seam tests passed. */
+export const SEAM_NOTE = "The Seam tests pass but the Verifier fails, so the bug is between the Seam and the screen.";
+
+/** A failed Attempt: the step it failed at, the reason in one line, the output of the command that failed when one ran, and a note for the report. */
+export type Failure = { step: string; reason: string; output?: string; note?: string };
 
 /** How the Gate ended one Attempt: passed, failed (the next Attempt follows), or Blocked the Ticket. */
 export type GateResult = { kind: "passed" } | { kind: "failed"; failure: Failure } | { kind: "blocked"; reason: string };
 
-/** What the Gate needs of one Attempt: the Ticket, its Role, the worktree, the base commit, and the Attempt's Evidence folder. */
-export type GateInput = { ticket: string; role: string; worktree: string; base: string; evidence: string };
+/** What the Gate needs of one Attempt: the Ticket and its Project, its Role, the worktree, the base commit, the Attempt's Evidence and records folders, and its Seam tests and red-on-base. */
+export type GateInput = {
+  ticket: string;
+  project: string;
+  role: string;
+  worktree: string;
+  base: string;
+  evidence: string;
+  records: string;
+  seamTests: string[];
+  redOnBase: boolean;
+};
 
 /** The Verifier's last lines a Blocked reason quotes, and how many characters it may take. */
 const REASON_LINES = 5;
@@ -67,6 +82,9 @@ export function runGate(input: GateInput, exits: number[], say: (line: string) =
   const verdict = judgeCheckout({ ticket: input.ticket, role: input.role, projectDir: input.worktree, base: input.base });
   if (verdict.status === "not checked") return { kind: "blocked", reason: verdict.reason };
   if (verdict.status === "refused") return { kind: "failed", failure: { step: SCOPE_STEP, reason: verdict.reason } };
+  const seams = judgeSeams({ project: input.project, worktree: input.worktree, base: input.base, records: input.records, seamTests: input.seamTests, redOnBase: input.redOnBase });
+  if (seams.status === "blocked") return { kind: "blocked", reason: seams.reason };
+  if (seams.status === "failed") return { kind: "failed", failure: { step: seams.step, reason: seams.reason, output: seams.output } };
   if (!existsSync(join(input.worktree, "verify"))) return { kind: "blocked", reason: "the Project has no ./verify" };
 
   mkdirSync(input.evidence, { recursive: true });
@@ -80,7 +98,8 @@ export function runGate(input: GateInput, exits: number[], say: (line: string) =
     }
   }
   if (result.status === 0) return { kind: "passed" };
-  return { kind: "failed", failure: { step: VERIFIER_STEP, reason: howItEnded(result), output: result.output } };
+  const note = input.seamTests.length > 0 ? SEAM_NOTE : undefined;
+  return { kind: "failed", failure: { step: VERIFIER_STEP, reason: howItEnded(result), output: result.output, note } };
 }
 
 /**
@@ -95,11 +114,21 @@ export function gateReport(ticket: string, failedAttempt: number, failure: Failu
     `Step: ${failure.step}`,
     `Reason: ${failure.reason}`,
   ];
+  if (failure.note !== undefined) lines.push(failure.note);
   if (failure.output !== undefined) {
     const tail = failure.output.split("\n").slice(-REPORT_LINES).join("\n").slice(-REPORT_CHARS);
-    lines.push("", `## Verifier output (last ${REPORT_LINES} lines)`, "```", tail.replace(/\n+$/, ""), "```");
+    lines.push("", `## Output of ${failure.step} (last ${REPORT_LINES} lines)`, "```", tail.replace(/\n+$/, ""), "```");
   }
   return lines.join("\n") + "\n";
+}
+
+/**
+ * Whether a failed Attempt was a planning miss (ticket 06): it failed at red-on-base, or at the
+ * Verifier after the Ticket's Seam tests passed. The Seam steps run before the Verifier, so a
+ * Verifier failure on a Ticket with Seam tests means they passed.
+ */
+export function planningMiss(failure: Failure, seamTests: string[]): boolean {
+  return failure.step === RED_STEP || (failure.step === VERIFIER_STEP && seamTests.length > 0);
 }
 
 /** The one-line form of a failed Attempt for the Blocked reason and the console: "<step>: <reason>". */

@@ -9,7 +9,7 @@
  * that stopped is Blocked when the next `guild run` starts.
  */
 import { existsSync, mkdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { writeAgyWorkerHooks } from "../../adapters/agy/install.ts";
 import { InstallLog } from "../../adapters/install-log.ts";
 import type { Command } from "./cli.ts";
@@ -43,6 +43,12 @@ const message = (err: unknown): string => (err instanceof Error ? err.message : 
 /** $GUILD_PROJECTS_DIR, else the Home's projects/. */
 function projectsDir(): string {
   return resolve(process.env.GUILD_PROJECTS_DIR || join(HOME_ROOT, "projects"));
+}
+
+/** A path as the Master reads it: relative to the Home when inside it, else absolute. */
+function homePath(path: string): string {
+  const rel = relative(HOME_ROOT, path);
+  return rel.startsWith("..") || isAbsolute(rel) ? path : rel;
 }
 
 /** $GUILD_EVIDENCE, else the Home's evidence/. */
@@ -106,8 +112,9 @@ function work(item: Item, header: TicketHeader, adapter: string, say: (line: str
     if (worker.error !== undefined) return blocked(`the Adapter could not start: ${worker.error}`, verifierExits, attempt);
     say(`Worker ${worker.status !== null ? `exited ${worker.status}` : `ended by ${worker.signal}`}`);
 
+    const evidence = join(evidenceDir(), id, `attempt-${attempt}`);
     const gate = runGate(
-      { ticket: id, role: header.role, worktree, base, evidence: join(evidenceDir(), id, `attempt-${attempt}`) },
+      { ticket: id, role: header.role, worktree, base, evidence },
       verifierExits,
       say,
     );
@@ -116,7 +123,7 @@ function work(item: Item, header: TicketHeader, adapter: string, say: (line: str
     failure = gate.failure;
     say(`attempt ${attempt} failed at ${failureLine(failure)}`);
     if (attempt === MAX_ATTEMPTS) {
-      return blocked(`${MAX_ATTEMPTS} Attempts failed; last: ${failureLine(failure)}`, verifierExits, attempt);
+      return blocked(`${MAX_ATTEMPTS} Attempts failed; last: ${failureLine(failure)}; Evidence: ${homePath(evidence)}`, verifierExits, attempt);
     }
   }
 }

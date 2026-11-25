@@ -81,7 +81,7 @@ test("exit codes 1, 1, 1: Blocked after three, worktree kept, and the reason nam
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /H-02: blocked - 3 Attempts failed; last: Verifier: exit 1/);
+  assert.match(r.stdout, /H-02: blocked - 3 Attempts failed; last: Verifier: exit 1; Evidence: .*H-02\/attempt-3$/m);
   assert.ok(existsSync(join(t.projects, "herald--H-02", "src/attempt-3.ts")));
   const board = await today(t.env, "herald");
   assert.match(board.section, /blocked +ticket +H-02/);

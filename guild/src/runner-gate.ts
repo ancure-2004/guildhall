@@ -48,13 +48,13 @@ function lastLines(text: string, count: number): string {
 }
 
 /** Run ./verify once in the worktree; its output goes to the Attempt's verify.log under a header, and its exit code to `exits`. */
-function verify(input: GateInput, exits: number[], run: number): Exec {
+function verify(input: GateInput, exits: number[], runNumber: number): Exec {
   const e = exec(join(input.worktree, "verify"), [], input.worktree, {
     ...inheritedEnv(),
     VERIFY_BASE: input.base,
     VERIFY_EVIDENCE_DIR: `${input.evidence}/`,
   });
-  writeVerifyLog(input.evidence, `== Verifier run ${run} (${howItEnded(e)}) ==\n${e.output}`);
+  writeVerifyLog(input.evidence, `== Verifier run ${runNumber} (${howItEnded(e)}) ==\n${e.output}`);
   exits.push(e.status ?? -1);
   return e;
 }
@@ -70,17 +70,17 @@ export function runGate(input: GateInput, exits: number[], say: (line: string) =
   if (!existsSync(join(input.worktree, "verify"))) return { kind: "blocked", reason: "the Project has no ./verify" };
 
   mkdirSync(input.evidence, { recursive: true });
-  let run = verify(input, exits, 1);
-  say(`Verifier ${howItEnded(run)}${couldNotRun(run) ? ", re-running once" : ""}`);
-  if (couldNotRun(run)) {
-    run = verify(input, exits, 2);
-    say(`Verifier ${howItEnded(run)}`);
-    if (couldNotRun(run)) {
-      return { kind: "blocked", reason: `the Verifier could not run twice [${howItEnded(run)}]: ${lastLines(run.output, REASON_LINES).slice(0, REASON_CHARS)}` };
+  let result = verify(input, exits, 1);
+  say(`Verifier ${howItEnded(result)}${couldNotRun(result) ? ", re-running once" : ""}`);
+  if (couldNotRun(result)) {
+    result = verify(input, exits, 2);
+    say(`Verifier ${howItEnded(result)}`);
+    if (couldNotRun(result)) {
+      return { kind: "blocked", reason: `the Verifier could not run twice [${howItEnded(result)}]: ${lastLines(result.output, REASON_LINES).slice(0, REASON_CHARS)}` };
     }
   }
-  if (run.status === 0) return { kind: "passed" };
-  return { kind: "failed", failure: { step: VERIFIER_STEP, reason: howItEnded(run), output: run.output } };
+  if (result.status === 0) return { kind: "passed" };
+  return { kind: "failed", failure: { step: VERIFIER_STEP, reason: howItEnded(result), output: result.output } };
 }
 
 /**

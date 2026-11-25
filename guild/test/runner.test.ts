@@ -115,11 +115,11 @@ test("a Verifier exit 1 on every Attempt ends the Ticket blocked after three, it
   assert.match(r.stdout, /H-02: blocked - 3 Attempts failed; last: Verifier: exit 1/);
   const board = await today(t.env, "herald");
   assert.match(board.section, /blocked +ticket +H-02/);
-  assert.match(board.section, /^ {6}Blocked: 3 Attempts failed; last: Verifier: exit 1$/m);
+  assert.match(board.section, /^ {6}Blocked: 3 Attempts failed; last: Verifier: exit 1; Evidence: /m);
   assert.ok(existsSync(join(t.projects, "herald--H-02", "src/new.ts")));
   const lines = outcomes(t);
   assert.equal(lines[0].state, "blocked");
-  assert.equal(lines[0].reason, "3 Attempts failed; last: Verifier: exit 1");
+  assert.match(String(lines[0].reason), /^3 Attempts failed; last: Verifier: exit 1; Evidence: .*H-02\/attempt-3$/);
   assert.deepEqual(lines[0].verifierExits, [1, 1, 1]);
 });
 

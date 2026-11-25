@@ -57,7 +57,7 @@ One small vertical slice of work with acceptance criteria, sized to fit inside o
 _Avoid_: task, issue, job
 
 **Attempt**:
-One Worker's try at a Ticket, from its start to the Gate's answer; a Ticket gets a fixed number of Attempts, and a run where the Verifier could not run does not count as one.
+One Worker's try at a Ticket, from its start to the Gate's answer; a Ticket gets a fixed number of Attempts, and a Verifier that could not run uses none of them up (it is run again instead).
 _Avoid_: retry, run, iteration
 
 **Copy-from file**:
@@ -97,6 +97,10 @@ _Avoid_: proof, logs
 **Gate**:
 The scripted check of a Worker's finished Attempt: it runs the Verifier and the Seam tests itself, and nothing passes unless both do.
 _Avoid_: review, approval
+
+**Gate report**:
+What the Gate tells the next Attempt's fresh Worker about the last failed one: the step it failed at, the reason, and the end of the Verifier's output.
+_Avoid_: feedback, error log
 
 **Verifier queue**:
 The line of Gate runs waiting for the Verifier; only one Verifier runs at a time on the machine.

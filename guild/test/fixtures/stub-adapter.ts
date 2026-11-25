@@ -11,16 +11,19 @@
  * runs (through sh) while it works the Ticket named by STUB_QUEUE_FOR; STUB_TOOL_CALLS=<n> sends
  * n PreToolUse calls into `guild hook` with this Worker's env, as a Worker's tool calls would. STUB_WORK_LOG gets a
  * "start <ticket> <ms>" line when it starts and "end <ticket> <ms>" when it exits; STUB_WORK_MS
- * is how long it then works (sleeps) before it applies its diff.
+ * is how long it then works (sleeps) before it applies its diff. STUB_PRINT is written to stdout first
+ * (before STUB_WAIT_FILE is waited for). STUB_HANG=1 makes it sleep forever after its tool calls and
+ * its setup command, so only a stop ends it. With STUB_ENV_DIR it also writes <ticket>.pid, its own pid.
  */
 import { spawnSync } from "node:child_process";
-import { appendFileSync, copyFileSync, existsSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 
 const [argDiff] = process.argv.slice(2);
 const ticket = process.env.GUILD_TICKET ?? "";
 const attempt = process.env.GUILD_ATTEMPT ?? "1";
 const GUILD_BIN = join(import.meta.dirname, "../../bin/guild.ts");
+if (process.env.STUB_PRINT) writeSync(1, `${process.env.STUB_PRINT}\n`);
 
 const waitFile = process.env.STUB_WAIT_FILE;
 if (!argDiff && waitFile) {
@@ -39,6 +42,7 @@ if (process.env.STUB_ENV_DIR) {
   const env = JSON.stringify(process.env);
   writeFileSync(join(process.env.STUB_ENV_DIR, `${ticket}.json`), env);
   writeFileSync(join(process.env.STUB_ENV_DIR, `${ticket}.attempt-${attempt}.json`), env);
+  writeFileSync(join(process.env.STUB_ENV_DIR, `${ticket}.pid`), String(process.pid));
   if (process.env.GUILD_GATE_REPORT) {
     copyFileSync(process.env.GUILD_GATE_REPORT, join(process.env.STUB_ENV_DIR, `${ticket}.attempt-${attempt}.report.md`));
   }
@@ -52,6 +56,10 @@ for (let n = 1; n <= Number(process.env.STUB_TOOL_CALLS ?? 0); n++) {
 if (process.env.STUB_QUEUE_CMD && process.env.STUB_QUEUE_FOR === ticket) {
   const r = spawnSync("sh", ["-c", process.env.STUB_QUEUE_CMD], { stdio: ["ignore", "inherit", "inherit"] });
   if (r.status !== 0) process.exit(1);
+}
+
+if (process.env.STUB_HANG) {
+  for (;;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
 }
 
 const diffDir = process.env.STUB_DIFF_DIR ?? "";

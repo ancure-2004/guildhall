@@ -6,6 +6,7 @@
  */
 import type { Item } from "./backlog.ts";
 import { runTicket, type Settings } from "./runner-ticket.ts";
+import { interrupted } from "./runner-workers.ts";
 import { queuedTickets } from "./tickets.ts";
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -24,7 +25,7 @@ export async function runPool(settings: Settings, workers: number, only: string 
   const tried = new Set<string>();
   const running = new Map<string, Promise<void>>();
   for (;;) {
-    while (running.size < workers) {
+    while (running.size < workers && !interrupted()) {
       const next = queuedTickets().find((it) => !tried.has(it.id) && (only === undefined || it.id === only));
       if (!next) break;
       tried.add(next.id);

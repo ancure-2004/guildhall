@@ -4,7 +4,8 @@
  * queued Tickets in flight (runner-pool.ts), each on its own worktree and branch from the Project's main
  * (runner-ticket.ts): the setup command, the Worker hooks, then Attempts, each a fresh Worker and the Gate
  * (runner-gate.ts). The Gate's Project-code steps wait in the Verifier queue (runner-queue.ts). A Ticket left
- * in flight by a Runner that stopped is Blocked when the next `guild run` starts.
+ * in flight by a Runner that stopped is Blocked when the next `guild run` starts. Interrupting it (SIGINT or
+ * SIGTERM) stops its running Workers' process groups first (runner-workers.ts).
  */
 import { resolve } from "node:path";
 import type { Command } from "./cli.ts";
@@ -12,6 +13,7 @@ import { readConfig } from "./config.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { removeRunnerLive, runningSince, writeRunnerLive, type RunnerLive } from "./runner-state.ts";
 import { runPool } from "./runner-pool.ts";
+import { stopAllWorkers } from "./runner-workers.ts";
 import { blocked, recordEnd, STOPPED_REASON, type Seen } from "./runner-ticket.ts";
 import { inFlightTickets, queuedTickets } from "./tickets.ts";
 import { readTicket } from "./ticket.ts";
@@ -61,10 +63,21 @@ async function runQueued(args: string[]): Promise<number> {
 
   const live: RunnerLive = { pid: process.pid, startedAt: new Date().toISOString(), inFlight: [], waiting: [] };
   writeRunnerLive(live);
+  const onSignal = (signal: NodeJS.Signals) => {
+    console.error(`guild run: ${signal}: stopping the running Workers; the next guild run Blocks the Tickets they held`);
+    void stopAllWorkers().then(() => {
+      removeRunnerLive();
+      process.exit(signal === "SIGINT" ? 130 : 143);
+    });
+  };
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
   try {
     await runPool({ adapter, attempts: config.attempts, live }, config.workers, only);
   } finally {
     removeRunnerLive();
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
   }
   return 0;
 }

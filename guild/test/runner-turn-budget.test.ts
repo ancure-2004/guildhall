@@ -1,16 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { tempDir } from "./harness.ts";
-import { outcomes, passingChange, queue, runner, setup, workerChanges } from "./runner-setup.ts";
-
-/** A guild.config.json with turns warn 3 and stop 5, for the Runner and the Worker's hooks (GUILD_CONFIG reaches both). */
-function smallBudget(env: Record<string, string>): void {
-  const file = join(tempDir("guild-turn-config-"), "guild.config.json");
-  writeFileSync(file, JSON.stringify({ turns: { warn: 3, stop: 5 } }));
-  env.GUILD_CONFIG = file;
-}
+import { outcomes, passingChange, queue, runner, setup, smallBudget, workerChanges } from "./runner-setup.ts";
 
 test("a Worker over the hard stop is Blocked too big, with no further Attempt, and its turns go to the outcome", async () => {
   const t = setup();

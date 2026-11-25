@@ -6,7 +6,7 @@
  * never blocks the other Tickets. They report what happened; runner.ts and runner-ticket.ts decide each
  * Ticket's state. This module writes no guild records: those go through runner-state.ts.
  */
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { asObject, readJson } from "./json.ts";
@@ -16,22 +16,46 @@ import { stateDir } from "./state.ts";
 export type Exec = { status: number | null; signal: string | null; output: string; error?: string };
 
 /**
- * Run a program to its end, in `cwd`, with `env`. Never rejects: a program that cannot start
- * says why in `error`. Its stdin is empty.
+ * How to run a program (exec): `detached` gives it its own process group (a Worker's children go with
+ * it); `log` receives every piece of its output as it arrives (a file, for a Worker or a Verifier run);
+ * `onSpawn` gets its child once it has started.
  */
-export function exec(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): Promise<Exec> {
+export type ExecOptions = { detached?: boolean; log?: (text: string) => void; onSpawn?: (child: ChildProcess) => void };
+
+/** Characters of each output stream kept in memory (the last ones): what a Gate report quotes, 1 MB at most. */
+export const KEEP_OUTPUT = 1024 * 1024;
+
+/** The last KEEP_OUTPUT characters of a stream, with the new piece added. */
+const keepTail = (kept: string, piece: string): string => {
+  const all = kept + piece;
+  return all.length > KEEP_OUTPUT ? all.slice(-KEEP_OUTPUT) : all;
+};
+
+/**
+ * Run a program to its end, in `cwd`, with `env`. Never rejects: a program that cannot start
+ * says why in `error`. Its stdin is empty. Its output goes to `opts.log` as it arrives; `output`
+ * keeps only the last KEEP_OUTPUT characters of each stream (stdout, then stderr).
+ */
+export function exec(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, opts: ExecOptions = {}): Promise<Exec> {
   return new Promise((done) => {
-    let child: ReturnType<typeof spawn>;
+    let child: ChildProcess;
     try {
-      child = spawn(file, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+      child = spawn(file, args, { cwd, env, detached: opts.detached, stdio: ["ignore", "pipe", "pipe"] });
     } catch (err) {
       done({ status: null, signal: null, output: "", error: err instanceof Error ? err.message : String(err) });
       return;
     }
+    opts.onSpawn?.(child);
     let stdout = "";
     let stderr = "";
-    child.stdout?.setEncoding("utf8").on("data", (d: string) => (stdout += d));
-    child.stderr?.setEncoding("utf8").on("data", (d: string) => (stderr += d));
+    child.stdout?.setEncoding("utf8").on("data", (d: string) => {
+      stdout = keepTail(stdout, d);
+      opts.log?.(d);
+    });
+    child.stderr?.setEncoding("utf8").on("data", (d: string) => {
+      stderr = keepTail(stderr, d);
+      opts.log?.(d);
+    });
     child.on("error", (err) => done({ status: null, signal: null, output: stdout + stderr, error: err.message }));
     child.on("close", (status, signal) => done({ status, signal, output: stdout + stderr }));
   });

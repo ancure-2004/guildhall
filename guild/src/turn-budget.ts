@@ -73,7 +73,12 @@ export function takeWarning(dir: string): string | undefined {
   return `You have used ${config.turns.warn} of ${config.turns.stop} turns. Finish now, or stop and end Blocked naming what is left.`;
 }
 
+/** Whether a Worker's state folder holds the turn-stop marker: the Worker was denied past the hard stop. */
+export function hardStopped(dir: string): boolean {
+  return existsSync(join(dir, STOP_MARKER));
+}
+
 /** What the Runner reads after a Worker exits: turns used, and whether it hit the hard stop. */
 export function readTurns(dir: string): { used: number; hardStopped: boolean } {
-  return { used: turnsSoFar(dir), hardStopped: existsSync(join(dir, STOP_MARKER)) };
+  return { used: turnsSoFar(dir), hardStopped: hardStopped(dir) };
 }

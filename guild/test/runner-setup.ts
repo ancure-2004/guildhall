@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { createFixtureProject, makeDiff, runGuild, stubAdapterCommand, tempDir, type FixtureProject } from "./harness.ts";
+import { createFixtureProject, makeDiff, runGuild, stubAdapterCommand, tempDir, type FixtureProject, type GuildResult } from "./harness.ts";
 
 /** Shared setup for the runner tests: a fixture Project, the Ticket and Worker helpers, and guild today and outcome readers. */
 export type Run = {
@@ -66,6 +66,41 @@ export const passingChange = { "src/new.ts": "export const n = 2;\n" };
 
 export function runner(t: Run, args: string[] = []) {
   return runGuild(["run", ...args], { env: t.env });
+}
+
+/** A guild.config.json with turns warn 3 and stop 5, for the Runner and the Worker's hooks (GUILD_CONFIG reaches both). */
+export function smallBudget(env: Record<string, string>): void {
+  const file = join(tempDir("guild-turn-config-"), "guild.config.json");
+  writeFileSync(file, JSON.stringify({ turns: { warn: 3, stop: 5 } }));
+  env.GUILD_CONFIG = file;
+}
+
+/** Whether `check` holds within `ms` (polled every 50 ms): true when it does, false when the time is up. */
+export async function until(check: () => boolean, ms: number): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) return false;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  return true;
+}
+
+/** A guild run's result, or undefined when it has not ended within `ms`, so a hung run fails its test instead of the suite. */
+export function endedWithin(result: Promise<GuildResult>, ms: number): Promise<GuildResult | undefined> {
+  return Promise.race([
+    result,
+    new Promise<undefined>((done) => setTimeout(() => done(undefined), ms).unref()),
+  ]);
+}
+
+/** Whether a process with this pid exists (a zombie counts until it is reaped). */
+export function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
 }
 
 /** guild today's output, and the section of one Project. */

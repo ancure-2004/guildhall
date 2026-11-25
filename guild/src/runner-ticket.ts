@@ -3,7 +3,8 @@
  * Project's setup command, the Worker hooks, then Attempts (up to config.attempts): a fresh Worker on the
  * same worktree, then the Gate (runner-gate.ts). A Ticket that passes is held as Gate passed; a failed
  * Attempt starts the next with the Gate report; any other end is Blocked. Its outcome line and Backlog
- * hold are written at the end (recordEnd). Several of these run at once (runner-pool.ts).
+ * hold are written at the end (recordEnd). Several of these run at once (runner-pool.ts). A Worker's output
+ * streams to its worker.log as it arrives, and the Runner stops a Worker that ignores the hard stop (runner-workers.ts).
  */
 import { existsSync, mkdirSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
@@ -14,8 +15,9 @@ import { HOME_ROOT } from "./home-root.ts";
 import { startTicket, holdTicket } from "./tickets.ts";
 import { enterVerifierQueue } from "./runner-queue.ts";
 import { failureLine, gateReport, planningMiss, runGate, type Failure } from "./runner-gate.ts";
-import { appendOutcome, attemptDir, writeGateReport, writeRunnerLive, writeWorkerLog, type RunnerLive } from "./runner-state.ts";
-import { addWorktree, branchExists, exec, inheritedEnv, mainCommit, runSetup } from "./runner-steps.ts";
+import { appendLog, appendOutcome, attemptDir, closeLog, openWorkerLog, writeGateReport, writeRunnerLive, type RunnerLive } from "./runner-state.ts";
+import { addWorktree, branchExists, inheritedEnv, mainCommit, runSetup } from "./runner-steps.ts";
+import { interrupted, runWorker } from "./runner-workers.ts";
 import { readTicket, type TicketHeader } from "./ticket.ts";
 import { configFile } from "./config.ts";
 import { readTurns, turnBudget } from "./turn-budget.ts";
@@ -112,8 +114,9 @@ async function work(item: Item, header: TicketHeader, settings: Settings, say: (
     if (failure) env.GUILD_GATE_REPORT = writeGateReport(id, attempt, gateReport(id, attempt - 1, failure));
     mkdirSync(join(dir, "state"), { recursive: true });
 
-    const worker = await exec(settings.adapter, [], worktree, env);
-    writeWorkerLog(id, attempt, worker.output);
+    const log = openWorkerLog(id, attempt);
+    const worker = await runWorker(settings.adapter, worktree, env, join(dir, "state"), (text) => appendLog(log, text)).finally(() => closeLog(log));
+    if (interrupted()) return blocked(STOPPED_REASON, verifierExits, attempt, turns);
     if (worker.error !== undefined) return blocked(`the Adapter could not start: ${worker.error}`, verifierExits, attempt, turns);
     say(`Worker ${worker.status !== null ? `exited ${worker.status}` : `ended by ${worker.signal}`}`);
     const budget = readTurns(join(dir, "state"));
@@ -197,6 +200,8 @@ export async function runTicket(item: Item, settings: Settings): Promise<void> {
     finish = blocked(`the Runner failed: ${message(err)}`);
   }
 
+  /** After an interrupt nothing is recorded: the Ticket stays in flight, and the next guild run Blocks it. */
+  if (interrupted()) return;
   try {
     recordEnd(item, finish, seen);
   } finally {

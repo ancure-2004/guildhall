@@ -2,10 +2,10 @@
  * The Runner's records under the state folder, and their one writer (ADR 0006):
  * runner.json (live state while `guild run` works), outcomes.jsonl (one line per
  * finished Ticket), verifier-queue.json (the lock the Verifier queue holds, runner-queue.ts),
- * each Attempt's worker.log and gate-report.md under state/runs/, the copies
+ * each Attempt's worker.log (streamed as the Worker writes) and gate-report.md under state/runs/, the copies
  * a red-on-base checkout gets (base-checkout), and its verify.log under evidence/. Also what `guild today` prints about the Runner and the Verifier queue (runnerLine, verifierLines).
  */
-import { appendFileSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { asObject } from "./json.ts";
 import { stateDir } from "./state.ts";
@@ -56,10 +56,10 @@ export function removeRunnerLive(): void {
   rmSync(runnerFile(), { force: true });
 }
 
-/** Save the Adapter's stdout and stderr for one Attempt (worker.log). */
-export function writeWorkerLog(ticket: string, attempt: number, text: string): void {
+/** Open one Attempt's worker.log (new, truncated) for the Adapter's output, which goes in as it arrives. Returns its fd: appendLog, then closeLog. */
+export function openWorkerLog(ticket: string, attempt: number): number {
   mkdirSync(attemptDir(ticket, attempt), { recursive: true });
-  writeFileSync(join(attemptDir(ticket, attempt), "worker.log"), text);
+  return openSync(join(attemptDir(ticket, attempt), "worker.log"), "w");
 }
 
 /** Save the Gate's failure report for the Attempt about to start (gate-report.md); returns its absolute path, which the Worker is given. */
@@ -81,10 +81,26 @@ export function removeBaseFolder(checkout: string): void {
   rmSync(checkout, { recursive: true, force: true });
 }
 
-/** Append Verifier output to one Attempt's Evidence folder (verify.log); a re-run appends to the same file. */
-export function writeVerifyLog(evidenceAttemptDir: string, text: string): void {
+/**
+ * Open one Verifier run's verify.log in the Attempt's Evidence folder (appended, so a re-run follows the
+ * first run), with a header line. Returns its fd: appendLog as the output arrives, then closeLog.
+ */
+export function openVerifyLog(evidenceAttemptDir: string, runNumber: number): number {
   mkdirSync(evidenceAttemptDir, { recursive: true });
-  appendFileSync(join(evidenceAttemptDir, "verify.log"), text.endsWith("\n") ? text : text + "\n");
+  const fd = openSync(join(evidenceAttemptDir, "verify.log"), "a");
+  writeSync(fd, `== Verifier run ${runNumber} ==\n`);
+  return fd;
+}
+
+/** Write a piece of a log as it arrives (the fd from openWorkerLog or openVerifyLog). */
+export function appendLog(fd: number, text: string): void {
+  writeSync(fd, text);
+}
+
+/** Write a log's last piece, if any, then close its fd. */
+export function closeLog(fd: number, tail = ""): void {
+  if (tail !== "") writeSync(fd, tail);
+  closeSync(fd);
 }
 
 /** Append one finished Ticket to the outcome log. */

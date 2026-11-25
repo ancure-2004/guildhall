@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { judgeCheckout } from "./gate.ts";
 import { findSwitchedOffChecks } from "./gate-switched-off.ts";
 import { judgeSeams, RED_STEP, type SeamStep } from "./gate-seams.ts";
-import { writeVerifyLog } from "./runner-state.ts";
+import { appendLog, closeLog, openVerifyLog } from "./runner-state.ts";
 import { exec, howItEnded, inheritedEnv, type Exec } from "./runner-steps.ts";
 
 /** The step a scope or lint refusal fails an Attempt at. */
@@ -67,14 +67,15 @@ function lastLines(text: string, count: number): string {
   return lines.slice(-count).join(" / ");
 }
 
-/** Run ./verify once in the worktree; its output goes to the Attempt's verify.log under a header, and its exit code to `exits`. */
+/** Run ./verify once in the worktree; its output streams to the Attempt's verify.log (a header, then a line with how it ended), and its exit code goes to `exits`. */
 async function verify(input: GateInput, exits: number[], runNumber: number): Promise<Exec> {
+  const log = openVerifyLog(input.evidence, runNumber);
   const e = await exec(join(input.worktree, "verify"), [], input.worktree, {
     ...inheritedEnv(),
     VERIFY_BASE: input.base,
     VERIFY_EVIDENCE_DIR: `${input.evidence}/`,
-  });
-  writeVerifyLog(input.evidence, `== Verifier run ${runNumber} (${howItEnded(e)}) ==\n${e.output}`);
+  }, { log: (text) => appendLog(log, text) });
+  closeLog(log, `\n== Verifier run ${runNumber} (${howItEnded(e)}) ==\n`);
   exits.push(e.status ?? -1);
   return e;
 }

@@ -8,7 +8,8 @@
  * is waited for first (a test holds a run open); STUB_ENV_DIR gets <ticket>.json and
  * <ticket>.attempt-<n>.json with the env it was started with, and a copy of the Gate report it
  * was given (GUILD_GATE_REPORT) as <ticket>.attempt-<n>.report.md; STUB_QUEUE_CMD
- * runs (through sh) while it works the Ticket named by STUB_QUEUE_FOR.
+ * runs (through sh) while it works the Ticket named by STUB_QUEUE_FOR; STUB_TOOL_CALLS=<n> sends
+ * n PreToolUse calls into `guild hook` with this Worker's env, as a Worker's tool calls would.
  */
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, writeFileSync } from "node:fs";
@@ -17,6 +18,7 @@ import { join } from "node:path";
 const [argDiff] = process.argv.slice(2);
 const ticket = process.env.GUILD_TICKET ?? "";
 const attempt = process.env.GUILD_ATTEMPT ?? "1";
+const GUILD_BIN = join(import.meta.dirname, "../../bin/guild.ts");
 
 const waitFile = process.env.STUB_WAIT_FILE;
 if (!argDiff && waitFile) {
@@ -30,6 +32,11 @@ if (process.env.STUB_ENV_DIR) {
   if (process.env.GUILD_GATE_REPORT) {
     copyFileSync(process.env.GUILD_GATE_REPORT, join(process.env.STUB_ENV_DIR, `${ticket}.attempt-${attempt}.report.md`));
   }
+}
+
+for (let n = 1; n <= Number(process.env.STUB_TOOL_CALLS ?? 0); n++) {
+  const call = { conversationId: "stub-conversation", toolCall: { id: `call-${n}`, name: "view_file", args: { AbsolutePath: "src/a.ts" } } };
+  spawnSync(process.execPath, [GUILD_BIN, "hook", "pre-tool-use"], { input: JSON.stringify(call), env: process.env, stdio: ["pipe", "ignore", "inherit"] });
 }
 
 if (process.env.STUB_QUEUE_CMD && process.env.STUB_QUEUE_FOR === ticket) {

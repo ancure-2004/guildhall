@@ -16,6 +16,8 @@ import type { Command } from "./cli.ts";
 import { BLOCKED_HOLD, PASSED_HOLD, type Item } from "./backlog.ts";
 import { holdTicket, inFlightTickets, queuedTickets, startTicket } from "./tickets.ts";
 import { HOME_ROOT } from "./home-root.ts";
+import { configFile } from "./config.ts";
+import { readTurns, turnBudget } from "./turn-budget.ts";
 import { failureLine, gateReport, planningMiss, runGate, type Failure } from "./runner-gate.ts";
 import { appendOutcome, attemptDir, liveRunner, removeRunnerLive, writeGateReport, writeRunnerLive, writeWorkerLog, type RunnerLive } from "./runner-state.ts";
 import { addWorktree, branchExists, exec, inheritedEnv, mainCommit, runSetup } from "./runner-steps.ts";
@@ -33,13 +35,13 @@ const MAX_ATTEMPTS = 3;
 /** Added to a Blocked reason when every Attempt was a planning miss (red-on-base, or the Verifier after the Seam tests passed). */
 const PLANNING_FLAG = "; likely a planning mistake: check the Seam";
 
-/** How one Ticket ended: its state, the reason, every Verifier exit code in order, and the Attempts started. */
-type Finish = { state: "held" | "blocked"; reason: string; verifierExits: number[]; attempts: number };
+/** How one Ticket ended: its state, the reason, every Verifier exit code in order, the Attempts started, and the turns its Workers used. */
+type Finish = { state: "held" | "blocked"; reason: string; verifierExits: number[]; attempts: number; turns: number };
 
 /** The Ticket's role and model, once its file is read (empty when it never was). */
 type Seen = { role: string; model: string };
 
-const blocked = (reason: string, verifierExits: number[] = [], attempts = 0): Finish => ({ state: "blocked", reason, verifierExits, attempts });
+const blocked = (reason: string, verifierExits: number[] = [], attempts = 0, turns = 0): Finish => ({ state: "blocked", reason, verifierExits, attempts, turns });
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
@@ -93,6 +95,7 @@ function work(item: Item, header: TicketHeader, adapter: string, say: (line: str
   const verifierExits: number[] = [];
   let failure: Failure | undefined;
   const planningMisses: boolean[] = [];
+  let turns = 0;
   for (let attempt = 1; ; attempt++) {
     say(`attempt ${attempt} of ${MAX_ATTEMPTS}`);
     const dir = attemptDir(id, attempt);
@@ -107,14 +110,18 @@ function work(item: Item, header: TicketHeader, adapter: string, say: (line: str
       GUILD_PLAYBOOK: header.playbook,
       GUILD_STATE: join(dir, "state"),
       GUILD_ATTEMPT: String(attempt),
+      GUILD_CONFIG: configFile(),
     };
     if (failure) env.GUILD_GATE_REPORT = writeGateReport(id, attempt, gateReport(id, attempt - 1, failure));
     mkdirSync(join(dir, "state"), { recursive: true });
 
     const worker = exec(adapter, [], worktree, env);
     writeWorkerLog(id, attempt, worker.output);
-    if (worker.error !== undefined) return blocked(`the Adapter could not start: ${worker.error}`, verifierExits, attempt);
+    if (worker.error !== undefined) return blocked(`the Adapter could not start: ${worker.error}`, verifierExits, attempt, turns);
     say(`Worker ${worker.status !== null ? `exited ${worker.status}` : `ended by ${worker.signal}`}`);
+    const budget = readTurns(join(dir, "state"));
+    turns += budget.used;
+    if (budget.hardStopped) return blocked(`too big, split it: the Worker hit the ${turnBudget().turns.stop}-turn hard stop`, verifierExits, attempt, turns);
 
     const evidence = join(evidenceDir(), id, `attempt-${attempt}`);
     const gate = runGate(
@@ -122,14 +129,14 @@ function work(item: Item, header: TicketHeader, adapter: string, say: (line: str
       verifierExits,
       say,
     );
-    if (gate.kind === "passed") return { state: "held", reason: PASSED_NOTE, verifierExits, attempts: attempt };
-    if (gate.kind === "blocked") return blocked(gate.reason, verifierExits, attempt);
+    if (gate.kind === "passed") return { state: "held", reason: PASSED_NOTE, verifierExits, attempts: attempt, turns };
+    if (gate.kind === "blocked") return blocked(gate.reason, verifierExits, attempt, turns);
     failure = gate.failure;
     planningMisses.push(planningMiss(failure, header.seamTests));
     say(`attempt ${attempt} failed at ${failureLine(failure)}`);
     if (attempt === MAX_ATTEMPTS) {
       const flag = planningMisses.every(Boolean) ? PLANNING_FLAG : "";
-      return blocked(`${MAX_ATTEMPTS} Attempts failed; last: ${failureLine(failure)}; Evidence: ${homePath(evidence)}${flag}`, verifierExits, attempt);
+      return blocked(`${MAX_ATTEMPTS} Attempts failed; last: ${failureLine(failure)}; Evidence: ${homePath(evidence)}${flag}`, verifierExits, attempt, turns);
     }
   }
 }
@@ -156,6 +163,7 @@ function recordEnd(item: Item, finish: Finish, seen: Seen): void {
       model: seen.model,
       attempts: finish.attempts,
       verifierExits: finish.verifierExits,
+      turns: finish.turns,
       state: finish.state,
       reason: finish.reason + failure,
     });

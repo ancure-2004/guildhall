@@ -5,6 +5,7 @@
  * Attempt starts the next with the Gate report; any other end is Blocked. Its outcome line and Backlog
  * hold are written at the end (recordEnd). Several of these run at once (runner-pool.ts). A Worker's output
  * streams to its worker.log as it arrives, and the Runner stops a Worker that ignores the hard stop (runner-workers.ts).
+ * A change to the Home's machinery or the agy plugin while a Worker runs Blocks its Ticket (runner-alarm.ts).
  */
 import { existsSync, mkdirSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
@@ -19,6 +20,8 @@ import { appendLog, appendOutcome, attemptDir, closeLog, openWorkerLog, writeGat
 import { addWorktree, branchExists, inheritedEnv, mainCommit, runSetup } from "./runner-steps.ts";
 import { interrupted } from "./process-group.ts";
 import { runWorker } from "./runner-workers.ts";
+import { takeFingerprint } from "./fingerprint.ts";
+import { checkAfterWorker } from "./runner-alarm.ts";
 import { errorMessage } from "./errors.ts";
 import { readTicket, type TicketHeader } from "./ticket.ts";
 import { configFile } from "./config.ts";
@@ -115,8 +118,11 @@ async function work(item: Item, header: TicketHeader, options: RunOptions, say: 
     if (failure) env.GUILD_GATE_REPORT = writeGateReport(id, attempt, gateReport(id, attempt - 1, failure));
     mkdirSync(join(dir, "state"), { recursive: true });
 
+    const before = takeFingerprint();
     const log = openWorkerLog(id, attempt);
     const worker = await runWorker(options.adapter, worktree, env, join(dir, "state"), (text) => appendLog(log, text)).finally(() => closeLog(log));
+    const alarm = checkAfterWorker(id, before, say);
+    if (alarm !== undefined) return blocked(alarm, verifierExits, attempt, turns + readTurns(join(dir, "state")).used);
     if (interrupted()) return blocked(STOPPED_REASON, verifierExits, attempt, turns);
     if (worker.error !== undefined) return blocked(`the Adapter could not start: ${worker.error}`, verifierExits, attempt, turns);
     say(`Worker ${worker.status !== null ? `exited ${worker.status}` : `ended by ${worker.signal}`}`);

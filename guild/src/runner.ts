@@ -17,6 +17,7 @@ import { stopAllGroups } from "./process-group.ts";
 import { claimRunner, removeRunnerLive, type RunnerLive } from "./runner-state.ts";
 import { clock } from "./runner-status.ts";
 import { runPool } from "./runner-pool.ts";
+import { newTicketsHalt } from "./runner-alarm.ts";
 import { blocked, recordEnd, STOPPED_REASON, type Seen } from "./runner-ticket.ts";
 import { inFlightTickets, queuedTickets } from "./tickets.ts";
 import { readTicket } from "./ticket.ts";
@@ -49,6 +50,8 @@ async function runClaimed(live: RunnerLive, options: { adapter: string; attempts
       return 0;
     }
     await runPool({ adapter: options.adapter, attempts: options.attempts, live }, options.workers, only);
+    const halt = newTicketsHalt();
+    if (halt !== undefined) console.log(`guild run: ${halt}`);
     return 0;
   } finally {
     removeRunnerLive();

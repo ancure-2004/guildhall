@@ -1,0 +1,36 @@
+/** `guild today`: the day's Requests and Tickets by Project, with the Runner's live state first. */
+import type { Command } from "./cli.ts";
+import { guarded, listItems } from "./backlog.ts";
+import { runnerLine } from "./runner-state.ts";
+
+function today(): number {
+  /** Active = everything not done: in flight, queued, blocked and held. */
+  const items = listItems().filter((it) => it.state !== "done");
+  const order = ["in_flight", "queued", "blocked", "held"];
+  const lines = [runnerLine(), ""];
+  if (items.length === 0) {
+    lines.push("Nothing active in the Backlog.");
+  } else {
+    const byProject = [...Map.groupBy(items, (it) => it.project)];
+    byProject.sort(([a], [b]) => (a === "home" ? -1 : b === "home" ? 1 : a.localeCompare(b)));
+    for (const [p, group] of byProject) {
+      lines.push(p);
+      group.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
+      for (const it of group) {
+        lines.push(`  ${it.state.replace("_", " ").padEnd(9)} ${it.kind.padEnd(7)} ${it.id}  ${it.title}`);
+        if ((it.state === "held" || it.state === "blocked") && it.reason !== "") {
+          lines.push(`      ${it.reason.length > 100 ? it.reason.slice(0, 99) + "…" : it.reason}`);
+        }
+      }
+    }
+  }
+  console.log(lines.join("\n"));
+  return 0;
+}
+
+export const todayCommand: Command = {
+  name: "today",
+  usage: "today",
+  summary: "List active Requests and Tickets by Project",
+  run: guarded(() => today()),
+};

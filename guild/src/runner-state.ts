@@ -18,6 +18,7 @@ export type Outcome = {
   role: string;
   model: string;
   attempts: number;
+  /** One per Verifier run; -1: ended by a signal. */
   verifierExits: number[];
   state: "held" | "blocked";
   reason: string;
@@ -69,8 +70,20 @@ function pidAlive(pid: number): boolean {
   }
 }
 
-/** The live state, or undefined when there is none or its pid is dead. */
-function readRunnerLive(): RunnerLive | undefined {
+/**
+ * Whether the pid is still a guild process. Linux: /proc/<pid>/cmdline must name guild,
+ * so a pid reused by another program does not count; without a readable /proc, the pid alone decides.
+ */
+function isGuildProcess(pid: number): boolean {
+  try {
+    return readFileSync(`/proc/${pid}/cmdline`, "utf8").includes("guild");
+  } catch {
+    return true;
+  }
+}
+
+/** The live Runner recorded in runner.json, or undefined when there is none or its pid is dead or not guild. */
+export function liveRunner(): RunnerLive | undefined {
   let data: Record<string, unknown> | undefined;
   try {
     data = asObject(JSON.parse(readFileSync(runnerFile(), "utf8")) as unknown);
@@ -78,14 +91,16 @@ function readRunnerLive(): RunnerLive | undefined {
     return undefined;
   }
   const pid = data?.pid;
-  if (typeof pid !== "number" || !pidAlive(pid)) return undefined;
+  if (typeof pid !== "number" || !pidAlive(pid) || !isGuildProcess(pid)) return undefined;
   const inFlight = Array.isArray(data?.inFlight) ? data.inFlight.filter((t): t is string => typeof t === "string") : [];
   return { pid, startedAt: typeof data?.startedAt === "string" ? data.startedAt : "", inFlight };
 }
 
-/** The first line of `guild today`: the Runner and the Tickets in flight, or "not running". */
+/** The first line of `guild today`: the Runner, when it started, and the Tickets in flight, or "not running". */
 export function runnerLine(): string {
-  const live = readRunnerLive();
+  const live = liveRunner();
   if (!live) return "Runner: not running";
-  return `Runner: running (pid ${live.pid}), in flight: ${live.inFlight.join(", ") || "none"}`;
+  const started = new Date(live.startedAt);
+  const since = Number.isNaN(started.getTime()) ? "?" : `${String(started.getHours()).padStart(2, "0")}:${String(started.getMinutes()).padStart(2, "0")}`;
+  return `Runner: running since ${since} (pid ${live.pid}), in flight: ${live.inFlight.join(", ") || "none"}`;
 }

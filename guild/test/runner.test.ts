@@ -1,80 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { createFixtureProject, makeDiff, runGuild, startGuild, stubAdapterCommand, tempDir, type FixtureProject } from "./harness.ts";
-
-type Run = {
-  state: string;
-  projects: string;
-  evidence: string;
-  diffs: string;
-  fixture: FixtureProject;
-  env: Record<string, string>;
-};
-
-/** Temp state, Backlog, Projects and Evidence folders, and a fixture Project named herald. */
-function setup(): Run {
-  const root = tempDir("guild-run-");
-  const state = join(root, "state");
-  const projects = join(root, "projects");
-  const evidence = join(root, "evidence");
-  const diffs = join(root, "diffs");
-  mkdirSync(projects, { recursive: true });
-  mkdirSync(diffs, { recursive: true });
-  const fixture = createFixtureProject({ files: { "src/a.ts": "export const a = 1;\n" } });
-  symlinkSync(fixture.dir, join(projects, "herald"));
-  const env = {
-    GUILD_STATE: state,
-    GUILD_BACKLOG: join(root, "backlog.md"),
-    GUILD_PROJECTS_DIR: projects,
-    GUILD_EVIDENCE: evidence,
-    GUILD_ADAPTER: stubAdapterCommand(),
-    STUB_DIFF_DIR: diffs,
-  };
-  return { state, projects, evidence, diffs, fixture, env };
-}
-
-/** Queue a Ticket through `guild ticket add`, from a Ticket file in the state folder. */
-async function queue(t: Run, id = "H-02", role = "builder"): Promise<void> {
-  const file = join(t.state, "tickets", "herald", `${id}.md`);
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(
-    file,
-    `---\nproject: herald\nrole: ${role}\nplaybook: feature\nmodel: gemini-3.8-flash-low\nred-on-base: no\n---\n# ${id}: Add a constant\nfree text\n`,
-  );
-  const add = await runGuild(["ticket", "add", file], { env: t.env });
-  assert.equal(add.code, 0, add.stderr);
-}
-
-/** Give the stub Adapter a diff for one Ticket: what the Worker "changes". */
-function workerChanges(t: Run, files: Record<string, string>, id = "H-02"): void {
-  writeFileSync(join(t.diffs, `${id}.diff`), makeDiff(t.fixture, files));
-}
-
-const passingChange = { "src/new.ts": "export const n = 2;\n" };
-
-function runner(t: Run, args: string[] = []) {
-  return runGuild(["run", ...args], { env: t.env });
-}
-
-/** guild today's output, and the section of one Project. */
-async function today(env: Record<string, string>, project: string): Promise<{ all: string; section: string }> {
-  const r = await runGuild(["today"], { env });
-  assert.equal(r.code, 0, r.stderr);
-  const section = r.stdout.split(/^(?=\S)/m).find((s) => s.startsWith(`${project}\n`)) ?? "";
-  return { all: r.stdout, section };
-}
-
-function outcomes(t: Run): Array<Record<string, unknown>> {
-  const file = join(t.state, "outcomes.jsonl");
-  if (!existsSync(file)) return [];
-  return readFileSync(file, "utf8")
-    .split("\n")
-    .filter((l) => l !== "")
-    .map((l) => JSON.parse(l) as Record<string, unknown>);
-}
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { startGuild, runGuild, tempDir } from "./harness.ts";
+import { outcomes, passingChange, queue, runner, setup, today, workerChanges } from "./runner-setup.ts";
 
 test("a queued Ticket whose stub diff passes ends held with the note, its branch holds the diff, and one outcome line is written", async () => {
   const t = setup();
@@ -142,15 +72,18 @@ test("guild today shows the Runner and the Ticket live during a run, and not run
   const running = startGuild(["run"], { env: { ...t.env, STUB_WAIT_FILE: go } });
 
   let during = "";
-  for (let i = 0; i < 200 && !/in flight: H-02/.test(during); i++) {
-    await new Promise((done) => setTimeout(done, 100));
-    during = (await runGuild(["today"], { env: t.env })).stdout;
+  let r;
+  try {
+    for (let i = 0; i < 200 && !/in flight: H-02/.test(during); i++) {
+      await new Promise((done) => setTimeout(done, 100));
+      during = (await runGuild(["today"], { env: t.env })).stdout;
+    }
+    assert.match(during, /^Runner: running since \d\d:\d\d \(pid \d+\), in flight: H-02$/m);
+    assert.match(during, /in flight +ticket +H-02/);
+  } finally {
+    writeFileSync(go, "");
+    r = await running.result;
   }
-  assert.match(during, /^Runner: running \(pid \d+\), in flight: H-02$/m);
-  assert.match(during, /in flight +ticket +H-02/);
-
-  writeFileSync(go, "");
-  const r = await running.result;
   assert.equal(r.code, 0, r.stderr);
   const after = await runGuild(["today"], { env: t.env });
   assert.match(after.stdout, /^Runner: not running$/m);
@@ -162,7 +95,7 @@ test("guild today reads a planted runner.json: a live pid is running, a dead pid
   mkdirSync(t.state, { recursive: true });
   writeFileSync(runnerFile, JSON.stringify({ pid: process.pid, startedAt: "2026-11-25T00:00:00.000Z", inFlight: ["H-02"] }));
   const live = await runGuild(["today"], { env: t.env });
-  assert.ok(live.stdout.includes(`Runner: running (pid ${process.pid}), in flight: H-02\n`), live.stdout);
+  assert.match(live.stdout, new RegExp(`^Runner: running since \\d\\d:\\d\\d \\(pid ${process.pid}\\), in flight: H-02$`, "m"));
 
   const dead = spawnSync(process.execPath, ["-e", ""]).pid;
   writeFileSync(runnerFile, JSON.stringify({ pid: dead, startedAt: "2026-11-25T00:00:00.000Z", inFlight: ["H-02"] }));
@@ -273,3 +206,4 @@ test("a failing Project setup command blocks the Ticket with the setup reason", 
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /H-02: blocked - project setup failed: exit 3/);
 });
+

@@ -17,6 +17,12 @@ function backlogFile(): string {
   return resolve(process.env.GUILD_BACKLOG || join(HOME_ROOT, "backlog/backlog.md"));
 }
 
+/** The Backlog tool's hold kind for a Ticket that passed the Gate and waits. */
+export const PASSED_HOLD = "parked";
+
+/** The Backlog tool's hold kind for waiting on the human; the Master in our words. A Blocked Ticket is held this way. */
+export const BLOCKED_HOLD = "captain";
+
 /** One Backlog item; `reason` is the hold's reason (empty when not held). */
 export type Item = { id: string; state: string; kind: string; project: string; title: string; body: string; reason: string };
 
@@ -81,7 +87,7 @@ function listItems(): Item[] {
     const get = (f: string) => cells[fields.indexOf(f)] ?? "";
     /** A captain hold is a Blocked Ticket; any other hold is held. */
     const state =
-      get("held") === "yes" ? (get("hold_kind") === "captain" ? "blocked" : "held") : get("blocked") === "yes" ? "blocked" : get("state");
+      get("held") === "yes" ? (get("hold_kind") === BLOCKED_HOLD ? "blocked" : "held") : get("blocked") === "yes" ? "blocked" : get("state");
     items.push({ id: get("id"), state, kind: get("kind"), project: get("repo"), title: get("title"), body: get("body"), reason: get("hold_reason") });
   }
   return items;
@@ -92,16 +98,21 @@ export function queuedTickets(): Item[] {
   return listItems().filter((it) => it.kind === "ticket" && it.state === "queued");
 }
 
+/** The Tickets in flight, in Backlog order (a Runner that stopped leaves them here). */
+export function inFlightTickets(): Item[] {
+  return listItems().filter((it) => it.kind === "ticket" && it.state === "in_flight");
+}
+
 /** Mark a Ticket in flight. */
 export function startTicket(id: string): void {
   tasksAxi(["start", id]);
 }
 
 /**
- * Hold a Ticket: "parked" (Gate passed, waiting) or "captain" (Blocked, with the reason).
+ * Hold a Ticket: PASSED_HOLD (Gate passed, waiting) or BLOCKED_HOLD (Blocked, with the reason).
  * tasks-axi refuses parentheses in a reason, so they become square brackets.
  */
-export function holdTicket(id: string, kind: "parked" | "captain", reason: string): void {
+export function holdTicket(id: string, kind: typeof PASSED_HOLD | typeof BLOCKED_HOLD, reason: string): void {
   tasksAxi(["hold", id, "--kind", kind, "--reason", reason.replace(/\(/g, "[").replace(/\)/g, "]")]);
 }
 

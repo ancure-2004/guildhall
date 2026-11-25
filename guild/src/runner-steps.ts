@@ -1,9 +1,9 @@
 /**
- * The Runner's steps that run other programs (ticket 03): the Project's git
- * (its base commit, the Ticket's branch and worktree), the Project's setup
- * command, the Adapter and the Verifier. They report what happened; runner.ts
- * decides each Ticket's state. Reads only: every file the Runner writes goes
- * through runner-state.ts.
+ * The Runner's steps that run other programs (ticket 03): git in the Project
+ * (reads its base commit and branches, and adds the Ticket's worktree and branch),
+ * the Project's setup command, and the helper that builds the environment the
+ * Adapter and Verifier run with. They report what happened; runner.ts decides each
+ * Ticket's state. This module writes no guild records: those go through runner-state.ts.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -21,6 +21,14 @@ const MAX_OUTPUT = 256 * 1024 * 1024;
 export function exec(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): Exec {
   const r = spawnSync(file, args, { cwd, env, encoding: "utf8", maxBuffer: MAX_OUTPUT });
   return { status: r.status, signal: r.signal, output: (r.stdout ?? "") + (r.stderr ?? ""), error: r.error?.message };
+}
+
+/**
+ * The Runner's own environment without its GUILD_* and VERIFY_* keys (STUB_* test
+ * hooks pass through). A Worker or Verifier adds only what its step gives it.
+ */
+export function inheritedEnv(): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(GUILD|VERIFY)_/.test(key)));
 }
 
 /** One line for a failed program: "exit 3", "signal SIGKILL", or why it could not start. */
@@ -76,6 +84,6 @@ export function runSetup(project: string, worktree: string): string | undefined 
   const argv = projectSetup(project);
   if (typeof argv === "string") return argv;
   if (argv.length === 0) return undefined;
-  const r = exec(argv[0], argv.slice(1), worktree, process.env);
+  const r = exec(argv[0], argv.slice(1), worktree, inheritedEnv());
   return r.status === 0 && r.error === undefined ? undefined : howItEnded(r);
 }

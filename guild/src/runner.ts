@@ -1,24 +1,29 @@
 /**
  * `guild run [<ticket-id>]` (ADR 0002, ADR 0007; docs/tickets/day-3 ticket 03): the Runner.
- * It works each queued Ticket in Backlog order, one at a time (or only the one named):
- * a worktree and branch from the Project's main, the Project's setup command, the Worker
- * hooks, the Adapter (a Worker), then the Gate: the scope and lint check, then the
- * Project's ./verify. A Ticket that passes is held as Gate passed; any other end is Blocked.
+ * It works each queued Ticket in Backlog order, one at a time, re-reading the queue after
+ * each one so Tickets queued meanwhile are picked up (or only the one named): a worktree
+ * and branch from the Project's main, the Project's setup command, the Worker hooks, the
+ * Adapter (a Worker), then the Gate: the scope and lint check, then the Project's ./verify.
+ * A Ticket that passes is held as Gate passed; any other end is Blocked. A Ticket left in
+ * flight by a Runner that stopped is Blocked when the next `guild run` starts.
  */
 import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { writeAgyWorkerHooks } from "../../adapters/agy/install.ts";
 import { InstallLog } from "../../adapters/install-log.ts";
 import type { Command } from "./cli.ts";
-import { holdTicket, queuedTickets, startTicket, type Item } from "./backlog.ts";
+import { BLOCKED_HOLD, holdTicket, inFlightTickets, PASSED_HOLD, queuedTickets, startTicket, type Item } from "./backlog.ts";
 import { judgeCheckout } from "./gate.ts";
 import { HOME_ROOT } from "./home-root.ts";
-import { appendOutcome, attemptDir, removeRunnerLive, writeRunnerLive, writeVerifyLog, writeWorkerLog, type RunnerLive } from "./runner-state.ts";
-import { addWorktree, branchExists, exec, howItEnded, mainCommit, runSetup } from "./runner-steps.ts";
-import { readTicket } from "./ticket.ts";
+import { appendOutcome, attemptDir, liveRunner, removeRunnerLive, writeRunnerLive, writeVerifyLog, writeWorkerLog, type RunnerLive } from "./runner-state.ts";
+import { addWorktree, branchExists, exec, howItEnded, inheritedEnv, mainCommit, runSetup } from "./runner-steps.ts";
+import { readTicket, type TicketHeader } from "./ticket.ts";
 
 /** The note a Ticket that passed the Gate is held with, until the Reviewer and PRs exist (Day 4). */
 const PASSED_NOTE = "Gate passed; Reviewer and PR come on Day 4";
+
+/** The reason a Ticket left in flight by a stopped Runner is Blocked with. */
+const STOPPED_REASON = "the Runner stopped while this Ticket was in flight; its worktree and branch are kept";
 
 /** How one Ticket ended: its state, the reason, and every Verifier exit code it got. */
 type Finish = { state: "held" | "blocked"; reason: string; verifierExits: number[] };
@@ -27,6 +32,8 @@ type Finish = { state: "held" | "blocked"; reason: string; verifierExits: number
 type Seen = { role: string; model: string };
 
 const blocked = (reason: string, verifierExits: number[] = []): Finish => ({ state: "blocked", reason, verifierExits });
+
+const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 /** $GUILD_PROJECTS_DIR, else the Home's projects/. */
 function projectsDir(): string {
@@ -44,20 +51,15 @@ function writeHooks(worktree: string): string | undefined {
   try {
     writeAgyWorkerHooks({ homeRoot: HOME_ROOT }, worktree, log);
   } catch (err) {
-    return err instanceof Error ? err.message : String(err);
+    return message(err);
   }
   return log.conflicts[0];
 }
 
 /** One Ticket from start to finish: the worktree, the Worker, the Gate. Says each step as it goes. */
-function work(item: Item, adapter: string, seen: Seen, say: (line: string) => void): Finish {
+function work(item: Item, header: TicketHeader, adapter: string, say: (line: string) => void): Finish {
   const id = item.id;
   const ticketFile = resolve(HOME_ROOT, item.body);
-  const header = readTicket(ticketFile);
-  if (typeof header === "string") return blocked(header);
-  seen.role = header.role;
-  seen.model = header.model;
-
   const projectDir = join(projectsDir(), header.project);
   const base = existsSync(projectDir) ? mainCommit(projectDir) : undefined;
   if (base === undefined) return blocked(`no Project ${header.project} with a main branch at ${projectDir}`);
@@ -77,7 +79,7 @@ function work(item: Item, adapter: string, seen: Seen, say: (line: string) => vo
   const workerState = join(attemptDir(id), "state");
   mkdirSync(workerState, { recursive: true });
   const worker = exec(adapter, [], worktree, {
-    ...process.env,
+    ...inheritedEnv(),
     GUILD_ROLE: header.role,
     GUILD_TICKET: id,
     GUILD_BASE: base,
@@ -98,7 +100,7 @@ function work(item: Item, adapter: string, seen: Seen, say: (line: string) => vo
   if (!existsSync(verifier)) return blocked("the Project has no ./verify");
   const evidence = join(evidenceDir(), id);
   mkdirSync(evidence, { recursive: true });
-  const verified = exec(verifier, [], worktree, { ...process.env, VERIFY_BASE: base, VERIFY_EVIDENCE_DIR: `${evidence}/` });
+  const verified = exec(verifier, [], worktree, { ...inheritedEnv(), VERIFY_BASE: base, VERIFY_EVIDENCE_DIR: `${evidence}/` });
   writeVerifyLog(evidence, verified.output);
   say(`Verifier ${howItEnded(verified)}`);
   const verifierExits = [verified.status ?? -1];
@@ -106,7 +108,37 @@ function work(item: Item, adapter: string, seen: Seen, say: (line: string) => vo
   return { state: "held", reason: PASSED_NOTE, verifierExits };
 }
 
-/** Work one Ticket and record its end: the Backlog state, the outcome line, the live state. */
+/**
+ * Record how a Ticket ended: its Backlog hold, then its outcome line. A failed hold is
+ * written into the outcome line's reason, and a failed outcome write is reported; neither
+ * stops the queue.
+ */
+function recordEnd(item: Item, finish: Finish, seen: Seen): void {
+  let failure = "";
+  try {
+    if (finish.state === "held") holdTicket(item.id, PASSED_HOLD, finish.reason);
+    else holdTicket(item.id, BLOCKED_HOLD, `Blocked: ${finish.reason}`);
+  } catch (err) {
+    failure = `; recording the end failed: ${message(err)}`;
+  }
+  try {
+    appendOutcome({
+      at: new Date().toISOString(),
+      ticket: item.id,
+      project: item.project,
+      role: seen.role,
+      model: seen.model,
+      attempts: 1,
+      verifierExits: finish.verifierExits,
+      state: finish.state,
+      reason: finish.reason + failure,
+    });
+  } catch (err) {
+    console.error(`${item.id}: could not write the outcome line: ${message(err)}`);
+  }
+}
+
+/** Work one Ticket: start it, run it, record its end. The live state follows, even when recording fails. */
 function runTicket(item: Item, adapter: string, live: RunnerLive): void {
   const id = item.id;
   const say = (line: string) => console.log(`${id}: ${line}`);
@@ -117,27 +149,35 @@ function runTicket(item: Item, adapter: string, live: RunnerLive): void {
 
   let finish: Finish;
   try {
-    finish = work(item, adapter, seen, say);
+    const header = readTicket(resolve(HOME_ROOT, item.body));
+    if (typeof header === "string") {
+      finish = blocked(header);
+    } else {
+      seen.role = header.role;
+      seen.model = header.model;
+      finish = work(item, header, adapter, say);
+    }
   } catch (err) {
-    finish = blocked(`the Runner failed: ${err instanceof Error ? err.message : String(err)}`);
+    finish = blocked(`the Runner failed: ${message(err)}`);
   }
 
-  live.inFlight = live.inFlight.filter((t) => t !== id);
-  writeRunnerLive(live);
-  if (finish.state === "held") holdTicket(id, "parked", finish.reason);
-  else holdTicket(id, "captain", `Blocked: ${finish.reason}`);
-  appendOutcome({
-    at: new Date().toISOString(),
-    ticket: id,
-    project: item.project,
-    role: seen.role,
-    model: seen.model,
-    attempts: 1,
-    verifierExits: finish.verifierExits,
-    state: finish.state,
-    reason: finish.reason,
-  });
+  try {
+    recordEnd(item, finish, seen);
+  } finally {
+    live.inFlight = live.inFlight.filter((t) => t !== id);
+    writeRunnerLive(live);
+  }
   say(`${finish.state} - ${finish.reason}`);
+}
+
+/** Block each Ticket left in flight by a Runner that stopped (no live Runner now). */
+function recoverStranded(): void {
+  for (const item of inFlightTickets()) {
+    const header = readTicket(resolve(HOME_ROOT, item.body));
+    const seen: Seen = typeof header === "string" ? { role: "", model: "" } : { role: header.role, model: header.model };
+    console.log(`${item.id}: blocked - ${STOPPED_REASON}`);
+    recordEnd(item, blocked(STOPPED_REASON), seen);
+  }
 }
 
 function runQueued(args: string[]): number {
@@ -150,25 +190,32 @@ function runQueued(args: string[]): number {
     console.error("guild run: no Adapter yet: the real agy Adapter comes in Day 3 ticket 11; set GUILD_ADAPTER");
     return 1;
   }
-  const queued = queuedTickets();
-  let tickets = queued;
-  if (args.length === 1) {
-    const one = queued.find((it) => it.id === args[0]);
-    if (!one) {
-      console.error(`guild run: ${args[0]} is not a queued Ticket (see guild today)`);
-      return 1;
-    }
-    tickets = [one];
+  const only = args[0];
+  if (only !== undefined && !queuedTickets().some((it) => it.id === only)) {
+    console.error(`guild run: ${only} is not a queued Ticket (see guild today)`);
+    return 1;
   }
-  if (tickets.length === 0) {
+  if (liveRunner() === undefined) recoverStranded();
+  if (queuedTickets().length === 0) {
     console.log("Nothing queued.");
     return 0;
   }
 
   const live: RunnerLive = { pid: process.pid, startedAt: new Date().toISOString(), inFlight: [] };
   writeRunnerLive(live);
+  const tried = new Set<string>();
   try {
-    for (const item of tickets) runTicket(item, adapter, live);
+    for (;;) {
+      const next = queuedTickets().find((it) => !tried.has(it.id) && (only === undefined || it.id === only));
+      if (!next) break;
+      tried.add(next.id);
+      try {
+        runTicket(next, adapter, live);
+      } catch (err) {
+        console.error(`${next.id}: could not finish: ${message(err)}`);
+      }
+      if (only !== undefined) break;
+    }
   } finally {
     removeRunnerLive();
   }
@@ -183,7 +230,7 @@ export const runCommand: Command = {
     try {
       return runQueued(args);
     } catch (err) {
-      console.error(`guild run: ${err instanceof Error ? err.message : String(err)}`);
+      console.error(`guild run: ${message(err)}`);
       return 1;
     }
   },

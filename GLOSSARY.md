@@ -77,7 +77,7 @@ A Ready Ticket whose PR the Master has merged.
 _Avoid_: shipped, done
 
 **Blocked**:
-A Ticket that could not get passing Evidence within its Attempts or turn budget, or whose Verifier could not run; it keeps its worktree, failing Evidence, and a diagnosis.
+A Ticket that needs the Master: it could not get passing Evidence within its Attempts or turn budget, or its Worker or Verifier could not be started or run; it keeps its worktree, any failing Evidence, and a diagnosis.
 _Avoid_: failed, stuck
 
 ## Trust

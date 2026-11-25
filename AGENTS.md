@@ -54,12 +54,12 @@ This repo is committed and may go public. Private material stays in the gitignor
 
 Built (Day 1): `guild request add | done`, `guild today`, the Rails (`guild hook pre-tool-use | post-tool-use | post-invocation | stop`, active only in Worker folders), the agy Adapter, four Roles, two Playbooks.
 
-Built (Day 2): herald's Verifier, merged into herald `main` (PRs #11, #12, 2026-11-25): `./verify` (fast set) and `./verify --full`, exit 0/1/2, Evidence; how to run it is in the herald Card. The Gate does not run it yet (Day 3).
+Built (Day 2): herald's Verifier, merged into herald `main` (PRs #11, #12, 2026-11-25): `./verify` (fast set) and `./verify --full`, exit 0/1/2, Evidence; how to run it is in the herald Card. `guild run` runs it as the Gate's last step (Day 3, in progress).
 
 Not built yet (Day 2+). Tell the Master plainly when a plan depends on one:
 
-- **Runner:** nothing starts Workers. Launch one by hand: from the Home, `npm exec guild -- adapter worker-hooks agy <worktree>`; then from inside that fresh worktree, `GUILD_ROLE=<role> GUILD_TICKET=<id> GUILD_BASE=$(git rev-parse HEAD) GUILD_PROJECT_DIR=$PWD agy --new-project --agent <role> --model <model> --dangerously-skip-permissions -p "<prompt>"`. Delete the project file `--new-project` leaves in `~/.gemini/config/projects/` afterwards.
-- **Gate:** the stop hook only refuses a branch that changed files outside the Role's allowed files or still has lint findings in changed files, and records each request in `state/gate-requests.jsonl`. No Verifier run, no Evidence.
+- **Runner (Day 3, in progress):** `guild run` works queued Tickets (worktree `projects/<project>--<ticket>`, Gate, held or Blocked), but only with a stub Adapter (`GUILD_ADAPTER`); the real agy Adapter in `bwrap` is ticket 11. Until then launch a real Worker by hand: from the Home, `npm exec guild -- adapter worker-hooks agy <worktree>`; then from inside that fresh worktree, `GUILD_ROLE=<role> GUILD_TICKET=<id> GUILD_BASE=$(git rev-parse HEAD) GUILD_PROJECT_DIR=$PWD agy --new-project --agent <role> --model <model> --dangerously-skip-permissions -p "<prompt>"`. Delete the project file `--new-project` leaves in `~/.gemini/config/projects/` afterwards.
+- **Gate (Day 3, in progress):** the stop hook refuses a branch that changed files outside the Role's allowed files or still has lint findings in changed files. After the Worker exits, `guild run` repeats that check, then runs `./verify` with Evidence in `evidence/<ticket>/`. No Attempts, Seam tests, red-on-base or suppression check yet.
 - **Reviewer:** the Role file exists; no review step runs.
 - **`guild board`, `guild peek`, `guild stats`:** not commands yet.
 - **Project Tickets:** each is a file in the private `state/tickets/<project>/` (the Master's choice; header format in `docs/tickets/day-3/README.md`); `guild ticket add <file>` queues it in the Backlog. Nothing runs it yet. A Worker run's logs go in `state/runs/<ticket>/`.

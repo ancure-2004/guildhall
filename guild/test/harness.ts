@@ -101,7 +101,7 @@ function sh(cmd: string, args: string[], cwd: string): string {
  */
 const FAKE_VERIFIER = `#!/bin/sh
 cd "$(dirname "$0")" || exit 2
-[ -n "$VERIFY_EVIDENCE_DIR" ] && env | grep '^VERIFY_' > "$VERIFY_EVIDENCE_DIR/env.txt"
+[ -n "$VERIFY_EVIDENCE_DIR" ] && env > "$VERIFY_EVIDENCE_DIR/env.txt"
 q="$(git rev-parse --path-format=absolute --git-common-dir)/fixture-verifier-exits"
 [ -s "$q" ] || exit 0
 code=$(head -n 1 "$q")

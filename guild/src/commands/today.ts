@@ -1,1 +1,1 @@
-export { todayCommand as default } from "../backlog.ts";
+export { todayCommand as default } from "../today.ts";

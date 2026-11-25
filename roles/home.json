@@ -1,6 +1,7 @@
 {
   "deny": [
     { "glob": "backlog/**", "reason": "the Backlog holds your Ticket; only guild may change it" },
+    { "glob": "state/**", "reason": "state holds Tickets and the Runner's records; only guild may change it" },
     { "glob": "roles/**", "reason": "Roles are the Home's machinery, built in Claude Code during the pilot, not by Workers" },
     { "glob": "playbooks/**", "reason": "Playbooks are the Home's machinery, built in Claude Code during the pilot, not by Workers" },
     { "glob": "guild/**", "reason": "guild is the Home's machinery, built in Claude Code during the pilot, not by Workers" },

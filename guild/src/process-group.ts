@@ -1,0 +1,74 @@
+/**
+ * The process groups the Runner starts (day-3 tickets 08 and 09 follow-up). A Worker, and each Gate step
+ * that runs Project code, runs detached in a group of its own (exec in runner-steps.ts), so stopping the
+ * group takes its children too. This module tracks the groups still running and stops them: stopGroup
+ * (SIGTERM, then SIGKILL KILL_AFTER_MS later if anything of the group is still alive) serves the hard stop
+ * and the Gate step timeout; stopAllGroups serves an interrupted `guild run`, after which interrupted() is
+ * true and no group starts. It writes no records.
+ */
+import type { ChildProcess } from "node:child_process";
+
+/** How long a group gets after SIGTERM before SIGKILL. */
+export const KILL_AFTER_MS = 5_000;
+
+/** How often a stopped group is checked for being gone. */
+const CHECK_MS = 100;
+
+/** Every child started in its own group that has not ended yet. */
+const running = new Set<ChildProcess>();
+
+/** Set once `guild run` is interrupted: no group starts after it. */
+let stopping = false;
+
+/** Track a child started in its own group until it ends (untrackGroup). */
+export function trackGroup(child: ChildProcess): void {
+  running.add(child);
+}
+
+/** Stop tracking a child whose group has ended. */
+export function untrackGroup(child: ChildProcess): void {
+  running.delete(child);
+}
+
+/** Whether `guild run` was interrupted (stopAllGroups has begun). */
+export function interrupted(): boolean {
+  return stopping;
+}
+
+/** Send a signal to a whole process group (its leader's pid); a group already gone is not an error. */
+function signalGroup(pid: number, signal: NodeJS.Signals): void {
+  try {
+    process.kill(-pid, signal);
+  } catch {
+    return;
+  }
+}
+
+/** Whether any process of the group is still alive (a probe; EPERM still means one is). */
+function groupAlive(pid: number): boolean {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** Stop a group: SIGTERM, then SIGKILL once KILL_AFTER_MS has passed with something of it still alive. */
+export async function stopGroup(pid: number): Promise<void> {
+  signalGroup(pid, "SIGTERM");
+  const deadline = Date.now() + KILL_AFTER_MS;
+  while (groupAlive(pid)) {
+    if (Date.now() >= deadline) {
+      signalGroup(pid, "SIGKILL");
+      return;
+    }
+    await new Promise((done) => setTimeout(done, CHECK_MS));
+  }
+}
+
+/** `guild run` was interrupted: no group starts from now on, and every tracked group is stopped (SIGTERM, then SIGKILL). */
+export async function stopAllGroups(): Promise<void> {
+  stopping = true;
+  await Promise.all([...running].flatMap((child) => (child.pid === undefined ? [] : [stopGroup(child.pid)])));
+}

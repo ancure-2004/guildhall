@@ -54,15 +54,14 @@ This repo is committed and may go public. Private material stays in the gitignor
 
 Built (Day 1): `guild request add | done`, `guild today`, the Rails (`guild hook pre-tool-use | post-tool-use | post-invocation | stop`, active only in Worker folders), the agy Adapter, four Roles, two Playbooks.
 
-Built (Day 2): herald's Verifier, merged into herald `main` (PRs #11, #12, 2026-11-25): `./verify` (fast set) and `./verify --full`, exit 0/1/2, Evidence; how to run it is in the herald Card. The Gate does not run it yet (Day 3).
+Built (Day 2): herald's Verifier, merged into herald `main` (PRs #11, #12, 2026-11-25): `./verify` (fast set) and `./verify --full`, exit 0/1/2, Evidence; how to run it is in the herald Card. `guild run` runs it as the Gate's last step.
 
-Not built yet (Day 2+). Tell the Master plainly when a plan depends on one:
+Built (Day 3, proved on a real agy Ticket 2026-11-26): write a Ticket file in the private `state/tickets/<project>/` (header in `docs/tickets/day-3/README.md`), queue it with `guild ticket add <file>`, then `guild run`. The Runner works up to 2 Tickets at once (numbers in `guild.config.json`, `guild config`), one Runner per machine, each in a worktree `projects/<project>--<ticket>`, with up to 3 Attempts and a turn budget of 40/80 tool calls. Each Worker is real agy inside the Box (`adapters/agy/worker.ts`, ADR 0008). After a Worker exits, the Gate (ADR 0007) checks allowed files, lint and switched-off checks, then runs the Seam tests, red-on-base and `./verify` boxed, one at a time (the Verifier queue), with Evidence in `evidence/<ticket>/attempt-<n>/`. FOUND lists become Requests, the Master is notified (urgent finds, run end), and the fingerprint alarm Blocks a Ticket if the Home's machinery changed. A passing Ticket is held (no Reviewer or PR yet); logs and records in `state/runs/<ticket>/`, outcomes in `state/outcomes.jsonl`.
 
-- **Runner:** nothing starts Workers. Launch one by hand: from the Home, `npm exec guild -- adapter worker-hooks agy <worktree>`; then from inside that fresh worktree, `GUILD_ROLE=<role> GUILD_TICKET=<id> GUILD_BASE=$(git rev-parse HEAD) GUILD_PROJECT_DIR=$PWD agy --new-project --agent <role> --model <model> --dangerously-skip-permissions -p "<prompt>"`. Delete the project file `--new-project` leaves in `~/.gemini/config/projects/` afterwards.
-- **Gate:** the stop hook only refuses a branch that changed files outside the Role's allowed files or still has lint findings in changed files, and records each request in `state/gate-requests.jsonl`. No Verifier run, no Evidence.
-- **Reviewer:** the Role file exists; no review step runs.
+Not built yet (Day 4+). Tell the Master plainly when a plan depends on one:
+
+- **Reviewer and delivery:** the Reviewer Role file exists; no review step runs and no PR is opened, so a Ticket that passes the Gate stays held.
 - **`guild board`, `guild peek`, `guild stats`:** not commands yet.
-- **Project Tickets in the Backlog:** `guild` has no Ticket command yet. Until it does, a Project's Tickets live in the private `state/tickets/<project>/` (the Master's choice), and a Worker run's logs in `state/runs/<ticket>/`.
 
 Build order and what's next: the spec's "Build order" and `docs/tickets/<day>/README.md`.
 

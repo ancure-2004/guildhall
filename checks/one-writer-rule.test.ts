@@ -21,7 +21,7 @@ async function writerFindings(path: string, code: string): Promise<string[]> {
     .map((m) => m.message);
 }
 
-const OWNERS = ["guild/src/gate.ts", "guild/src/hook/lint-notes.ts", "guild/src/hook/index.ts", "adapters/install-log.ts"];
+const OWNERS = ["guild/src/gate.ts", "guild/src/hook/lint-notes.ts", "guild/src/hook/index.ts", "guild/src/turn-budget.ts", "adapters/install-log.ts"];
 
 test("bad: guild/src or adapters/ writing a file itself fails lint, naming the owners", async () => {
   const writes = [

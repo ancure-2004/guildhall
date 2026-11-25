@@ -27,19 +27,23 @@ The main agent the Master talks to in the Home; it knows the Master's preference
 _Avoid_: Lead (clashes with sales leads in herald), first mate, supervisor, orchestrator
 
 **Worker**:
-An agent that takes exactly one Ticket, works in its own worktree without supervision, and finishes Ready or Blocked.
+An agent that works one Attempt at one Ticket in that Ticket's worktree, without supervision; it stops when it says it is done, and the Gate judges what it left behind.
 _Avoid_: crewmate, subagent, ship
 
 **Role**:
 A named kind of Worker (such as Builder or Check-maker) with its own short instructions and its own allowed files, enforced by Rails; each Ticket names one Role.
 _Avoid_: persona, profile, specialist
 
+**Box**:
+The sandbox (bwrap) a Worker and the Gate's steps run in: the machine is read-only except the Ticket's worktree and the folders that Attempt may write, so code a Worker wrote can't change anything else (ADR 0008).
+_Avoid_: container, jail, VM
+
 **Runner**:
 The script that starts Workers on Tickets, enforces concurrency, and records each outcome; it is not an agent.
 _Avoid_: supervisor, watcher, orchestrator
 
 **Adapter**:
-The harness-specific wiring (hook registration, skill install paths) that lets one harness run the Home.
+The harness-specific wiring (hook registration, skill install paths, and the launcher that starts one Worker in that harness) that lets one harness run the Home.
 _Avoid_: plugin, integration
 
 ## Work
@@ -53,8 +57,16 @@ The Master's rough ask, saved as said ("clean the herald codebase"); the Chief t
 _Avoid_: task, idea, todo
 
 **Ticket**:
-One small vertical slice of work with acceptance criteria, sized to fit inside one Worker's turn budget.
+One small vertical slice of work with acceptance criteria, sized to fit inside one Worker's turn budget; it ends Ready or Blocked.
 _Avoid_: task, issue, job
+
+**Attempt**:
+One Worker's try at a Ticket, from its start to the Gate's answer; a Ticket gets a fixed number of Attempts, and a Verifier that could not run uses none of them up (it is run again instead).
+_Avoid_: retry, run, iteration
+
+**Turn budget**:
+How many tool calls one Worker may make in an Attempt: a warning at the soft limit, and at the hard stop every further call is refused and the Ticket is Blocked as too big, to be split into smaller Tickets.
+_Avoid_: step limit, quota
 
 **Copy-from file**:
 The existing file a Ticket names as the pattern for new code to follow, so a Worker copies the right pattern instead of the nearest one (or `none: <reason>`).
@@ -73,7 +85,7 @@ A Ready Ticket whose PR the Master has merged.
 _Avoid_: shipped, done
 
 **Blocked**:
-A Ticket whose Worker could not get passing Evidence within its attempts or budget; it keeps its worktree, failing Evidence, and a diagnosis.
+A Ticket that needs the Master: it could not get passing Evidence within its Attempts or turn budget, or its Worker or Verifier could not be started or run, or the Home's machinery changed while it ran; it keeps its worktree, any failing Evidence, and a diagnosis.
 _Avoid_: failed, stuck
 
 ## Trust
@@ -91,12 +103,32 @@ Verifier output attached to finished work: command output, screenshots, or a sho
 _Avoid_: proof, logs
 
 **Gate**:
-The check that runs when a Worker says it is done: it runs the Verifier and the Seam tests itself and refuses completion unless both pass.
+The scripted check of a Worker's finished Attempt: it refuses switched-off checks, runs the Seam tests (with red-on-base where the Ticket asks) and the Verifier itself, and nothing passes unless every step does.
 _Avoid_: review, approval
+
+**Gate report**:
+What the Gate tells the next Attempt's fresh Worker about the last failed one: the step it failed at, the reason, and the end of the Verifier's output.
+_Avoid_: feedback, error log
+
+**Verifier queue**:
+The line of Gate runs waiting for the Verifier; only one Verifier runs at a time on the machine.
+_Avoid_: lock, scheduler
 
 **Seam**:
 A real front door in a Project's code (an API endpoint, a module's public function) where behaviour is tested without looking inside; each Ticket names its Seams.
 _Avoid_: unit, test point
+
+**Found problem**:
+A problem a Worker noticed outside its Ticket and listed instead of fixing (ADR 0005); the Runner files each as a Request for the Master.
+_Avoid_: side fix, drive-by, TODO
+
+**Fingerprint alarm**:
+The Runner's check that the Home's own machinery and the installed Role agents did not change while Workers ran; a change Blocks the Ticket and tells the Master.
+_Avoid_: tamper check, integrity check
+
+**Red-on-base**:
+The rule that a Ticket's new Seam tests must fail on the base commit and pass on the branch, so a test that checks nothing is caught.
+_Avoid_: regression check, TDD check
 
 **Check**:
 A lint rule, type, or test in a Project that makes a known mistake impossible to land; every correction becomes a Check where one is possible.

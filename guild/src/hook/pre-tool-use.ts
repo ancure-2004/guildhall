@@ -3,11 +3,13 @@
  * and deny any shell command that reaches for the Backlog or the Rails.
  * Answers agy's PreToolUse contract: {"decision":"allow"|"deny","reason":...}.
  * Every answer carries a decision: agy reads one without it as deny (ticket 12).
- * `allow` approves without asking, which headless Workers need anyway.
+ * `allow` approves without asking, which headless Workers need anyway. Each call is also one
+ * turn of the Worker's budget, and past turns.stop every call is denied (turn-budget.ts).
  */
 import { judgeWrite } from "./allowed-files.ts";
 import type { HookInput } from "./input.ts";
 import type { HookOutput } from "./index.ts";
+import { budgetDir, spentReason } from "../turn-budget.ts";
 import { shellCommand, writeTargets } from "./tool-call.ts";
 
 /** `name` as a whole path component or argument: `x/name/y`, `~/name`, `"name"`, `name;`. */
@@ -42,13 +44,37 @@ const DENIED_COMMANDS: Array<{ pattern: RegExp; reason: string }> = [
   },
 ];
 
+/**
+ * The Worker's turn counter (turns.log, turn-stop, turn-warned in its GUILD_STATE) is guild's: a shell command that
+ * names those files, or the GUILD_STATE folder itself, could truncate the count and get past the turn budget (ADR 0008).
+ */
+const TURN_COUNTER = /\b(turns\.log|turn-stop|turn-warned)\b/;
+
+/** The one-line reason a shell command that names the turn counter or GUILD_STATE is denied. */
+const TURN_REASON = "the Worker's turn counter (turns.log, turn-stop, turn-warned) and its GUILD_STATE folder are guild's; no shell command may touch them";
+
+/** The shell commands denied because they name the Worker's GUILD_STATE folder, when it is set. */
+function stateFolderRules(): Array<{ pattern: RegExp; reason: string }> {
+  const state = process.env.GUILD_STATE;
+  if (state === undefined || state === "") return [];
+  return [{ pattern: new RegExp(state.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), reason: TURN_REASON }];
+}
+
 const ALLOW: HookOutput = { decision: "allow" };
 
+/**
+ * Every call is a turn, denied ones too; past turns.stop every tool is denied (turn-budget.ts).
+ * Runs before the Role's checks, so a spent budget stops every tool, shell commands included.
+ */
 export function preToolUse(input: HookInput): HookOutput {
+  const dir = budgetDir();
+  const spent = dir === undefined ? undefined : spentReason(dir);
+  if (spent !== undefined) return { decision: "deny", reason: spent };
   if (!input.toolCall) return ALLOW;
   const command = shellCommand(input.toolCall);
   if (command !== undefined) {
-    const rule = DENIED_COMMANDS.find((r) => r.pattern.test(command));
+    const rules = [...DENIED_COMMANDS, { pattern: TURN_COUNTER, reason: TURN_REASON }, ...stateFolderRules()];
+    const rule = rules.find((r) => r.pattern.test(command));
     return rule ? { decision: "deny", reason: rule.reason } : ALLOW;
   }
   const targets = writeTargets(input.toolCall);

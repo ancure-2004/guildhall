@@ -6,7 +6,8 @@
  * shell included. Then (ticket 16) every changed file must be clean under the
  * Project's per-edit lint, so lint findings never die unseen when a Worker stops.
  * Otherwise it only records "gate requested"; the real Gate
- * (Day 3) also runs the Verifier and Seam tests and decides pass or fail by script.
+ * (the Runner's Gate, runner-gate.ts, after the Worker exits) also runs the Verifier and
+ * Seam tests and decides pass or fail by script.
  * Nothing the Worker says is passed in here, so a Worker's own claim of
  * verification can never become a recorded pass.
  */
@@ -49,7 +50,7 @@ const nulList = (s: string) => s.split("\0").filter(Boolean);
  * deleted, both sides of a rename, and untracked (not gitignored) files.
  * Paths are relative to `root`. Undefined when `base` is not a commit.
  */
-function changedFiles(root: string, base: string): string[] | undefined {
+export function changedFiles(root: string, base: string): string[] | undefined {
   if (!git(root, ["rev-parse", "--verify", "--quiet", `${base}^{commit}`]).ok) return undefined;
   const diff = git(root, ["diff", "--name-only", "--no-renames", "-z", base, "--"]);
   const untracked = git(root, ["ls-files", "--others", "--exclude-standard", "-z"]);
@@ -57,7 +58,8 @@ function changedFiles(root: string, base: string): string[] | undefined {
   return [...new Set([...nulList(diff.out), ...nulList(untracked.out)])].sort();
 }
 
-function judge(req: GateRequest): GateVerdict {
+/** Judge what the checkout holds, without recording it: the Runner's Gate step after a Worker exits. */
+export function judgeCheckout(req: GateRequest): GateVerdict {
   const root = projectRoot(req.projectDir);
   if (!root) return { status: "not checked", reason: `${NO_PROJECT_DIR}, so the Gate can't see what the Worker changed; nothing passes` };
   if (!req.base) return { status: "not checked", reason: "GUILD_BASE is not set, so the Gate can't see what the Worker changed; nothing passes" };
@@ -88,7 +90,7 @@ function lintChanged(root: string, files: string[]): string[] {
 }
 
 export function requestGate(req: GateRequest): GateVerdict {
-  const verdict = judge(req);
+  const verdict = judgeCheckout(req);
   const dir = stateDir();
   mkdirSync(dir, { recursive: true });
   const record = { at: new Date().toISOString(), ...req, ...verdict };

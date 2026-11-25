@@ -2,7 +2,7 @@
  * Shared test harness. Tests drive `guild` only as a subprocess (the Seam),
  * against a fixture Project and the stub Adapter. No network, no agy.
  */
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -55,21 +55,24 @@ export type GuildOptions = {
   unreadableStdin?: boolean;
 };
 
+/** A guild child process started now, and the result once it closes. */
+export type RunningGuild = { child: ChildProcess; result: Promise<GuildResult> };
+
 /**
- * Run `guild <args>` in a child process. HOME is a fresh temp folder unless
+ * Start `guild <args>` in a child process without waiting. HOME is a fresh temp folder unless
  * `env.HOME` is given, so a test can never touch the real ~/.gemini or ~/.claude.
  */
-export function runGuild(args: string[], opts: GuildOptions = {}): Promise<GuildResult> {
+export function startGuild(args: string[], opts: GuildOptions = {}): RunningGuild {
   const home = opts.env?.HOME ?? tempDir("guild-home-");
   const env = { ...process.env, ...isolatedEnv(home), ...opts.env };
   const stdin = opts.unreadableStdin ? openSync(join(tempDir("guild-stdin-"), "write-only"), "w") : "pipe";
-  return new Promise((done, fail) => {
-    const child = spawn(process.execPath, [GUILD_BIN, ...args], {
-      cwd: opts.cwd ?? HOME_ROOT,
-      env,
-      stdio: [stdin, "pipe", "pipe"],
-    });
-    if (typeof stdin === "number") closeSync(stdin);
+  const child = spawn(process.execPath, [GUILD_BIN, ...args], {
+    cwd: opts.cwd ?? HOME_ROOT,
+    env,
+    stdio: [stdin, "pipe", "pipe"],
+  });
+  if (typeof stdin === "number") closeSync(stdin);
+  const result = new Promise<GuildResult>((done, fail) => {
     let stdout = "";
     let stderr = "";
     child.stdout?.on("data", (d) => (stdout += d));
@@ -78,6 +81,12 @@ export function runGuild(args: string[], opts: GuildOptions = {}): Promise<Guild
     child.on("close", (code) => done({ code, stdout, stderr, home }));
     child.stdin?.end(opts.input ?? "");
   });
+  return { child, result };
+}
+
+/** Run `guild <args>` and wait for it to finish (see startGuild). */
+export function runGuild(args: string[], opts: GuildOptions = {}): Promise<GuildResult> {
+  return startGuild(args, opts).result;
 }
 
 function sh(cmd: string, args: string[], cwd: string): string {
@@ -92,6 +101,7 @@ function sh(cmd: string, args: string[], cwd: string): string {
  */
 const FAKE_VERIFIER = `#!/bin/sh
 cd "$(dirname "$0")" || exit 2
+[ -n "$VERIFY_EVIDENCE_DIR" ] && env > "$VERIFY_EVIDENCE_DIR/env.txt"
 q="$(git rev-parse --path-format=absolute --git-common-dir)/fixture-verifier-exits"
 [ -s "$q" ] || exit 0
 code=$(head -n 1 "$q")
@@ -150,6 +160,21 @@ export function makeDiff(project: FixtureProject, files: Record<string, string>)
   const diff = project.git("diff", "--cached", "--binary") + "\n";
   project.git("reset", "-q", "--hard", "HEAD");
   return diff;
+}
+
+/**
+ * An executable the Runner can run as GUILD_ADAPTER: the stub Adapter with no argument, so it
+ * reads its diff per Ticket from $STUB_DIFF_DIR (see fixtures/stub-adapter.ts).
+ */
+export function stubAdapterCommand(): string {
+  const file = join(tempDir("guild-adapter-"), "stub-adapter");
+  writeFileSync(file, `#!/bin/sh\nexec ${shellQuote(process.execPath)} ${shellQuote(STUB_ADAPTER_BIN)} "$@"\n`);
+  chmodSync(file, 0o755);
+  return file;
+}
+
+function shellQuote(s: string): string {
+  return `'${s.replaceAll("'", `'\\''`)}'`;
 }
 
 /** Have the stub Adapter "work" a Ticket in `worktreeDir` by applying `diff` and committing. */

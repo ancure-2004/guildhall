@@ -1,0 +1,206 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { createFixtureProject, makeDiff, runGuild, stubAdapterCommand, tempDir, type FixtureProject, type GuildResult } from "./harness.ts";
+
+/** Shared setup for the runner tests: a fixture Project, the Ticket and Worker helpers, and guild today and outcome readers. */
+export type Run = {
+  state: string;
+  projects: string;
+  evidence: string;
+  diffs: string;
+  /** A small copy of the Home's machinery folders: the fingerprint's root (GUILD_MACHINERY_ROOT). */
+  machinery: string;
+  /** The file the notification recorder appends its "<title>|<body>" lines to. */
+  notes: string;
+  fixture: FixtureProject;
+  env: Record<string, string>;
+};
+
+/** A few files in each machinery folder: the fingerprint's test Home (their content does not matter). */
+const MACHINERY_FILES = [
+  "guild/src/a.ts",
+  "roles/builder.md",
+  "roles/builder.json",
+  "adapters/agy/install.ts",
+  "playbooks/feature.md",
+  "skills/tdd/SKILL.md",
+];
+
+/** Temp state, Backlog, Projects, Evidence and machinery folders, a notification recorder, and a fixture Project named herald. */
+export function setup(): Run {
+  const root = tempDir("guild-run-");
+  const state = join(root, "state");
+  const projects = join(root, "projects");
+  const evidence = join(root, "evidence");
+  const diffs = join(root, "diffs");
+  mkdirSync(projects, { recursive: true });
+  mkdirSync(diffs, { recursive: true });
+  const fixture = createFixtureProject({ files: { "src/a.ts": "export const a = 1;\n" } });
+  symlinkSync(fixture.dir, join(projects, "herald"));
+  const machinery = join(root, "machinery");
+  for (const file of MACHINERY_FILES) {
+    mkdirSync(dirname(join(machinery, file)), { recursive: true });
+    writeFileSync(join(machinery, file), `${file}\n`);
+  }
+  const notes = join(root, "notes.txt");
+  const notifier = join(root, "notify.sh");
+  writeFileSync(notifier, `#!/bin/sh\nprintf '%s|%s\\n' "$1" "$2" >> "$GUILD_NOTES"\n`);
+  chmodSync(notifier, 0o755);
+  const env = {
+    GUILD_STATE: state,
+    GUILD_BACKLOG: join(root, "backlog.md"),
+    GUILD_PROJECTS_DIR: projects,
+    GUILD_EVIDENCE: evidence,
+    GUILD_ADAPTER: stubAdapterCommand(),
+    GUILD_MACHINERY_ROOT: machinery,
+    GUILD_NOTIFY: notifier,
+    GUILD_NOTES: notes,
+    STUB_DIFF_DIR: diffs,
+  };
+  return { state, projects, evidence, diffs, machinery, notes, fixture, env };
+}
+
+/** The notifications the Runner sent, each "<title>|<body>", in order. */
+export function notified(t: Run): string[] {
+  if (!existsSync(t.notes)) return [];
+  return readFileSync(t.notes, "utf8").split("\n").filter((l) => l !== "");
+}
+
+/** A guild.config.json with one Worker at a time, so Tickets run in Backlog order (GUILD_CONFIG reaches the Runner). */
+export function oneAtATime(t: Run): void {
+  const file = join(tempDir("guild-config-"), "guild.config.json");
+  writeFileSync(file, JSON.stringify({ workers: 1 }));
+  t.env.GUILD_CONFIG = file;
+}
+
+/** A Ticket header's Seam settings: red-on-base (default no) and the Seam test commands (default none). */
+export type SeamHeader = { redOnBase?: boolean; seamTests?: string[] };
+
+/** Queue a Ticket through `guild ticket add`, from a Ticket file in the state folder. */
+export async function queue(t: Run, id = "H-02", role = "builder", seams: SeamHeader = {}): Promise<void> {
+  const file = join(t.state, "tickets", "herald", `${id}.md`);
+  mkdirSync(dirname(file), { recursive: true });
+  const header = [
+    "---",
+    "project: herald",
+    `role: ${role}`,
+    "playbook: feature",
+    "model: gemini-3.8-flash-low",
+    `red-on-base: ${seams.redOnBase ? "yes" : "no"}`,
+  ];
+  if (seams.seamTests?.length) header.push("seam-tests:", ...seams.seamTests.map((c) => `  - ${c}`));
+  writeFileSync(file, [...header, "---", `# ${id}: Add a constant`, "free text", ""].join("\n"));
+  const add = await runGuild(["ticket", "add", file], { env: t.env });
+  assert.equal(add.code, 0, add.stderr);
+}
+
+/** Give the stub Adapter a diff for one Ticket: what the Worker "changes". */
+export function workerChanges(t: Run, files: Record<string, string>, id = "H-02"): void {
+  writeFileSync(join(t.diffs, `${id}.diff`), makeDiff(t.fixture, files));
+}
+
+export const passingChange = { "src/new.ts": "export const n = 2;\n" };
+
+export function runner(t: Run, args: string[] = []) {
+  return runGuild(["run", ...args], { env: t.env });
+}
+
+/** A guild.config.json with turns warn 3 and stop 5, for the Runner and the Worker's hooks (GUILD_CONFIG reaches both). */
+export function smallBudget(env: Record<string, string>): void {
+  const file = join(tempDir("guild-turn-config-"), "guild.config.json");
+  writeFileSync(file, JSON.stringify({ turns: { warn: 3, stop: 5 } }));
+  env.GUILD_CONFIG = file;
+}
+
+/** Whether `check` holds within `ms` (polled every 50 ms): true when it does, false when the time is up. */
+export async function until(check: () => boolean, ms: number): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) return false;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  return true;
+}
+
+/** A guild run's result, or undefined when it has not ended within `ms`, so a hung run fails its test instead of the suite. */
+export function endedWithin(result: Promise<GuildResult>, ms: number): Promise<GuildResult | undefined> {
+  return Promise.race([
+    result,
+    new Promise<undefined>((done) => setTimeout(() => done(undefined), ms).unref()),
+  ]);
+}
+
+/** Whether a process with this pid exists (a zombie counts until it is reaped). */
+export function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** guild today's output, and the section of one Project. */
+export async function today(env: Record<string, string>, project: string): Promise<{ all: string; section: string }> {
+  const r = await runGuild(["today"], { env });
+  assert.equal(r.code, 0, r.stderr);
+  const section = r.stdout.split(/^(?=\S)/m).find((s) => s.startsWith(`${project}\n`)) ?? "";
+  return { all: r.stdout, section };
+}
+
+export function outcomes(t: Run): Array<Record<string, unknown>> {
+  const file = join(t.state, "outcomes.jsonl");
+  if (!existsSync(file)) return [];
+  return readFileSync(file, "utf8")
+    .split("\n")
+    .filter((l) => l !== "")
+    .map((l) => JSON.parse(l) as Record<string, unknown>);
+}
+
+
+/** Run tasks-axi on a Backlog file directly, to plant a state guild itself would not leave (start). */
+export function tasksAxi(file: string, ...args: string[]): void {
+  const r = spawnSync("tasks-axi", [...args, "--file", file], {
+    encoding: "utf8",
+    env: { ...process.env, HOME: tempDir("ta-home-") },
+  });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+}
+
+/** Give the stub Adapter a final message for one Ticket (its FOUND section), for one Attempt or every Attempt. */
+export function finalMessage(t: Run, text: string, id = "H-02", attempt?: number): void {
+  const name = attempt === undefined ? `${id}.final.md` : `${id}.attempt-${attempt}.final.md`;
+  writeFileSync(join(t.diffs, name), text);
+}
+
+/** The Project's ./verify sleeps for `seconds` and first writes its pid to the Attempt's Evidence folder (verify.pid); committed to main, so the worktrees have it. */
+export function sleepyVerifier(t: Run, seconds: number): void {
+  t.fixture.write("verify", `#!/bin/sh\necho $$ > "$VERIFY_EVIDENCE_DIR/verify.pid"\nsleep ${seconds}\n`);
+  chmodSync(join(t.fixture.dir, "verify"), 0o755);
+  t.fixture.git("add", "-A");
+  t.fixture.git("commit", "-q", "-m", "sleepy verifier");
+}
+
+/** The Verifier queue's lock file in a test's state folder. */
+export const lockFile = (t: Run): string => join(t.state, "verifier-queue.json");
+
+/** Plant a Verifier queue lock, as a Runner (or a crashed one) would have left it. */
+export function plantLock(t: Run, lock: { pid: number; ticket: string; since: string }): void {
+  mkdirSync(t.state, { recursive: true });
+  writeFileSync(lockFile(t), JSON.stringify(lock) + "\n");
+}
+
+/** Kill the process group (else the process) whose pid a test recorded in a file, so a failing test leaves nothing behind. */
+export function killRecorded(pidFile: string): void {
+  if (!existsSync(pidFile)) return;
+  const pid = Number(readFileSync(pidFile, "utf8"));
+  for (const target of [-pid, pid]) {
+    try {
+      process.kill(target, "SIGKILL");
+    } catch {
+      continue;
+    }
+  }
+}

@@ -93,6 +93,12 @@ test("every Role is denied the Home's own machinery, even when working in the Ho
   assertDenied(await preToolUse("builder", "write_to_file", { TargetFile: "guild/src/cli.ts" }, HOME_ROOT), /Home's machinery/);
 });
 
+test("every Role is denied writes under state/, the Tickets and the Runner's records, even in the Home", async () => {
+  for (const role of ROLES) {
+    assertDenied(await preToolUse(role, "write_to_file", { TargetFile: "state/tickets/herald/H-02.md" }, HOME_ROOT), /only guild/);
+  }
+});
+
 test("every Role is denied editing the Worker hooks file .agents/hooks.json, but not .agents/skills", async () => {
   for (const role of ROLES) {
     assertDenied(await edit(role, join(project.dir, ".agents/hooks.json")), /Worker hooks file/);

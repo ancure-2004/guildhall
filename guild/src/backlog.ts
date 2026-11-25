@@ -1,26 +1,30 @@
 /**
- * The Backlog: one private markdown file in the Home, managed through tasks-axi.
- * Only `guild` touches it. Tests point GUILD_BACKLOG at a temporary file.
+ * The Backlog tool: one private markdown file in the Home, managed through tasks-axi.
+ * Only `guild` touches it. Tests point GUILD_BACKLOG at a temporary file. The jobs
+ * built on it live in requests.ts (Requests), tickets.ts (Tickets and the Runner's
+ * Ticket states) and today.ts (`guild today`).
  */
 import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import type { Command } from "./cli.ts";
 import { HOME_ROOT } from "./home-root.ts";
-import { asObject } from "./json.ts";
-const PROJECT_NAME = /^[a-z0-9][a-z0-9._-]*$/;
 
 /** The Backlog file: $GUILD_BACKLOG, else the Home's gitignored backlog/backlog.md. */
 function backlogFile(): string {
   return resolve(process.env.GUILD_BACKLOG || join(HOME_ROOT, "backlog/backlog.md"));
 }
 
-type Item = { id: string; state: string; kind: string; project: string; title: string };
+/** The Backlog tool's hold kind for a Ticket that passed the Gate and waits. */
+export const PASSED_HOLD = "parked";
 
-class BacklogError extends Error {}
+/** The Backlog tool's hold kind for waiting on the human; the Master in our words. A Blocked Ticket is held this way. */
+export const BLOCKED_HOLD = "captain";
+/** One Backlog item; `reason` is the hold's reason (empty when not held). */
+export type Item = { id: string; state: string; kind: string; project: string; title: string; body: string; reason: string };
+export class BacklogError extends Error {}
 
 /** Run tasks-axi against the Backlog file; throws BacklogError on failure. */
-function tasksAxi(args: string[]): string {
+export function tasksAxi(args: string[]): string {
   const file = backlogFile();
   mkdirSync(dirname(file), { recursive: true });
   const r = spawnSync(process.env.GUILD_TASKS_AXI || "tasks-axi", [...args, "--file", file], {
@@ -64,8 +68,8 @@ function parseRow(row: string): string[] {
  * Every item from `tasks-axi list` (TOON: a `tasks[N]{fields}:` header, then indented rows).
  * tasks-axi reports held and blocked items as `queued`, so guild names them itself.
  */
-function listItems(): Item[] {
-  const out = tasksAxi(["list", "--fields", "held,blocked"]);
+export function listItems(): Item[] {
+  const out = tasksAxi(["list", "--fields", "held,blocked,body,hold_kind,hold_reason"]);
   const lines = out.split("\n");
   const header = lines.findIndex((l) => /^tasks\[\d+\]\{/.test(l));
   const fieldList = lines[header]?.match(/\{(.*)\}/)?.[1];
@@ -76,116 +80,15 @@ function listItems(): Item[] {
     if (!line.startsWith("  ")) break;
     const cells = parseRow(line.slice(2));
     const get = (f: string) => cells[fields.indexOf(f)] ?? "";
-    const state = get("held") === "yes" ? "held" : get("blocked") === "yes" ? "blocked" : get("state");
-    items.push({ id: get("id"), state, kind: get("kind"), project: get("repo"), title: get("title") });
+    /** A captain hold is a Blocked Ticket; any other hold is held. */
+    const state =
+      get("held") === "yes" ? (get("hold_kind") === BLOCKED_HOLD ? "blocked" : "held") : get("blocked") === "yes" ? "blocked" : get("state");
+    items.push({ id: get("id"), state, kind: get("kind"), project: get("repo"), title: get("title"), body: get("body"), reason: get("hold_reason") });
   }
   return items;
 }
 
-/** A one-line title for a Request; the verbatim text is kept in the body. */
-function titleFor(text: string): string {
-  const first = text.split("\n").map((l) => l.trim()).find((l) => l !== "") ?? "";
-  return first.length > 80 ? first.slice(0, 79) + "…" : first;
-}
-
-const REQUEST_USAGE = "request add <text> --project <name|home> | request done <id> [--note <what was done>]";
-
-function request(args: string[]): number {
-  if (args[0] === "add") return addRequest(args);
-  if (args[0] === "done") return doneRequest(args);
-  console.error(`guild request: usage: guild ${REQUEST_USAGE}`);
-  return 1;
-}
-
-/** Mark a Request done; the note says what was done about it. */
-function doneRequest(args: string[]): number {
-  const usage = "usage: guild request done <id> [--note <what was done>]";
-  let id: string | undefined;
-  let note: string | undefined;
-  for (let i = 1; i < args.length; i++) {
-    if (args[i] === "--note") note = args[++i];
-    else if (args[i].startsWith("--note=")) note = args[i].slice("--note=".length);
-    else if (id === undefined) id = args[i];
-    else {
-      console.error(`guild request done: unexpected argument: ${args[i]}\n${usage}`);
-      return 1;
-    }
-  }
-  if (!id) {
-    console.error(`guild request done: which Request? give its id (see guild today)\n${usage}`);
-    return 1;
-  }
-  const item = listItems().find((it) => it.id === id);
-  if (!item) {
-    console.error(`guild request done: no Request ${id} in the Backlog (see guild today)`);
-    return 1;
-  }
-  /** Tickets close through the Gate, not by hand. */
-  if (item.kind !== "request") {
-    console.error(`guild request done: ${id} is a ${item.kind}, not a Request`);
-    return 1;
-  }
-  tasksAxi(["done", id, ...(note ? ["--note", note] : [])]);
-  console.log(`Request ${id} is done.`);
-  return 0;
-}
-
-function addRequest(args: string[]): number {
-  const usage = "usage: guild request add <text> --project <name|home>";
-  let text: string | undefined;
-  let project: string | undefined;
-  for (let i = 1; i < args.length; i++) {
-    if (args[i] === "--project") project = args[++i];
-    else if (args[i].startsWith("--project=")) project = args[i].slice("--project=".length);
-    else if (text === undefined) text = args[i];
-    else {
-      console.error(`guild request add: unexpected argument: ${args[i]}\n${usage}`);
-      return 1;
-    }
-  }
-  if (text === undefined || text.trim() === "") {
-    console.error(`guild request add: the Request text is empty\n${usage}`);
-    return 1;
-  }
-  if (!project) {
-    console.error(`guild request add: --project is required (a Project name or home)\n${usage}`);
-    return 1;
-  }
-  if (!PROJECT_NAME.test(project)) {
-    console.error(`guild request add: not a Project name: ${project} (use lowercase, digits, . _ -, or home)`);
-    return 1;
-  }
-  const out = tasksAxi(["add", "--mint", "--prefix", "rq", titleFor(text), "--kind", "request", "--repo", project, "--body", text, "--json"]);
-  const id = asObject(asObject(JSON.parse(out) as unknown)?.task)?.id;
-  if (typeof id !== "string") throw new BacklogError("tasks-axi add printed no task id");
-  console.log(`Saved Request ${id} for ${project}.`);
-  return 0;
-}
-
-function today(): number {
-  /** Active = everything not done: in flight, queued, blocked and held. */
-  const items = listItems().filter((it) => it.state !== "done");
-  const order = ["in_flight", "queued", "blocked", "held"];
-  /** Stub until the Runner is built. */
-  const lines = ["Runner: not running", ""];
-  if (items.length === 0) {
-    lines.push("Nothing active in the Backlog.");
-  } else {
-    const byProject = [...Map.groupBy(items, (it) => it.project)];
-    byProject.sort(([a], [b]) => (a === "home" ? -1 : b === "home" ? 1 : a.localeCompare(b)));
-    for (const [p, group] of byProject) {
-      lines.push(p);
-      group.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
-      for (const it of group) {
-        lines.push(`  ${it.state.replace("_", " ").padEnd(9)} ${it.kind.padEnd(7)} ${it.id}  ${it.title}`);
-      }
-    }
-  }
-  console.log(lines.join("\n"));
-  return 0;
-}
-
-function guarded(run: (args: string[]) => number): (args: string[]) => number {
+export function guarded(run: (args: string[]) => number): (args: string[]) => number {
   return (args) => {
     try {
       return run(args);
@@ -198,17 +101,3 @@ function guarded(run: (args: string[]) => number): (args: string[]) => number {
     }
   };
 }
-
-export const requestCommand: Command = {
-  name: "request",
-  usage: REQUEST_USAGE,
-  summary: "Save a Request, as said, in the Backlog; or mark one done",
-  run: guarded(request),
-};
-
-export const todayCommand: Command = {
-  name: "today",
-  usage: "today",
-  summary: "List active Requests and Tickets by Project",
-  run: guarded(() => today()),
-};

@@ -10,7 +10,7 @@
 
 **Copy-from:** `.githooks/pre-commit` (the hook to extend, including the `GIT_INDEX_FILE` and privacy-check ordering), `guild/test/privacy-check.test.ts` (driving a hook-style check against a fixture repo).
 
-**Seam:** a throwaway git repo with the Home's hooks installed. The test command is swapped for a stub that records which test set it was asked for. Catches: a docs-only commit that runs tests, a code commit that runs the full suite or skips the quick set, `roles/`/`playbooks/` Markdown wrongly counted as docs, a push that is not refused when the full suite fails, and the privacy check skipped on any commit. Misses: whether the quick set really takes about 97 s on the Master's machine (the Chief times it once by hand).
+**Seam:** a throwaway git repo with the Home's hooks installed. The test command is swapped for a stub that records which test set it was asked for. Catches: a docs-only commit that runs tests, a code commit that runs the full suite or skips the quick set, `roles/`/`playbooks/` Markdown wrongly counted as docs, a push that is not refused when the full suite fails, and the privacy check skipped on any commit. Misses: whether the quick set really takes about 70 s on the Master's machine (the Chief times it once by hand).
 
 - [x] A commit staging only `docs/**` and top-level `*.md` files (not `AGENTS.md` or `CLAUDE.md`) runs the privacy check and no tests
 - [x] A commit staging any other file (including `roles/*.md` or `playbooks/*.md`) runs typecheck, lint and the quick set, and no `runner*` or `rail-*` test

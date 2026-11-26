@@ -15,3 +15,7 @@ Source: `docs/specs/0001-guildhall-pilot.md` (build order Day 4) and the open it
 01 and 02 touch different files, so they may be built in parallel.
 
 Frontier at the start: 01 and 02.
+
+## Progress (2026-11-26)
+
+01 and 02 done: built in parallel by Haiku builders, both reviews each, fixes from review, merged on `feat/day-4`. Measured on the Master's machine: a docs-only commit runs only the privacy check; a code commit runs the quick set in about 70 s (was 5-7 min); the full suite takes about 5.6 min (305 tests) and runs before each push. No test process is left after a full run. One known slow test (runner-parallel, "guild today shows which Ticket holds the Verifier") times out only when two suites run at once; it never failed alone.

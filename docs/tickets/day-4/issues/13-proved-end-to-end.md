@@ -2,7 +2,7 @@
 
 **What to build:** one real herald Ticket goes the whole way: queued, real agy Worker in the Box, `./setup`, the Gate, the Hydrogen Medium Reviewer, a PR with Evidence and screenshots, Ready, the Master merges, `guild today` marks it Landed. The Chief writes a small, two-way, `visual: yes` herald Ticket for it (the Master approves the Seams first) and runs it with the Master watching. Whatever breaks becomes a fix ticket before the herald safety Check Tickets are queued. The Comments record each step's time, turns, Reviewer findings and anything surprising, like Day 3's ticket 12.
 
-**Blocked by:** 07, 11, 12, 14, 15, 16, 17, H
+**Blocked by:** 07, 11, 12, 14, 15, 16, 17, 18, H
 
 **Status:** ready-for-human
 

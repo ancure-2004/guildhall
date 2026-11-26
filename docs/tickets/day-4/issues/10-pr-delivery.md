@@ -10,7 +10,7 @@
 
 Before anything leaves the machine, the privacy check runs over the diff and the PR body; a private word Blocks the Ticket and nothing is pushed. Then the Ticket is Ready with the PR link in the Backlog and the outcome log, and the Runner deletes the Ticket's copy (the branch is on GitHub). The Ticket header gains `door: one-way | two-way` (required) and `visual: yes | no` (default no). The Runner never merges. The push never trusts the Ticket's copy's own git config: the URL, refspec and settings that could run commands are given on the command line (ticket 16). Two rules from ticket 16: (1) the GitHub login for the push comes from the Home (for example `gh`'s credential helper named on the command line), never from the copy; a public `origin` fetches without one. (2) What is pushed is exactly what the Gate checked: the pushed tree is re-checked against the base the same way the Gate's changed-files list is made (a file the Worker force-added past the base's `.gitignore` is refused), or the push is built from that list.
 
-**Blocked by:** 09
+**Blocked by:** 09, 18
 
 **Status:** ready-for-agent
 

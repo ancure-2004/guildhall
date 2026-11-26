@@ -23,7 +23,7 @@
  * it create <GUILD_STATE>/../gemini/x at start, as agy's throwaway state folder would. With STUB_ENV_DIR it
  * also copies the worktree's .agents/hooks.json, as it starts, to <ticket>.attempt-<n>.hooks.json.
  */
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 
@@ -57,6 +57,13 @@ if (process.env.STUB_ENV_DIR) {
   if (process.env.GUILD_GATE_REPORT) {
     copyFileSync(process.env.GUILD_GATE_REPORT, join(process.env.STUB_ENV_DIR, `${ticket}.attempt-${attempt}.report.md`));
   }
+}
+
+/** STUB_BACKGROUND=<file> leaves a `sleep 1000` running in the Worker's group (sharing its stdout) and writes its pid to <file>. */
+if (process.env.STUB_BACKGROUND) {
+  const sleeper = spawn("sleep", ["1000"], { stdio: "inherit" });
+  writeFileSync(process.env.STUB_BACKGROUND, String(sleeper.pid));
+  sleeper.unref();
 }
 
 if (process.env.STUB_LEAVE_GEMINI && process.env.GUILD_STATE) {

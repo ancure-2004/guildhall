@@ -10,6 +10,8 @@ import { judgeWrite } from "./allowed-files.ts";
 import type { HookInput } from "./input.ts";
 import type { HookOutput } from "./index.ts";
 import { budgetDir, spentReason } from "../turn-budget.ts";
+import { readServers, startsServer } from "./servers.ts";
+import { errorMessage } from "../errors.ts";
 import { shellCommand, writeTargets } from "./tool-call.ts";
 
 /** `name` as a whole path component or argument: `x/name/y`, `~/name`, `"name"`, `name;`. */
@@ -60,6 +62,24 @@ function stateFolderRules(): Array<{ pattern: RegExp; reason: string }> {
   return [{ pattern: new RegExp(state.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), reason: TURN_REASON }];
 }
 
+/** The one-line reason a shell command that starts a Project's server is denied with, for every Role (day-4 ticket 07). */
+const SERVER_REASON = "the Verifier starts the app; run the tests instead";
+
+/**
+ * The server-list rule (servers.ts): a command that starts one of the Project's servers is denied, and with a
+ * malformed `checks/servers.json` every shell command is denied, naming the file (fail closed). Undefined = no denial.
+ */
+function denyServerStart(projectDir: string | undefined, command: string): HookOutput | undefined {
+  if (projectDir === undefined) return undefined;
+  let servers;
+  try {
+    servers = readServers(projectDir);
+  } catch (err) {
+    return { decision: "deny", reason: oneLine(errorMessage(err)) };
+  }
+  return servers !== undefined && startsServer(command, servers) ? { decision: "deny", reason: SERVER_REASON } : undefined;
+}
+
 const ALLOW: HookOutput = { decision: "allow" };
 
 /**
@@ -73,6 +93,8 @@ export function preToolUse(input: HookInput): HookOutput {
   if (!input.toolCall) return ALLOW;
   const command = shellCommand(input.toolCall);
   if (command !== undefined) {
+    const serverDeny = denyServerStart(input.projectDir, command);
+    if (serverDeny !== undefined) return serverDeny;
     const rules = [...DENIED_COMMANDS, { pattern: TURN_COUNTER, reason: TURN_REASON }, ...stateFolderRules()];
     const rule = rules.find((r) => r.pattern.test(command));
     return rule ? { decision: "deny", reason: rule.reason } : ALLOW;

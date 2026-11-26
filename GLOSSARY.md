@@ -146,6 +146,10 @@ _Avoid_: rule (when meaning written prose), guideline
 A restriction enforced by a hook or script rather than by written instructions.
 _Avoid_: rule, guideline
 
+**Server list**:
+The Project's `checks/servers.json`: the commands that start its app's servers, which only the Verifier may run; a Rail denies a Worker's shell command that starts one.
+_Avoid_: blocklist, server config
+
 **Base standards**:
 The Home's short list of judgement rules every Project's Reviewer reads before the Project's own coding standards (`standards/base.md`).
 _Avoid_: style guide, rules (when meaning a Check)

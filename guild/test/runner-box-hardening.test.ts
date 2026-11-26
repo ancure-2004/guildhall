@@ -7,8 +7,8 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { alive, endedWithin, passingChange, queue, runner, setup, smallBudget, until, type Run } from "./runner-setup.ts";
-import { test, makeDiff, startGuild, tempDir, type GuildResult } from "./harness.ts";
+import { endedWithin, passingChange, queue, runner, setup, smallBudget, type Run } from "./runner-setup.ts";
+import { test, makeDiff, startGuild, tempDir, type GuildResult, alive, until } from "./harness.ts";
 
 /** A guild.config.json with the given number of Attempts (GUILD_CONFIG reaches the Runner). */
 function attempts(t: Run, n: number): void {

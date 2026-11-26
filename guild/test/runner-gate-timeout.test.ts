@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { test, startGuild } from "./harness.ts";
-import { alive, endedWithin, killRecorded, outcomes, queue, runner, setup, sleepyVerifier, until, workerChanges, passingChange } from "./runner-setup.ts";
+import { test, startGuild, alive, until } from "./harness.ts";
+import { endedWithin, killRecorded, outcomes, queue, runner, setup, sleepyVerifier, workerChanges, passingChange } from "./runner-setup.ts";
 
 test("a ./verify that never ends is stopped at the Gate timeout, re-run once, and the Ticket is Blocked; its group is gone", async () => {
   const t = setup();

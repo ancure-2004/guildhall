@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { test, startGuild, tempDir } from "./harness.ts";
-import { alive, endedWithin, outcomes, queue, runner, setup, smallBudget, until } from "./runner-setup.ts";
+import { test, startGuild, tempDir, alive, until } from "./harness.ts";
+import { endedWithin, outcomes, queue, runner, setup, smallBudget } from "./runner-setup.ts";
 
 /** Kill the stub Worker a test recorded (by its pid file), so a failing test leaves no process behind. */
 function killStub(pidFile: string): void {

@@ -8,12 +8,14 @@ import { spawn, spawnSync, type ChildProcess, type SpawnOptions, type SpawnSyncO
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { constants } from "node:os";
 import { test as nodeTest, type TestContext } from "node:test";
 
 export { beforeEach } from "node:test";
 
 const TAG_VAR = "HARNESS_TEST_TAG";
+
+/** The time limit for a runSync call that gives none: a hung child is killed after it, so the event loop never blocks forever. */
+const RUN_SYNC_TIMEOUT_MS = 30_000;
 
 /** The time limit per test, in ms (HARNESS_TEST_TIMEOUT_MS overrides it): a hung test fails after this. */
 const TEST_TIMEOUT_MS = Number(process.env.HARNESS_TEST_TIMEOUT_MS) || 60_000;
@@ -22,8 +24,11 @@ const TEST_TIMEOUT_MS = Number(process.env.HARNESS_TEST_TIMEOUT_MS) || 60_000;
 const scope = new AsyncLocalStorage<string>();
 let counter = 0;
 
-/** This process's tag for processes started outside any test; its prefix marks every tag this process made. */
-const processTag = `${process.pid}:shared`;
+/** Every tag this run makes starts with this: a random nonce and this pid, so a stale tag from an earlier run never matches. */
+const RUN_PREFIX = `${randomBytes(6).toString("hex")}:${process.pid}:`;
+
+/** This process's tag for processes started outside any test. */
+const processTag = `${RUN_PREFIX}shared`;
 
 /** The tag a process started now carries: its test's, else this process's. */
 function currentTag(): string {
@@ -40,9 +45,12 @@ export function startProcess(file: string, args: string[], opts: SpawnOptions = 
   return spawn(file, args, { ...opts, env: tagged(opts.env) });
 }
 
-/** Run a child process to its end. It carries the current tag, so no process it leaves behind survives its test. */
+/**
+ * Run a child process to its end. It carries the current tag, so no process it leaves behind survives its test.
+ * It gets RUN_SYNC_TIMEOUT_MS unless the caller gives a timeout, and SIGKILL when it runs out.
+ */
 export function runSync(file: string, args: string[], opts: SpawnSyncOptions = {}): SpawnSyncReturns<string> {
-  return spawnSync(file, args, { ...opts, env: tagged(opts.env) }) as SpawnSyncReturns<string>;
+  return spawnSync(file, args, { timeout: RUN_SYNC_TIMEOUT_MS, killSignal: "SIGKILL", ...opts, env: tagged(opts.env) }) as SpawnSyncReturns<string>;
 }
 
 /**
@@ -52,16 +60,22 @@ export function runSync(file: string, args: string[], opts: SpawnSyncOptions = {
  */
 export function test(name: string, fn: (t: TestContext) => unknown): void {
   void nodeTest(name, { timeout: TEST_TIMEOUT_MS }, async (t) => {
-    const tag = `${process.pid}:${++counter}:${randomBytes(3).toString("hex")}`;
+    const tag = `${RUN_PREFIX}${++counter}:${randomBytes(3).toString("hex")}`;
     t.after(() => sweep((entry) => entry === `${TAG_VAR}=${tag}`));
     await scope.run(tag, () => fn(t));
   });
 }
 
-/** Whatever this process still tagged when it exits (a signal, a Ctrl-C, or a failed run) is stopped too. */
-process.on("exit", () => sweep((entry) => entry.startsWith(`${TAG_VAR}=${process.pid}:`)));
+/** Whatever this process still tagged when it exits (a failed run included) is stopped too. */
+process.on("exit", () => sweep((entry) => entry.startsWith(`${TAG_VAR}=${RUN_PREFIX}`)));
+/** On SIGINT or SIGTERM: stop what this process still tagged, take the handler away, and die by that signal as before. */
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, () => process.exit(128 + constants.signals[signal]));
+  const onSignal = (): void => {
+    sweep((entry) => entry.startsWith(`${TAG_VAR}=${RUN_PREFIX}`));
+    process.removeListener(signal, onSignal);
+    process.kill(process.pid, signal);
+  };
+  process.on(signal, onSignal);
 }
 
 type Proc = { pid: number; ppid: number; pgid: number; env: string[] };
@@ -89,8 +103,8 @@ function processTable(): Proc[] {
   return table;
 }
 
-/** Send a signal to a pid or a group (a negative pid); one that is already gone is not an error. */
-function signal(target: number): void {
+/** SIGKILL a pid or a group (a negative pid); one that is already gone is not an error. */
+function forceKill(target: number): void {
   try {
     process.kill(target, "SIGKILL");
   } catch {
@@ -117,7 +131,27 @@ function sweep(matches: (entry: string) => boolean): void {
   }
   const ownGroup = table.find((p) => p.pid === process.pid)?.pgid;
   for (const victim of victims.values()) {
-    if (victim.pgid > 0 && victim.pgid !== ownGroup) signal(-victim.pgid);
-    signal(victim.pid);
+    if (victim.pgid > 0 && victim.pgid !== ownGroup) forceKill(-victim.pgid);
+    forceKill(victim.pid);
+  }
+}
+
+/** Whether `check` holds within `ms` (polled every 50 ms): true when it does, false when the time is up. */
+export async function until(check: () => boolean, ms: number): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) return false;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  return true;
+}
+
+/** Whether a process with this pid exists (a zombie counts until it is reaped). */
+export function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM";
   }
 }

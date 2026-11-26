@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test, startGuild, tempDir } from "./harness.ts";
-import { queue, setup, until } from "./runner-setup.ts";
+import { test, startGuild, tempDir, until } from "./harness.ts";
+import { queue, setup } from "./runner-setup.ts";
 
 test("a Worker's output is in its worker.log while the Worker is still running", async () => {
   const t = setup();

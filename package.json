@@ -16,7 +16,7 @@
     "lint": "eslint .",
     "test": "npm run test:full",
     "test:quick": "npm run typecheck && npm run lint && node --test --test-isolation=none $(npm run --silent test:quick:files)",
-    "test:quick:files": "find guild/test checks -name '*.test.ts' ! -name 'runner-*' ! -name 'rail-*'",
+    "test:quick:files": "find guild/test checks -name '*.test.ts' ! -name 'runner*' ! -name 'rail-*'",
     "test:full": "npm run typecheck && npm run lint && node --test --test-isolation=none \"guild/test/**/*.test.ts\" \"checks/**/*.test.ts\""
   },
   "devDependencies": {

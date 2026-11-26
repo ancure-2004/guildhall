@@ -13,27 +13,7 @@ export const GUILD_BIN = join(HOME_ROOT, "guild/bin/guild.ts");
 /** Stand-in for a real Adapter's Worker: `stub-adapter.ts <diff-file>` in a worktree. */
 export const STUB_ADAPTER_BIN = join(import.meta.dirname, "fixtures/stub-adapter.ts");
 
-export { beforeEach, runSync, startProcess, test } from "./processes.ts";
-
-/** Whether `check` holds within `ms` (polled every 50 ms): true when it does, false when the time is up. */
-export async function until(check: () => boolean, ms: number): Promise<boolean> {
-  const end = Date.now() + ms;
-  while (!check()) {
-    if (Date.now() > end) return false;
-    await new Promise((done) => setTimeout(done, 50));
-  }
-  return true;
-}
-
-/** Whether a process with this pid exists (a zombie counts until it is reaped). */
-export function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
+export { alive, beforeEach, runSync, startProcess, test, until } from "./processes.ts";
 
 /** Every temp folder lives under one root, removed when the test process exits. */
 const TEMP_ROOT = mkdtempSync(join(tmpdir(), "guild-tests-"));

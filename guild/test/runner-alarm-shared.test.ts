@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test, runGuild, tempDir } from "./harness.ts";
-import { notified, passingChange, queue, runner, setup, until, workerChanges, type Run } from "./runner-setup.ts";
+import { test, runGuild, tempDir, until } from "./harness.ts";
+import { notified, passingChange, queue, runner, setup, workerChanges, type Run } from "./runner-setup.ts";
 
 /** The agy plugin folder, relative to the user's home (the Runner's HOME). */
 const PLUGIN = ".gemini/config/plugins/guildhall";

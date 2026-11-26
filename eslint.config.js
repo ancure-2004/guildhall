@@ -106,6 +106,25 @@ const docCommentsOnly = {
   },
 };
 
+/**
+ * A test declares its tests and starts its processes through the harness (ADR 0006, examples: checks/harness-only-rule.test.ts):
+ * the harness's test sets the time limit and sweeps stray processes, and startProcess and runSync tag every process.
+ * processes.ts is where node:test and node:child_process are wrapped.
+ */
+const harnessOnlyMessage =
+  "Tests go through the harness (ADR 0006): import test, startProcess and runSync from ./harness.ts, not node:test or node:child_process. " +
+  "Its test sets the time limit and stops stray processes; startProcess and runSync tag every process they start.";
+const harnessOnlyRule = [
+  "error",
+  {
+    paths: [
+      { name: "node:test", importNames: ["test"], message: harnessOnlyMessage },
+      { name: "node:child_process", message: harnessOnlyMessage },
+      { name: "child_process", message: harnessOnlyMessage },
+    ],
+  },
+];
+
 /** node:test runs top-level tests itself; their returned promise is meant to be dropped. */
 const floatingPromisesRule = [
   "error",
@@ -141,7 +160,7 @@ export default defineConfig(
   },
   {
     files: ["guild/test/**/*.ts"],
-    ignores: ["guild/test/harness.ts", "guild/test/fixtures/**"],
-    rules: { "no-restricted-imports": seamRule },
+    ignores: ["guild/test/harness.ts", "guild/test/processes.ts", "guild/test/fixtures/**"],
+    rules: { "no-restricted-imports": ["error", { patterns: seamRule[1].patterns, paths: harnessOnlyRule[1].paths }] },
   },
 );

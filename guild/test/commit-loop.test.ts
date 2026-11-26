@@ -136,12 +136,19 @@ test("a push that passes the full suite goes through", () => {
   assert.match(remoteRefs(), /refs\/heads\/main/);
 });
 
-/** The files a shell command prints, one per line, run in `cwd`. */
+/** The files a shell command prints, one per line, run in `cwd`; a failing command throws, never an empty list. */
 function listFiles(cwd: string, command: string): string[] {
-  return runSync("sh", ["-c", command], { cwd, encoding: "utf8" }).stdout.split("\n").filter(Boolean).sort();
+  const r = runSync("sh", ["-c", command], { cwd, encoding: "utf8" });
+  assert.equal(r.status, 0, `${command} failed: ${r.stderr}`);
+  return r.stdout.split("\n").filter(Boolean).sort();
 }
 
-test("the quick list finds nested tests, leaves out runner-* and rail-* by name, and is the full set minus those", () => {
+test("a quick-list command that fails throws instead of listing nothing", () => {
+  const dir = createFixtureProject({});
+  assert.throws(() => listFiles(dir.dir, "exit 3"), /exit 3 failed/);
+});
+
+test("the quick list finds nested tests, leaves out runner* and rail-* by name, and is the full set minus those", () => {
   const pkg = JSON.parse(readFileSync(join(HOME_ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> };
   const listCommand = pkg.scripts["test:quick:files"];
   const tree = createFixtureProject({
@@ -149,6 +156,7 @@ test("the quick list finds nested tests, leaves out runner-* and rail-* by name,
       "guild/test/a.test.ts": "",
       "guild/test/nested/deep.test.ts": "",
       "guild/test/runner-x.test.ts": "",
+      "guild/test/runner.test.ts": "",
       "guild/test/rail-y.test.ts": "",
       "guild/test/runner-setup.ts": "",
       "checks/c.test.ts": "",
@@ -164,5 +172,5 @@ test("the quick list finds nested tests, leaves out runner-* and rail-* by name,
   const full = globSync(["guild/test/**/*.test.ts", "checks/**/*.test.ts"], { cwd: HOME_ROOT }).sort();
   const quick = listFiles(HOME_ROOT, listCommand);
   assert.ok(quick.length > 0);
-  assert.deepEqual(quick, full.filter((f) => !/(^|\/)(runner-|rail-)[^/]*$/.test(f)));
+  assert.deepEqual(quick, full.filter((f) => !/(^|\/)(runner|rail-)[^/]*$/.test(f)));
 });

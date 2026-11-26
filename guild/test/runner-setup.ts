@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { alive, createFixtureProject, makeDiff, runGuild, runSync, stubAdapterCommand, tempDir, until, type FixtureProject, type GuildResult } from "./harness.ts";
+import { createFixtureProject, makeDiff, runGuild, runSync, stubAdapterCommand, tempDir, type FixtureProject, type GuildResult } from "./harness.ts";
 
 /** Shared setup for the runner tests: a fixture Project, the Ticket and Worker helpers, and guild today and outcome readers. */
 export type Run = {
@@ -120,8 +120,6 @@ export function endedWithin(result: Promise<GuildResult>, ms: number): Promise<G
     new Promise<undefined>((done) => setTimeout(() => done(undefined), ms).unref()),
   ]);
 }
-
-export { alive, until };
 
 /** guild today's output, and the section of one Project. */
 export async function today(env: Record<string, string>, project: string): Promise<{ all: string; section: string }> {

@@ -115,6 +115,8 @@ export type FixtureProject = {
   baseSha: string;
   /** Run git in the fixture; returns trimmed stdout, throws on failure. */
   git(...args: string[]): string;
+  /** Run git in the fixture and report the outcome (hooks may refuse it), with extra env. */
+  tryGit(args: string[], env?: Record<string, string>): { code: number | null; stdout: string; stderr: string };
   /** Write a file (relative path), creating folders. Does not commit. */
   write(path: string, content: string): void;
   /** Queue the fake Verifier's (`./verify`) exit codes; the last one repeats. */
@@ -144,6 +146,10 @@ export function createFixtureProject(opts: { files?: Record<string, string> } = 
     dir,
     baseSha: git("rev-parse", "HEAD"),
     git,
+    tryGit: (args, env = {}) => {
+      const r = spawnSync("git", args, { cwd: dir, env: { ...FIXTURE_ENV, ...env }, encoding: "utf8" });
+      return { code: r.status, stdout: r.stdout.trim(), stderr: r.stderr };
+    },
     write,
     setVerifierExits: (...codes) =>
       writeFileSync(join(commonDir, "fixture-verifier-exits"), codes.map((c) => `${c}\n`).join("")),

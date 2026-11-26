@@ -99,12 +99,12 @@ export function preToolUse(input: HookInput): HookOutput {
   if (!input.toolCall) return ALLOW;
   const command = shellCommand(input.toolCall);
   if (command !== undefined) {
-    if (input.role === "reviewer") return { decision: "deny", reason: REVIEWER_REASON };
     const serverDeny = denyServerStart(command);
     if (serverDeny !== undefined) return serverDeny;
     const rules = [...DENIED_COMMANDS, { pattern: TURN_COUNTER, reason: TURN_REASON }, ...stateFolderRules()];
     const rule = rules.find((r) => r.pattern.test(command));
-    return rule ? { decision: "deny", reason: rule.reason } : ALLOW;
+    if (rule) return { decision: "deny", reason: rule.reason };
+    return input.role === "reviewer" ? { decision: "deny", reason: REVIEWER_REASON } : ALLOW;
   }
   const targets = writeTargets(input.toolCall);
   if (targets === "none") return ALLOW;

@@ -11,6 +11,9 @@ What we do instead:
 - **The full suite** runs once when a ticket is finished, before the Chief reviews it. A pre-push hook also refuses `git push` unless the full suite passes. Commits that have not been pushed exist only on the Master's machine, so a slip between those two points is cheap to undo.
 - **Reviews stay as they are.** Each ticket gets the standards review and the spec review, plus a security review when it touches the Box, the Rails or secrets. They did not cost much time, and they caught real problems on Day 3.
 - **Models:** builders use Haiku by default. The Chief writes `model: sonnet` into a ticket that is tricky (concurrency, locking, security, the Box). When the Master approves the ticket, that choice is approved too.
-- **Parallel builders** run only on tickets whose file lists have nothing in common. Otherwise one waits for the other, because merging overlapping work cost more than waiting.
+- **Parallel builders** run only on tickets whose file lists have nothing in common. Otherwise one waits for the other, because merging overlapping work cost more than waiting. Heavy tickets (many test files, long test runs) also run one at a time, even on separate files. On Day 4, two builders running full suites side by side on 8 GB made every run about 30% slower and pushed a load-sensitive test past its limit, which blocked 6 commits.
+- **A ticket that speeds up the build loop goes first, alone,** so the tickets after it get the faster loop. Day 4 built the faster commit loop under the old 6-minute check, and the two small tickets took about 1.5 hours.
+- **Builders stop and report when something fails.** They do not start wait loops or retry on their own. The Chief decides what happens next.
+- **Ticket size counts files touched.** A ticket that changes dozens of files is not small, even when each change is mechanical.
 
 Reopen this if the quick set grows past about 2 minutes, or if a Runner break gets through to a push.

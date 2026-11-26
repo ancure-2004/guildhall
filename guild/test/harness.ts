@@ -100,12 +100,12 @@ function runGit(cwd: string, args: string[], env: Record<string, string> = {}) {
 
 /**
  * Fake Verifier: exits with the next queued code (see setVerifierExits), else 0.
- * The queue lives in the git common dir, so it is shared by worktrees and never dirties the tree.
+ * The queue lives in the git common dir (its logs folder, the part a box may write), so it is shared by worktrees and never dirties the tree.
  */
 const FAKE_VERIFIER = `#!/bin/sh
 cd "$(dirname "$0")" || exit 2
 [ -n "$VERIFY_EVIDENCE_DIR" ] && env > "$VERIFY_EVIDENCE_DIR/env.txt"
-q="$(git rev-parse --path-format=absolute --git-common-dir)/fixture-verifier-exits"
+q="$(git rev-parse --path-format=absolute --git-common-dir)/logs/fixture-verifier-exits"
 [ -s "$q" ] || exit 0
 code=$(head -n 1 "$q")
 if [ "$(wc -l < "$q")" -gt 1 ]; then tail -n +2 "$q" > "$q.tmp" && mv "$q.tmp" "$q"; fi
@@ -157,7 +157,7 @@ export function createFixtureProject(opts: { files?: Record<string, string> } = 
     tryGit,
     write,
     setVerifierExits: (...codes) =>
-      writeFileSync(join(commonDir, "fixture-verifier-exits"), codes.map((c) => `${c}\n`).join("")),
+      writeFileSync(join(commonDir, "logs", "fixture-verifier-exits"), codes.map((c) => `${c}\n`).join("")),
   };
 }
 

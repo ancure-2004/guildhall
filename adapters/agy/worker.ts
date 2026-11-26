@@ -94,7 +94,7 @@ async function main(): Promise<number> {
     if (process.env.GUILD_GATE_REPORT) binds.push({ source: process.env.GUILD_GATE_REPORT, readOnly: true });
     const prompt = promptFor(role ?? "", ticket ?? "", ticketFile ?? "", playbook ?? "", worktree ?? "", attempt);
     const agy = ["agy", "--new-project", "--agent", role ?? "", "--model", model ?? "", "--dangerously-skip-permissions", "-p", prompt];
-    const boxed = boxedCommand(agy, binds, worktree ?? "", process.env, { keep: WORKER_LOGIN_DIRS });
+    const boxed = boxedCommand(agy, binds, worktree ?? "", { ...process.env, GUILD_IN_BOX: "1" }, { keep: WORKER_LOGIN_DIRS });
     return await run(boxed.file, boxed.args, boxed.env);
   } finally {
     removeAgyState(copy);

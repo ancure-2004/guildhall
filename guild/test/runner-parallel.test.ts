@@ -110,7 +110,7 @@ test("three queued Tickets with two Workers: at most two Workers at once, every 
   const dir = tempDir("guild-parallel-");
   t.env.STUB_WORK_LOG = join(dir, "work.log");
   t.env.STUB_WORK_MS = "400";
-  t.env.STUB_VERIFY_LOG = join(t.fixture.dir, ".git", "verify.log");
+  t.env.STUB_VERIFY_LOG = join(t.fixture.dir, ".git", "logs", "verify.log");
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);

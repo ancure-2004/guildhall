@@ -9,7 +9,7 @@ The Builder's final message gains a "PR summary" section (Matt's smallest-pictur
 
 **Blocked by:** 05, 08, 16
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Model hint:** sonnet (a second Worker loop in the Runner, with a retry rule), checked by the Chief
 
@@ -17,11 +17,15 @@ The Builder's final message gains a "PR summary" section (Matt's smallest-pictur
 
 **Seam:** `guild run` with the stub Adapter, where the stub Reviewer returns a canned output: a pass, a must-fix then a pass, a must-fix twice, and garbage. Catches: the Reviewer not started after the Gate, started before it, given write access, a must-fix not reaching the fresh Builder, a third review, a missing Block, the wrong model, nothing saved for ticket 10. Misses: real Hydrogen judgment (ticket 13).
 
-- [ ] A Gate-passed Ticket gets exactly one Reviewer run, on the configured model, read-only in the Box
-- [ ] Must-fix starts a fresh Builder with the must-fix list in its prompt; the Gate runs again before the second review
-- [ ] Must-fix in the second review Blocks the Ticket with the findings; there is never a third review
-- [ ] Unreadable Reviewer output, or a Reviewer that fails to start, Blocks with "the Reviewer could not run"
-- [ ] Suggestions, Merge Danger and the PR summary are saved in the Ticket's records
-- [ ] The outcome line records must-fix counts per review round and the Reviewer's model
-- [ ] The Builder Role and both Playbooks ask for the PR summary section, within their line caps
-- [ ] `npm test` passes
+- [x] A Gate-passed Ticket gets exactly one Reviewer run, on the configured model, read-only in the Box
+- [x] Must-fix starts a fresh Builder with the must-fix list in its prompt; the Gate runs again before the second review
+- [x] Must-fix in the second review Blocks the Ticket with the findings; there is never a third review
+- [x] Unreadable Reviewer output, or a Reviewer that fails to start, Blocks with "the Reviewer could not run"
+- [x] Suggestions, Merge Danger and the PR summary are saved in the Ticket's records
+- [x] The outcome line records must-fix counts per review round and the Reviewer's model
+- [x] The Builder Role and both Playbooks ask for the PR summary section, within their line caps
+- [x] `npm test` passes
+
+## Comments
+
+Done 2026-11-26 (Sonnet builder). The review loop is `guild/src/runner-review.ts` (output parser `review-output.ts`, diff `review-diff.ts`); records are `state/runs/<ticket>/review.json`: `{ticket, model, passed, door, prSummary, rounds: [{round, attempt, mustFix[], suggestions[], mergeDanger{door, blastRadius, couldBreak, safeBecause}, checkIdeas[], turns}]}`. The outcome line gains `reviewer` and `reviewMustFix` (per round). Notes: a must-fix with no Attempt left Blocks with "no Attempt left"; the Ticket door is two-way until ticket 10 adds the header field; the one-writer owner list in `eslint.config.js` was not edited (review files are written through `runner-state.ts`, whose owner description there is now incomplete: a Check-maker ticket should update it). Full `npm test`: 407 tests, 407 pass, 0 fail, 585 s.

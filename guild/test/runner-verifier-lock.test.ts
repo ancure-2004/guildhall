@@ -13,7 +13,7 @@ test("a Verifier lock left by a dead process is taken over, and the Ticket is he
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /H-02: Verifier exit 0/);
-  assert.match(r.stdout, /H-02: held - Gate passed/);
+  assert.match(r.stdout, /H-02: held - Reviewed/);
   assert.equal(existsSync(lockFile(t)), false, "the lock is released at the end");
   assert.equal(outcomes(t).length, 1);
 });
@@ -35,7 +35,7 @@ test("a Verifier lock held by another live guild process is waited for, not take
     const r = await endedWithin(run.result, 20_000);
     assert.ok(r !== undefined, "the run ends once the holder is gone");
     assert.equal(r.code, 0, r.stderr);
-    assert.match(r.stdout, /H-02: held - Gate passed/);
+    assert.match(r.stdout, /H-02: held - Reviewed/);
     assert.equal(existsSync(lockFile(t)), false);
   } finally {
     holder.kill("SIGKILL");

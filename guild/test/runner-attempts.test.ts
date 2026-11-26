@@ -102,7 +102,7 @@ test("exit codes 2, 0: one Attempt, the Verifier re-run once without a new Worke
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /H-02: Verifier exit 2, re-running once/);
-  assert.match(r.stdout, /H-02: held - Gate passed/);
+  assert.match(r.stdout, /H-02: held - Reviewed/);
   assert.deepEqual(workersStarted(envDir), ["attempt-1"]);
   const lines = outcomes(t);
   assert.equal(lines[0].state, "held");
@@ -164,7 +164,7 @@ test("a scope refusal on Attempt 1, then a clean Attempt 2 that undoes it: held 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /H-02: attempt 2 of 3/);
-  assert.match(r.stdout, /H-02: held - Gate passed/);
+  assert.match(r.stdout, /H-02: held - Reviewed/);
   assert.deepEqual(workersStarted(envDir), ["attempt-1", "attempt-2"]);
   const lines = outcomes(t);
   assert.equal(lines[0].state, "held");

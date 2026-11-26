@@ -119,7 +119,7 @@ A real front door in a Project's code (an API endpoint, a module's public functi
 _Avoid_: unit, test point
 
 **Found problem**:
-A problem a Worker noticed outside its Ticket and listed instead of fixing (ADR 0005); the Runner files each as a Request for the Master.
+A problem a Worker noticed outside its Ticket and listed instead of fixing (ADR 0005); the Runner files each as a Request for the Master, from the Ticket's last Attempt only, once each.
 _Avoid_: side fix, drive-by, TODO
 
 **Fingerprint alarm**:

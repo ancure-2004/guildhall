@@ -26,7 +26,7 @@ import { errorMessage } from "./errors.ts";
 import { readTicket, type TicketHeader } from "./ticket.ts";
 import { configFile } from "./config.ts";
 import { readTurns, turnBudget } from "./turn-budget.ts";
-import { fileFound, foundContext, tallyEnd, type RunTally } from "./found.ts";
+import { fileFound, foundContext, tallyEnd, type FoundContext, type RunTally } from "./found.ts";
 
 /** The note a Ticket that passed the Gate is held with, until the Reviewer and PRs exist (Day 4). */
 const PASSED_NOTE = "Gate passed; Reviewer and PR come on Day 4";
@@ -76,8 +76,16 @@ function writeHooks(worktree: string): string | undefined {
   return log.conflicts[0];
 }
 
-/** One Ticket from start to finish: the worktree, then its Attempts (a Worker, then the Gate each). Says each step as it goes. */
+/** One Ticket from start to finish: its Attempts, then the FOUND items of its last Attempt are filed (found.ts). */
 async function work(item: Item, header: TicketHeader, options: RunOptions, say: (line: string) => void): Promise<Finish> {
+  const found = foundContext(item.id, header.project, options.tally);
+  const finish = await workTicket(item, header, options, say, found);
+  fileFound(found, say);
+  return finish;
+}
+
+/** One Ticket's worktree, then its Attempts (a Worker, then the Gate each). Says each step as it goes. */
+async function workTicket(item: Item, header: TicketHeader, options: RunOptions, say: (line: string) => void, found: FoundContext): Promise<Finish> {
   const id = item.id;
   const ticketFile = resolve(HOME_ROOT, item.body);
   const projectDir = join(projectsDir(), header.project);
@@ -97,7 +105,6 @@ async function work(item: Item, header: TicketHeader, options: RunOptions, say: 
   const verifierExits: number[] = [];
   let failure: Failure | undefined;
   const planningMisses: boolean[] = [];
-  const found = foundContext(id, header.project, options.tally);
   let turns = 0;
   for (let attempt = 1; ; attempt++) {
     say(`attempt ${attempt} of ${options.attempts}`);
@@ -125,7 +132,7 @@ async function work(item: Item, header: TicketHeader, options: RunOptions, say: 
     const worker = await runWorker(options.adapter, worktree, env, join(dir, "state"), (text) => appendLog(log, text)).finally(() => closeLog(log));
     removeAgyState(join(dir, "gemini"));
     const budget = readTurns(join(dir, "state"));
-    if (!interrupted()) fileFound(found, join(dir, "worker.log"), say);
+    found.lastLog = interrupted() ? undefined : join(dir, "worker.log");
     const alarm = raiseAlarmIfChanged(options.alarm, id, say, "while this Worker ran");
     if (alarm !== undefined) return blocked(alarm, verifierExits, attempt, turns + budget.used);
     if (interrupted()) return blocked(STOPPED_REASON, verifierExits, attempt, turns);

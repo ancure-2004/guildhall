@@ -12,9 +12,19 @@
 
 **Seam:** `guild run` with the stub Adapter, where Attempt 1 fails at the Gate and Attempt 2 passes, each writing a different FOUND list. Catches: Attempt 1's items being filed, an urgent item from an earlier Attempt notifying, a Ticket with one Attempt losing its items. Misses: two items in one list that mean the same thing (a Reviewer or retro question, not a script's).
 
-- [ ] A Ticket with three Attempts files only the third Attempt's FOUND items, each once
-- [ ] An `[urgent]` item that only an earlier Attempt listed sends no notification
-- [ ] A one-Attempt Ticket files its items exactly as today
-- [ ] The end-of-run notification counts only the filed items
-- [ ] Existing FOUND tests still pass unchanged, except where they asserted earlier Attempts' items are filed (each such change named in the Comments)
+- [x] A Ticket with three Attempts files only the third Attempt's FOUND items, each once
+- [x] An `[urgent]` item that only an earlier Attempt listed sends no notification
+- [x] A one-Attempt Ticket files its items exactly as today
+- [x] The end-of-run notification counts only the filed items
+- [x] Existing FOUND tests still pass unchanged, except where they asserted earlier Attempts' items are filed (each such change named in the Comments)
 - [ ] `npm test` passes
+
+## Comments
+
+Work 2026-11-26 (Haiku builder): the Seam tests came first (`guild/test/runner-found-attempts.test.ts`, two tests, both failed before the change). `found.ts` now files only the `lastLog` of the Ticket's last un-interrupted Attempt, once, at the end of the Ticket; `runner-ticket.ts` wraps the old `work` as `workTicket` and `work` calls `fileFound` after it. Interrupted Attempts record no log, so they file nothing (today's rule). Blocked, hard-stop and alarm Tickets still file their last Attempt.
+
+Existing tests changed: none. All 23 FOUND tests pass unchanged, including "the same item repeated by a later Attempt is filed once", which still holds under the new rule.
+
+Docs updated with the behaviour: `found.ts` header, GLOSSARY "Found problem", AGENTS.md Built (Day 3) line.
+
+Not yet ticked: the last box. The full `npm test` was started once and was still running (no output yet) when this commit was made; its result is to be recorded here before the Ticket is set to done.

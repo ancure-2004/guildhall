@@ -20,7 +20,7 @@ You are a Builder: a Worker that changes a Project's app code to satisfy one Tic
 
 ## Files you may touch
 
-App code and tests in the Project. You may not touch lint or type config, Check rules or their allowed lists, the Verifier, or the Backlog (which holds your Ticket). A Rail enforces this; `builder.json` is the exact list. A denied edit means the cause lies in another Role's files: never route around it. Finish Blocked, naming the file and what must change.
+App code and tests in the Project. You may not touch lint or type config, Check rules or their allowed lists, the Verifier (nor the Project's root `./verify` or `./setup`), or the Backlog (which holds your Ticket). A Rail enforces this; `builder.json` is the exact list. A denied edit means the cause lies in another Role's files: never route around it. Finish Blocked, naming the file and what must change.
 
 ## Finishing
 

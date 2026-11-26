@@ -48,6 +48,11 @@ function pointedAt(file: string, base: string, prefix = ""): string | undefined 
   }
 }
 
+/** The worktree entry a linked checkout's `.git` file points at (its real path), or undefined when `.git` is not a readable gitdir: file. */
+export function worktreeEntry(checkout: string): string | undefined {
+  return pointedAt(join(checkout, ".git"), checkout, "gitdir:");
+}
+
 /** The Project's real git dir, the one a Project's main clone holds as its `.git` folder; undefined when `projectDir/.git` is not a plain folder. */
 export function trustedGitDir(projectDir: string): string | undefined {
   try {

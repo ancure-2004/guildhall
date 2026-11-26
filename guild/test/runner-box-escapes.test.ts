@@ -5,10 +5,10 @@
  * Real bwrap and the Runner, against a fixture Project.
  */
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { endedWithin, passingChange, queue, runner, setup, type Run } from "./runner-setup.ts";
-import { makeDiff, startGuild, tempDir, test } from "./harness.ts";
+import { createFixtureProject, makeDiff, startGuild, tempDir, test } from "./harness.ts";
 
 /** How long a leftover process sleeps before it would write its file; the test waits longer than this. */
 const LATE_SECONDS = 2;
@@ -122,8 +122,8 @@ test("a made-up worktree entry in the Project's git folder, whose commondir is a
 });
 
 /** Files and folders in a HOME that hold credentials: the Box hides each one that exists. */
-const SECRET_FILES = [".npmrc", ".pypirc", ".cargo/credentials", ".cargo/credentials.toml", ".docker/config.json", ".git-credentials"];
-const SECRET_DIRS = [".config/gcloud", ".aws", ".azure", ".config/gh", ".config/antigravity", ".gemini"];
+const SECRET_FILES = [".npmrc", ".pypirc", ".cargo/credentials", ".cargo/credentials.toml", ".docker/config.json", ".git-credentials", ".claude.json", ".bash_history", ".zsh_history", ".python_history", ".node_repl_history", ".lesshst", ".wget-hsts"];
+const SECRET_DIRS = [".config/gcloud", ".aws", ".azure", ".config/gh", ".config/antigravity", ".gemini", ".claude", ".copilot", ".pi", ".codex", ".cursor", ".mozilla", ".config/google-chrome", ".config/chromium", ".config/BraveSoftware", ".local/share/keyrings", ".gnupg"];
 
 /** The planted HOME lives under /var/tmp: the Box's /tmp is a fresh tmpfs, which would hide a HOME there for no reason of ours. */
 test("planted credentials in the user's HOME are not readable in the Box", async () => {
@@ -141,8 +141,8 @@ test("planted credentials in the user's HOME are not readable in the Box", async
     }
     t.env.HOME = home;
     const seamTests = [
-      ...SECRET_FILES.map((file) => `test ! -s "$HOME/${file}"`),
-      ...SECRET_DIRS.map((dir) => `test ! -e "$HOME/${dir}/token"`),
+      ...SECRET_FILES.map((file) => `test ! -s '${join(home, file)}'`),
+      ...SECRET_DIRS.map((dir) => `test ! -e '${join(home, dir, "token")}'`),
     ];
     await queue(t, "H-02", "builder", { seamTests });
     passingWorker(t);
@@ -166,19 +166,20 @@ test("variables named like *_KEY, *_DSN, DATABASE_URL, *_PASSWORD and *_SECRET d
   assert.match(r.stdout, /H-02: held/);
 });
 
-test("the private fallback setup command runs in the Box: a write to $HOME fails it, and no file reaches HOME", async () => {
+test("the private fallback setup command runs in the Box: it cannot see the real HOME, and a write to $HOME never reaches it", async () => {
   const t = setup();
   oneAttempt(t);
   const home = mkdtempSync("/var/tmp/guild-escape-home-");
   try {
     t.env.HOME = home;
     mkdirSync(join(t.state, "projects"), { recursive: true });
-    writeFileSync(join(t.state, "projects", "herald.json"), JSON.stringify({ setup: ["sh", "-c", 'echo x > "$HOME/escaped"'] }));
+    writeFileSync(join(home, "planted"), "x\n");
+    writeFileSync(join(t.state, "projects", "herald.json"), JSON.stringify({ setup: ["sh", "-c", `echo x > "$HOME/escaped"; test ! -e '${join(home, "planted")}'; test "$HOME" != '${home}'`] }));
     await queue(t);
     passingWorker(t);
     const r = await runner(t);
     assert.equal(r.code, 0, r.stderr);
-    assert.match(r.stdout, /H-02: blocked - project setup failed/);
+    assert.match(r.stdout, /H-02: held/);
     assert.equal(existsSync(join(home, "escaped")), false, "the write never reached HOME");
   } finally {
     rmSync(home, { recursive: true, force: true });
@@ -194,5 +195,92 @@ test("the Gate's scope check refuses a Builder's edit to the Project's root ./ve
     const r = await runBounded(t);
     assert.ok(r !== undefined, "guild run ended");
     assert.match(r.stdout, new RegExp(`H-02: attempt 1 failed at allowed files and lint: .*${file}`));
+  }
+});
+
+test("the Box has no session sockets: /run/user/<uid>/bus and /run/user/<uid>/systemd/private do not exist inside it", async () => {
+  const t = setup();
+  oneAttempt(t);
+  const run = `/run/user/${process.getuid?.() ?? 0}`;
+  await queue(t, "H-02", "builder", { seamTests: [`test ! -e ${run}/bus && test ! -e ${run}/systemd/private && test ! -S /var/run/docker.sock && test ! -S /run/dbus/system_bus_socket`] });
+  passingWorker(t);
+  const r = await runBounded(t);
+  assert.ok(r !== undefined, "guild run ended");
+  assert.match(r.stdout, /H-02: held/);
+});
+
+test("a Seam test cannot write another worktree's entry, the common config, info/attributes or a new file at the common root, but can commit", async () => {
+  const t = setup();
+  oneAttempt(t);
+  t.fixture.git("worktree", "add", "-q", "-b", "other", join(tempDir("guild-escape-other-"), "other"));
+  const cannot = (what: string) => `if (${what}) 2>/dev/null; then exit 1; fi`;
+  const script = [
+    'C=$(git rev-parse --path-format=absolute --git-common-dir)',
+    cannot('echo x > "$C/worktrees/other/commondir"'),
+    cannot('echo x >> "$C/config"'),
+    cannot('echo x > "$C/info/attributes"'),
+    cannot('touch "$C/newfile"'),
+    'git -c user.name=guild -c user.email=guild@example.invalid commit -q --allow-empty -m box-commit',
+  ].join("; ");
+  await queue(t, "H-02", "builder", { seamTests: [script] });
+  passingWorker(t);
+  const r = await runBounded(t);
+  assert.ok(r !== undefined, "guild run ended");
+  assert.match(r.stdout, /H-02: held/);
+});
+
+test("a rewritten .git whose commondir leads to another repo: Attempt 2 starts no Worker, the Ticket is Blocked naming .git, and the other repo is never written", async () => {
+  const t = setup();
+  const config = join(tempDir("guild-escape-config-"), "guild.config.json");
+  writeFileSync(config, JSON.stringify({ workers: 1, attempts: 2 }));
+  t.env.GUILD_CONFIG = config;
+  const other = createFixtureProject({ files: { "b.txt": "b\n" } });
+  const exclude = join(other.dir, ".git", "info", "exclude");
+  const before = readFileSync(exclude, "utf8");
+  const script = [
+    "set -e",
+    "W=$PWD; G=$(git rev-parse --git-dir)",
+    "mkdir x; cp \"$G/HEAD\" x/HEAD; cp \"$G/index\" x/index",
+    `echo '${join(other.dir, ".git")}' > x/commondir`,
+    'echo "gitdir: $W/x" > .git',
+    "exit 1",
+  ].join("; ");
+  await queue(t, "H-02", "builder", { seamTests: [`sh -c '${script.replace(/'/g, "'\\''")}'`] });
+  passingWorker(t);
+  const r = await runBounded(t);
+  assert.ok(r !== undefined, "guild run ended");
+  assert.equal(r.stdout.split("\n").filter((l) => l.includes("Worker exited")).length, 1, "only Attempt 1 ran a Worker");
+  assert.match(r.stdout, /H-02: blocked - .*\.git/);
+  assert.equal(readFileSync(exclude, "utf8"), before, "the other repo's info/exclude was not written");
+});
+
+test("variables named like *_PAT, *_COOKIE, *_SESSION, npm_config__auth and NPM_TOKEN do not reach a Seam test", async () => {
+  const t = setup();
+  oneAttempt(t);
+  const names = ["DEPLOY_PAT", "AUTH_COOKIE", "WEB_SESSION", "npm_config__auth", "NPM_TOKEN", "npm_config__authToken"];
+  for (const name of names) t.env[name] = "SECRET";
+  await queue(t, "H-02", "builder", { seamTests: [`test -z "$(env | grep -E '^(${names.join("|")})=')"`] });
+  passingWorker(t);
+  const r = await runBounded(t);
+  assert.ok(r !== undefined, "guild run ended");
+  assert.match(r.stdout, /H-02: held/);
+});
+
+test("a Seam test's HOME is a throwaway folder under the Ticket's records, writable, and the real HOME is empty inside the Box", async () => {
+  const t = setup();
+  oneAttempt(t);
+  const home = mkdtempSync("/var/tmp/guild-escape-home-");
+  try {
+    writeFileSync(join(home, "planted"), "x\n");
+    t.env.HOME = home;
+    await queue(t, "H-02", "builder", { seamTests: [`test ! -e '${join(home, "planted")}'`, `test "$HOME" != '${home}'`, 'echo cached > "$HOME/cache-file"'] });
+    passingWorker(t);
+    const r = await runBounded(t);
+    assert.ok(r !== undefined, "guild run ended");
+    assert.match(r.stdout, /H-02: held/);
+    assert.equal(existsSync(join(home, "cache-file")), false, "the write never reached the real HOME");
+    assert.equal(readFileSync(join(t.state, "runs", "H-02", "home", "cache-file"), "utf8"), "cached\n", "it went to the Ticket's home folder");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
   }
 });

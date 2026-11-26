@@ -33,8 +33,8 @@ export type InstallContext = {
   userHome: string;
 };
 
-/** What writing one Worker's hooks needs: only the Home, never the user's home folder. */
-export type WorkerHooksContext = Pick<InstallContext, "homeRoot">;
+/** What the Rails need: the Home, and for a Worker's worktree the Project's real git folder (`gitDir`), which its `.git` is checked against before git runs there. */
+export type WorkerHooksContext = Pick<InstallContext, "homeRoot"> & { gitDir?: string };
 
 function shellQuote(s: string): string {
   return `'${s.replaceAll("'", `'\\''`)}'`;
@@ -71,9 +71,9 @@ const WORKER_HOOKS_FILE = ".agents/hooks.json";
  * GUILD_PROJECT_DIR, set at launch, not from that folder or agy's `cwd`.
  */
 export function writeAgyWorkerHooks(ctx: WorkerHooksContext, workerDir: string, log: InstallLog): void {
-  const root = checkoutRoot(workerDir);
+  const root = checkoutRoot(workerDir, ctx.gitDir);
   /** Hide first, so a failure between the two never leaves a visible file. */
-  hideFromGit(root, WORKER_HOOKS_FILE, log);
+  hideFromGit(root, WORKER_HOOKS_FILE, log, ctx.gitDir);
   log.mergeJson(join(root, WORKER_HOOKS_FILE), (hooks) => {
     hooks[HOOK_NAME] = rails(ctx);
   });

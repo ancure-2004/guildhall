@@ -4,7 +4,7 @@
  * the real agy (no quota) and without touching the real ~/.gemini: every HOME here is a temp folder.
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, runGuild, tempDir } from "./harness.ts";
 import { queue, setup } from "./runner-setup.ts";
@@ -19,7 +19,7 @@ test("the bwrap call binds the worktree, the git common dir, the state folder an
   assert.ok(b.some(([src, dst]) => src === copy && dst === join(f.home, ".gemini")), `the copy is bound at ~/.gemini: ${JSON.stringify(b)}`);
   assert.ok(b.some(([src, dst]) => src === f.worktree && dst === f.worktree), "the worktree is bound at its own path");
   assert.ok(b.some(([src, dst]) => src === f.state && dst === f.state), "GUILD_STATE is bound at its own path");
-  assert.ok(b.some(([src, dst]) => src === f.common && dst === f.common), "the Project's git common dir is bound at its own path");
+  assert.ok(bindAt(bwrapArgs(f), "--ro-bind", f.common, f.common) >= 0, "the common dir is bound read-only, with only what a commit needs writable again");
   const args = bwrapArgs(f);
   assert.deepEqual(args.slice(0, 9), ["--unshare-pid", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs"], "the PID namespace and the read-only root come first");
   assert.equal(args[9], "/tmp");
@@ -131,31 +131,55 @@ test("guild run with GUILD_ADAPTER unset starts the real Adapter, so the Ticket'
   assert.equal(existsSync(join(record, "agy.args")), true, "the fake agy was started");
 });
 
-test("the box re-binds the git common dir's hooks, config and info read-only after the writable bind, and a worktree's config.worktree too", () => {
+test("the box binds the git common dir read-only, then only objects, refs, logs and the checkout's own worktree entry writable, and the entry's config.worktree, gitdir and commondir read-only", () => {
   const f = fixture();
-  const worktreeConfig = join(f.common, "worktrees", "herald--H-02", "config.worktree");
-  writeFileSync(worktreeConfig, "[core]\n");
   const r = runWorker(f);
   assert.equal(r.status, 0, r.stderr);
   const args = bwrapArgs(f);
-  const writable = bindAt(args, "--bind", f.common, f.common);
-  assert.ok(writable >= 0, "the common dir is still bound writable");
-  for (const name of ["hooks", "config", "info"]) {
-    const path = join(f.common, name);
-    assert.ok(bindAt(args, "--ro-bind", path, path) > writable, `${name} is read-only after the common dir`);
+  const common = bindAt(args, "--ro-bind", f.common, f.common);
+  assert.ok(common >= 0, "the common dir is read-only");
+  const entry = join(f.common, "worktrees", "herald--H-02");
+  for (const path of [join(f.common, "objects"), join(f.common, "refs"), join(f.common, "logs"), entry]) {
+    assert.ok(bindAt(args, "--bind", path, path) > common, `${path} is writable again after the read-only common dir`);
   }
-  assert.ok(bindAt(args, "--ro-bind", worktreeConfig, worktreeConfig) > writable, "config.worktree is read-only");
+  for (const name of ["config.worktree", "gitdir", "commondir"]) {
+    const path = join(entry, name);
+    assert.ok(bindAt(args, "--ro-bind", path, path) > bindAt(args, "--bind", entry, entry), `${name} is read-only after the entry`);
+  }
+  assert.equal(bindAt(args, "--bind", f.common, f.common), -1, "the common dir itself is never writable");
+  assert.ok(existsSync(join(entry, "config.worktree")), "an empty config.worktree was made, so a Worker cannot create one");
 });
 
-test("a Project with no hooks folder gets an empty one before the box starts, bound read-only", () => {
+test("a Worker whose .git does not lead back to the Project's git folder is refused in one line, and nothing starts", () => {
   const f = fixture();
-  rmSync(join(f.common, "hooks"), { recursive: true, force: true });
+  mkdirSync(join(f.worktree, "x"));
+  writeFileSync(join(f.worktree, ".git"), `gitdir: ${join(f.worktree, "x")}\n`);
+  const r = runWorker(f);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /\.git points at .*outside the Project's worktrees folder/);
+  assert.equal(existsSync(join(f.record, "bwrap.args")), false, "bwrap never started");
+});
+
+test("a Worker without GUILD_GIT_DIR is refused in one line", () => {
+  const f = fixture();
+  const env = { ...f.env };
+  delete env.GUILD_GIT_DIR;
+  const r = runWorker(f, env);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /GUILD_GIT_DIR is not set/);
+});
+
+test("the Worker's box hides other agents' state, browser profiles, keyrings and shell histories, and not the harness login folder", () => {
+  const f = fixture();
+  const dirs = [".claude", ".copilot", ".pi", ".codex", ".cursor", ".mozilla", ".config/google-chrome", ".config/chromium", ".config/BraveSoftware", ".local/share/keyrings", ".gnupg"];
+  const files = [".claude.json", ".bash_history", ".zsh_history", ".python_history", ".node_repl_history", ".lesshst", ".wget-hsts"];
+  for (const dir of dirs) mkdirSync(join(f.home, dir), { recursive: true });
+  for (const file of files) writeFileSync(join(f.home, file), "private\n");
   const r = runWorker(f);
   assert.equal(r.status, 0, r.stderr);
-  assert.ok(existsSync(join(f.common, "hooks")), "the hooks folder was created");
   const args = bwrapArgs(f);
-  const hooks = join(f.common, "hooks");
-  assert.ok(bindAt(args, "--ro-bind", hooks, hooks) > bindAt(args, "--bind", f.common, f.common));
+  for (const dir of dirs) assert.ok(args.some((a, i) => a === "--tmpfs" && args[i + 1] === join(f.home, dir)), `${dir} is hidden`);
+  for (const file of files) assert.ok(bindAt(args, "--ro-bind", "/dev/null", join(f.home, file)) >= 0, `${file} is hidden`);
 });
 
 test("the agy Worker's environment drops tokens and the ssh agent socket, and keeps PATH and HOME", () => {

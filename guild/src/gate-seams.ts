@@ -36,6 +36,8 @@ export type SeamInput = {
   records: string;
   /** The Project's real git folder (git-safe.ts trustedGitDir), which every git call outside the box checks the checkout against. */
   trusted: string;
+  /** The Ticket's throwaway home (runner-state.ts ticketHome): HOME inside every boxed step. */
+  home: string;
   binds: Bind[];
   seamTests: string[];
   redOnBase: boolean;
@@ -59,15 +61,15 @@ export function isTestPath(path: string): boolean {
  * One Seam test command, as `sh -c <command>` in `cwd` inside bwrap (ADR 0008; the Gate run's binds), with the Runner's
  * environment minus its GUILD_* and VERIFY_* keys and its secrets (sandbox.ts boxEnv), in its own group with the Gate step timeout.
  */
-function runCommand(command: string, cwd: string, binds: Bind[]) {
-  const boxed = boxedCommand(["sh", "-c", command], binds, cwd, inheritedEnv());
+function runCommand(command: string, cwd: string, binds: Bind[], home: string) {
+  const boxed = boxedCommand(["sh", "-c", command], binds, cwd, inheritedEnv(), { home });
   return exec(boxed.file, boxed.args, cwd, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs() });
 }
 
 /** Step 2: each Seam test exits 0 on the branch, in order; the first that does not ends the step with its output. */
 async function seamsOnBranch(input: SeamInput): Promise<SeamStep> {
   for (const command of input.seamTests) {
-    const e = await runCommand(command, input.worktree, input.binds);
+    const e = await runCommand(command, input.worktree, input.binds, input.home);
     if (e.status !== 0) return { status: "failed", step: SEAM_STEP, reason: `${command}: ${howItEnded(e)}`, output: e.output };
   }
   return { status: "passed" };
@@ -83,7 +85,7 @@ async function makeBaseCheckout(input: SeamInput, checkout: string): Promise<str
   if (added.status !== 0 || added.error !== undefined) {
     return `git worktree add failed: ${(added.output || added.error || howItEnded(added)).trim()}`;
   }
-  const setup = await runSetup(input.project, checkout);
+  const setup = await runSetup(input.project, checkout, input.trusted, input.home);
   if (setup !== undefined) return `project setup failed: ${setup}`;
   const changed = changedFiles(input.worktree, input.base, input.trusted);
   if (changed === undefined) return `cannot list the files the branch changed since ${input.base}`;
@@ -105,7 +107,7 @@ async function redOnBase(input: SeamInput): Promise<SeamStep> {
     const notMade = await makeBaseCheckout(input, checkout);
     if (notMade !== undefined) return { status: "blocked", reason: `the base checkout for red-on-base could not be made: ${notMade}` };
     for (const command of input.seamTests) {
-      if ((await runCommand(command, checkout, input.binds)).status === 0) {
+      if ((await runCommand(command, checkout, input.binds, input.home)).status === 0) {
         return { status: "failed", step: RED_STEP, reason: `\`${command}\` passes on the old code, so it doesn't catch the problem; fix the test` };
       }
     }

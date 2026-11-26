@@ -16,23 +16,20 @@ function attempts(t: Run, n: number): void {
   t.env.GUILD_CONFIG = file;
 }
 
-test("a Seam test that writes into $HOME fails its step with Read-only file system, and the HOME gets no file", async () => {
+test("a Seam test that writes into the real HOME path writes into an empty tmpfs: its step passes and the HOME gets no file", async () => {
   const t = setup();
   const home = mkdtempSync("/var/tmp/guild-box-home-");
   try {
     t.env.HOME = home;
-    attempts(t, 2);
-    const envDir = tempDir("guild-envs-");
-    t.env.STUB_ENV_DIR = envDir;
-    await queue(t, "H-02", "builder", { seamTests: ['touch "$HOME/escaped"'] });
+    attempts(t, 1);
+    await queue(t, "H-02", "builder", { seamTests: [`touch '${join(home, "escaped")}'`, `touch "$HOME/escaped-too"`] });
     writeFileSync(join(t.diffs, "H-02.attempt-1.diff"), makeDiff(t.fixture, passingChange));
 
     const r = await runner(t);
     assert.equal(r.code, 0, r.stderr);
-    assert.match(r.stdout, /H-02: attempt 1 failed at Seam tests: touch "\$HOME\/escaped": exit 1/);
-    const report = readFileSync(join(envDir, "H-02.attempt-2.report.md"), "utf8");
-    assert.match(report, /Read-only file system/);
+    assert.match(r.stdout, /H-02: held/);
     assert.equal(existsSync(join(home, "escaped")), false, "the write never reached HOME");
+    assert.equal(existsSync(join(home, "escaped-too")), false, "nor did the write to $HOME");
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

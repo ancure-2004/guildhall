@@ -43,11 +43,11 @@ test("Ctrl-C on guild run stops a running ./verify's process group too", async (
   await queue(t);
   workerChanges(t, passingChange);
   const sleeper = sleepyVerifier(t, 300);
-  const pidFile = join(t.evidence, "H-02", "attempt-1", "verify.started");
+  const startedFile = join(t.evidence, "H-02", "attempt-1", "verify.started");
 
   const run = startGuild(["run"], { env: t.env });
   try {
-    assert.ok(await until(() => existsSync(pidFile), 30_000), "the Verifier started");
+    assert.ok(await until(() => existsSync(startedFile), 30_000), "the Verifier started");
     run.child.kill("SIGINT");
     const r = await endedWithin(run.result, 15_000);
     assert.ok(r !== undefined, "guild run ended after the signal");

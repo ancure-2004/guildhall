@@ -85,20 +85,22 @@ test("a ./setup that runs past the Gate timeout is stopped and Blocks the Ticket
   assert.equal(existsSync(join(envDir, "H-02.json")), false, "no Worker started");
 });
 
-test("./setup runs inside the box: a write to $HOME fails it, and no file reaches HOME", async () => {
+test("./setup runs inside the box: it cannot see the real HOME, and what it writes to HOME never reaches it", async () => {
   const t = setup();
   const home = mkdtempSync("/var/tmp/guild-setup-home-");
   try {
     t.env.HOME = home;
+    writeFileSync(join(home, "planted"), "x\n");
     attempts(t, 1);
     passingWorker(t);
-    commitSetup(t, '#!/bin/sh\ntouch "$HOME/escaped" || exit 4\n');
+    commitSetup(t, `#!/bin/sh\ntest ! -e '${join(home, "planted")}' || exit 4\ntouch '${join(home, "escaped")}' "$HOME/escaped-too" || exit 5\n`);
     await queue(t, "H-02");
 
     const r = await runner(t);
     assert.equal(r.code, 0, r.stderr);
-    assert.match(r.stdout, /H-02: blocked - project setup failed: \.\/setup exit 4/);
+    assert.match(r.stdout, /H-02: held/);
     assert.equal(existsSync(join(home, "escaped")), false, "the write never reached HOME");
+    assert.equal(existsSync(join(home, "escaped-too")), false, "nor did the write to $HOME");
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

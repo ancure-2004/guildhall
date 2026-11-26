@@ -9,7 +9,7 @@ state/
 .private-words
 
 # Build output
-node_modules/
+node_modules
 dist/
 coverage/
 

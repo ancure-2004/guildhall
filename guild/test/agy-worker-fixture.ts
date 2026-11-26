@@ -3,7 +3,7 @@
  * bwrap that record their argv and env, and the Attempt's folders. Every HOME here is a temp folder, and the real
  * agy and bwrap never run.
  */
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runSync, createFixtureProject, HOME_ROOT, tempDir, type FixtureProject } from "./harness.ts";
 
@@ -84,6 +84,7 @@ export function fixture(attempt = 1, extra: NodeJS.ProcessEnv = {}): Fixture {
     GUILD_TICKET: "H-02",
     GUILD_BASE: "abc123",
     GUILD_PROJECT_DIR: worktree,
+    GUILD_GIT_DIR: realpathSync(common),
     GUILD_TICKET_FILE: ticketFile,
     GUILD_MODEL: "gemini-3.8-flash-low",
     GUILD_PLAYBOOK: "feature",

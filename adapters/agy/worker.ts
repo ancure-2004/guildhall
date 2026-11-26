@@ -10,7 +10,7 @@
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { HOME_ROOT } from "../../guild/src/home-root.ts";
-import { boxedCommand, bwrapBinary, BWRAP_MISSING, gitCommonBind, gitCommonDir, onPath, WORKER_LOGIN_DIRS, type Bind } from "../../guild/src/sandbox.ts";
+import { boxedCommand, bwrapBinary, BWRAP_MISSING, onPath, projectBinds, WORKER_LOGIN_DIRS, type Bind } from "../../guild/src/sandbox.ts";
 import { makeAgyState, removeAgyState } from "./agy-state.ts";
 
 /** The signals the Adapter holds while agy ends, so it stays alive to remove the throwaway copy. */
@@ -61,8 +61,9 @@ async function main(): Promise<number> {
   const worktree = badge("GUILD_PROJECT_DIR");
   const state = badge("GUILD_STATE");
   const records = badge("GUILD_RECORDS");
+  const gitDir = badge("GUILD_GIT_DIR");
   const attempt = Number(badge("GUILD_ATTEMPT") ?? "1");
-  if ([role, ticket, ticketFile, playbook, model, worktree, state, records].includes(undefined)) return 1;
+  if ([role, ticket, ticketFile, playbook, model, worktree, state, records, gitDir].includes(undefined)) return 1;
   const home = process.env.HOME ?? "";
   if (home === "") {
     console.error("agy worker: HOME is not set, so there is no ~/.gemini to copy");
@@ -76,9 +77,9 @@ async function main(): Promise<number> {
     console.error("agy worker: agy is not installed (it must be on PATH)");
     return 1;
   }
-  const common = gitCommonDir(worktree ?? "");
-  if (common === undefined) {
-    console.error(`agy worker: ${worktree} is not a git worktree`);
+  const project = projectBinds(worktree ?? "", gitDir ?? "");
+  if ("refused" in project) {
+    console.error(`agy worker: ${project.refused}`);
     return 1;
   }
   const copy = join(records ?? "", "gemini");
@@ -86,15 +87,14 @@ async function main(): Promise<number> {
     makeAgyState(join(home, ".gemini"), copy);
     const binds: Bind[] = [
       { source: copy, target: join(home, ".gemini") },
-      { source: worktree ?? "" },
-      gitCommonBind(common),
+      ...project.binds,
       { source: state ?? "" },
       { source: ticketFile ?? "", readOnly: true },
     ];
     if (process.env.GUILD_GATE_REPORT) binds.push({ source: process.env.GUILD_GATE_REPORT, readOnly: true });
     const prompt = promptFor(role ?? "", ticket ?? "", ticketFile ?? "", playbook ?? "", worktree ?? "", attempt);
     const agy = ["agy", "--new-project", "--agent", role ?? "", "--model", model ?? "", "--dangerously-skip-permissions", "-p", prompt];
-    const boxed = boxedCommand(agy, binds, worktree ?? "", process.env, WORKER_LOGIN_DIRS);
+    const boxed = boxedCommand(agy, binds, worktree ?? "", process.env, { keep: WORKER_LOGIN_DIRS });
     return await run(boxed.file, boxed.args, boxed.env);
   } finally {
     removeAgyState(copy);

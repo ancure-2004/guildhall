@@ -17,7 +17,9 @@ import { HOME_ROOT } from "./home-root.ts";
 import { startTicket, holdTicket } from "./tickets.ts";
 import { enterVerifierQueue } from "./runner-queue.ts";
 import { failureLine, gateReport, planningMiss, runGate, VERIFIER_STEP, type Failure } from "./runner-gate.ts";
+import { ticketHome } from "./runner-home.ts";
 import { appendLog, appendOutcome, attemptDir, closeLog, openWorkerLog, writeGateReport, writeRunnerLive, type AttemptRecord, type RunnerLive } from "./runner-state.ts";
+import { checkoutProblem, trustedGitDir } from "./git-safe.ts";
 import { addWorktree, branchExists, inheritedEnv, mainCommit, runSetup } from "./runner-steps.ts";
 import { interrupted } from "./process-group.ts";
 import { runWorker } from "./runner-workers.ts";
@@ -77,10 +79,10 @@ function evidenceDir(): string {
 }
 
 /** Put the Rails into the worktree; the reason it could not, or undefined. */
-function writeHooks(worktree: string): string | undefined {
+function writeHooks(worktree: string, trusted: string): string | undefined {
   const log = new InstallLog();
   try {
-    writeAgyWorkerHooks({ homeRoot: HOME_ROOT }, worktree, log);
+    writeAgyWorkerHooks({ homeRoot: HOME_ROOT, gitDir: trusted }, worktree, log);
   } catch (err) {
     return errorMessage(err);
   }
@@ -110,7 +112,10 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
   if (added !== undefined) return blocked(added);
   say(`worktree ${worktree}`);
 
-  const setup = await runSetup(header.project, worktree);
+  const trusted = trustedGitDir(projectDir);
+  if (trusted === undefined) return blocked(`${projectDir}/.git is not a folder, so the Project's git folder cannot be told from a planted one`);
+  const home = ticketHome(id);
+  const setup = await runSetup(header.project, worktree, trusted, home);
   if (setup !== undefined) return blocked(`project setup failed: ${setup}`);
 
   const verifierExits: number[] = [];
@@ -120,9 +125,11 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
   const perAttempt: AttemptRecord[] = [];
   for (let attempt = 1; ; attempt++) {
     say(`attempt ${attempt} of ${options.attempts}`);
+    const tampered = checkoutProblem(worktree, trusted);
+    if (tampered !== undefined) return blocked(`${tampered}; no Worker starts`, verifierExits, attempt - 1, turns, perAttempt);
     const servers = await baseServers(projectDir, base);
     if (servers.error !== undefined) return blocked(servers.error, verifierExits, attempt - 1, turns, perAttempt);
-    const hooks = writeHooks(worktree);
+    const hooks = writeHooks(worktree, trusted);
     if (hooks !== undefined) return blocked(`worker hooks: ${hooks}`, verifierExits, attempt - 1, turns, perAttempt);
     const dir = attemptDir(id, attempt);
     const env: NodeJS.ProcessEnv = {
@@ -131,6 +138,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
       GUILD_TICKET: id,
       GUILD_BASE: base,
       GUILD_PROJECT_DIR: worktree,
+      GUILD_GIT_DIR: trusted,
       GUILD_TICKET_FILE: ticketFile,
       GUILD_MODEL: header.model,
       GUILD_PLAYBOOK: header.playbook,
@@ -174,7 +182,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
 
     const evidence = join(evidenceDir(), id, `attempt-${attempt}`);
     const gate = await runGate(
-      { ticket: id, project: header.project, projectDir, role: header.role, worktree, base, evidence, records: dir, seamTests: header.seamTests, redOnBase: header.redOnBase },
+      { ticket: id, project: header.project, projectDir, home, role: header.role, worktree, base, evidence, records: dir, seamTests: header.seamTests, redOnBase: header.redOnBase },
       verifierExits,
       say,
       () => enterVerifierQueue(id, options.live),

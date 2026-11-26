@@ -127,7 +127,6 @@ test("a Builder and a Check-maker may not edit the Project's root ./verify or ./
     for (const file of ["verify", "setup"]) assertDenied(await edit(role, join(project.dir, file)), /Verifier|setup|Master/);
   }
   assert.equal((await edit("builder", join(project.dir, "src/setup"))).decision, "allow");
-  assert.equal((await edit("verifier-keeper", join(project.dir, "verify"))).decision, "allow");
 });
 
 test("a Reviewer is read-only", async () => {

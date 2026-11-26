@@ -69,6 +69,7 @@ Sources: docs under `~/.gemini/antigravity-cli/builtin/skills/`: **[hooks]** `ag
 
 ## Unconfirmed
 
+- Whether agy still runs under `--unshare-pid`, with `/run/user/<uid>` hidden (no keyring or session bus) and the extra hidden home folders (day-4 ticket 14): untested until the Chief's manual agy run.
 - Whether PreToolUse `ask` keeps the normal permission prompt under a preset stricter than TURBO, or acts like `allow`. The Chief's Backlog Rail answers `ask`; retest it when the preset changes.
 - Whether `.agents/hooks.json` loads when the Worker folder is only the second workspace (run 1's layout). Launch with `--new-project` until tested.
 - Hook exit codes: undocumented. A failing hook is assumed skipped (fail-open), so guild always exits 0 with JSON.

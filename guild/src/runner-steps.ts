@@ -209,9 +209,11 @@ function ownSetup(worktree: string): "absent" | "refused" | "present" {
  * so nothing it left running survives. Returns why it failed (`label`, its exit or signal, or the timeout, then its last output
  * lines), or undefined when it passed.
  */
-async function runBoxedSetup(argv: string[], label: string, worktree: string): Promise<string | undefined> {
+async function runBoxedSetup(argv: string[], label: string, worktree: string, trusted: string, home: string): Promise<string | undefined> {
   if (bwrapBinary() === undefined) return BWRAP_MISSING;
-  const boxed = boxedCommand(argv, projectBinds(worktree), worktree, inheritedEnv());
+  const project = projectBinds(worktree, trusted);
+  if ("refused" in project) return project.refused;
+  const boxed = boxedCommand(argv, project.binds, worktree, inheritedEnv(), { home });
   const e = await exec(boxed.file, boxed.args, worktree, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs(), stopGroupOnExit: true });
   if (e.status === 0 && e.error === undefined) return undefined;
   return `${label}${howItEnded(e)}: ${reasonTail(e.output)}`;
@@ -221,12 +223,12 @@ async function runBoxedSetup(argv: string[], label: string, worktree: string): P
  * Run the Project's setup in the worktree: its own ./setup when it has one, else the private setup command from
  * state/projects, either one boxed the same way, else nothing. Returns why it failed, or undefined when it passed (or there is none).
  */
-export async function runSetup(project: string, worktree: string): Promise<string | undefined> {
+export async function runSetup(project: string, worktree: string, trusted: string, home: string): Promise<string | undefined> {
   const own = ownSetup(worktree);
   if (own === "refused") return "./setup is not a regular file, so it does not run";
-  if (own === "present") return runBoxedSetup([join(worktree, "setup")], "./setup ", worktree);
+  if (own === "present") return runBoxedSetup([join(worktree, "setup")], "./setup ", worktree, trusted, home);
   const argv = projectSetup(project);
   if (typeof argv === "string") return argv;
   if (argv.length === 0) return undefined;
-  return runBoxedSetup(argv, "", worktree);
+  return runBoxedSetup(argv, "", worktree, trusted, home);
 }

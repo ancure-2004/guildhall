@@ -6,7 +6,7 @@ Builders commit after every small step. With a 5-minute hook, ten commits cost c
 
 What we do instead:
 
-- **Docs-only commits** run only the privacy check. "Docs" means files under `docs/` and the Markdown files at the top of the repo. It does not cover `roles/`, `playbooks/`, `skills/` or `adapters/`, because the code reads those.
+- **Docs-only commits** run only the privacy check. "Docs" means files under `docs/` and the Markdown files at the top of the repo, except `AGENTS.md` and `CLAUDE.md`, which a Check reads (`checks/size-caps.test.ts`). It does not cover `roles/`, `playbooks/`, `skills/` or `adapters/`, because the code reads those.
 - **Every other commit** runs typecheck, lint and the quick tests (every test file except `runner-*` and `rail-*`), about 45 s. A new test joins whichever set its name puts it in.
 - **The full suite** runs once when a ticket is finished, before the Chief reviews it. A pre-push hook also refuses `git push` unless the full suite passes. Commits that have not been pushed exist only on the Master's machine, so a slip between those two points is cheap to undo.
 - **Reviews stay as they are.** Each ticket gets the standards review and the spec review, plus a security review when it touches the Box, the Rails or secrets. They did not cost much time, and they caught real problems on Day 3.

@@ -8,7 +8,10 @@ if ! node guild/bin/guild.ts privacy-check; then
   exit 1
 fi
 # Still before the env is cleared: the staged names come from this commit's index.
-if [ -z "$(git diff --cached --name-only | grep -v -E '^(docs/.*|[^/]*\.md)$')" ]; then
+# --no-renames lists both sides of a rename, so a move from code into docs/ still counts as code.
+# AGENTS.md and CLAUDE.md are not docs: a Check reads them.
+non_docs="$(git diff --cached --no-renames --name-only | grep -v -E '^docs/' | grep -v -E '^[^/]+\.md$'; git diff --cached --no-renames --name-only | grep -x -E 'AGENTS\.md|CLAUDE\.md')"
+if [ -z "$non_docs" ]; then
   exit 0
 fi
 # git exports GIT_INDEX_FILE and friends to hooks; the tests' fixture repos must not inherit them.

@@ -6,7 +6,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, globSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFixtureProject, HOME_ROOT, tempDir, type FixtureProject } from "./harness.ts";
 
@@ -16,7 +17,7 @@ type Stubs = { failQuick?: boolean; failFull?: boolean };
  * A fixture repo on the Home's hooks; each npm script logs its name, and fails when asked.
  * The hooks run `guild privacy-check` from the repo root, so the fixture links guild in.
  */
-function hookFixture(stubs: Stubs = {}) {
+function hookFixture(stubs: Stubs = {}, files: Record<string, string> = {}) {
   const logFile = join(tempDir("commit-loop-log-"), "ran");
   const record = (name: string, fail = false) => `echo ${name} >> ${logFile}${fail ? "; exit 1" : ""}`;
   const pkg = {
@@ -30,14 +31,14 @@ function hookFixture(stubs: Stubs = {}) {
       test: record("test"),
     },
   };
-  const project = createFixtureProject({ files: { "package.json": JSON.stringify(pkg, null, 2) + "\n" } });
+  const project = createFixtureProject({ files: { ...files, "package.json": JSON.stringify(pkg, null, 2) + "\n" } });
   symlinkSync(join(HOME_ROOT, "guild"), join(project.dir, "guild"), "dir");
   project.git("config", "core.hooksPath", join(HOME_ROOT, ".githooks"));
   const ran = () => (existsSync(logFile) ? readFileSync(logFile, "utf8").split("\n").filter(Boolean) : []);
   return { project, ran };
 }
 
-/** A words file that a commit can be refused with, and an empty path for "no list". */
+/** WORDS: a private list holding "bluebird", for the refusal cases. NO_WORDS: a path with no file, so nothing is checked. */
 const WORDS = (() => {
   const file = join(tempDir("commit-loop-words-"), "private-words");
   writeFileSync(file, "bluebird\n");
@@ -65,6 +66,24 @@ test("Markdown that the code reads (roles, playbooks, skills) and nested Markdow
     assert.equal(r.code, 0, `${path}: ${r.stderr}`);
     assert.deepEqual(ran(), ["test:quick"], path);
   }
+});
+
+test("AGENTS.md and CLAUDE.md are not docs: a Check reads them, so the quick set runs", () => {
+  for (const path of ["AGENTS.md", "CLAUDE.md"]) {
+    const { project, ran } = hookFixture();
+    const r = commit(project, { [path]: "text\n" });
+    assert.equal(r.code, 0, `${path}: ${r.stderr}`);
+    assert.deepEqual(ran(), ["test:quick"], path);
+  }
+});
+
+test("a rename from code into docs/ is still code and runs the quick set", () => {
+  const { project, ran } = hookFixture({}, { "src/app.ts": "export const x = 1;\n" });
+  mkdirSync(join(project.dir, "docs"));
+  project.git("mv", "src/app.ts", "docs/app.md");
+  const r = project.tryGit(["commit", "-q", "-m", "move"], { GUILD_PRIVATE_WORDS: NO_WORDS });
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(ran(), ["test:quick"]);
 });
 
 test("a commit staging code runs the quick set and never the full suite", () => {
@@ -119,14 +138,33 @@ test("a push that passes the full suite goes through", () => {
   assert.match(remoteRefs(), /refs\/heads\/main/);
 });
 
-test("npm test is the full suite, and the quick script leaves out runner-* and rail-* tests", () => {
+/** The files a shell command prints, one per line, run in `cwd`. */
+function listFiles(cwd: string, command: string): string[] {
+  return execFileSync("sh", ["-c", command], { cwd, encoding: "utf8" }).split("\n").filter(Boolean).sort();
+}
+
+test("the quick list finds nested tests, leaves out runner-* and rail-* by name, and is the full set minus those", () => {
   const pkg = JSON.parse(readFileSync(join(HOME_ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> };
-  const scripts = pkg.scripts;
-  assert.match(scripts.test, /test:full/);
-  assert.match(scripts["test:full"], /guild\/test\/\*\*\/\*\.test\.ts/);
-  assert.match(scripts["test:full"], /checks\/\*\*\/\*\.test\.ts/);
-  assert.match(scripts["test:quick"], /typecheck/);
-  assert.match(scripts["test:quick"], /lint/);
-  assert.match(scripts["test:quick"], /grep -v -e \/runner- -e \/rail-/);
-  assert.match(scripts["test:quick"], /find checks -name '\*\.test\.ts'/);
+  const listCommand = pkg.scripts["test:quick:files"];
+  const tree = createFixtureProject({
+    files: {
+      "guild/test/a.test.ts": "",
+      "guild/test/nested/deep.test.ts": "",
+      "guild/test/runner-x.test.ts": "",
+      "guild/test/rail-y.test.ts": "",
+      "guild/test/runner-setup.ts": "",
+      "checks/c.test.ts": "",
+      "checks/sub/d.test.ts": "",
+    },
+  });
+  assert.deepEqual(listFiles(tree.dir, listCommand), [
+    "checks/c.test.ts",
+    "checks/sub/d.test.ts",
+    "guild/test/a.test.ts",
+    "guild/test/nested/deep.test.ts",
+  ]);
+  const full = globSync(["guild/test/**/*.test.ts", "checks/**/*.test.ts"], { cwd: HOME_ROOT }).sort();
+  const quick = listFiles(HOME_ROOT, listCommand);
+  assert.ok(quick.length > 0);
+  assert.deepEqual(quick, full.filter((f) => !/(^|\/)(runner-|rail-)[^/]*$/.test(f)));
 });

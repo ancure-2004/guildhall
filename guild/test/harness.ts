@@ -89,10 +89,10 @@ export function runGuild(args: string[], opts: GuildOptions = {}): Promise<Guild
   return startGuild(args, opts).result;
 }
 
-function sh(cmd: string, args: string[], cwd: string): string {
-  const r = spawnSync(cmd, args, { cwd, env: FIXTURE_ENV, encoding: "utf8" });
-  if (r.status !== 0) throw new Error(`${cmd} ${args.join(" ")} failed: ${r.stderr}`);
-  return r.stdout.trim();
+/** Run git in a fixture folder with the isolated env; the outcome, never thrown. */
+function runGit(cwd: string, args: string[], env: Record<string, string> = {}) {
+  const r = spawnSync("git", args, { cwd, env: { ...FIXTURE_ENV, ...env }, encoding: "utf8" });
+  return { code: r.status, stdout: r.stdout.trim(), stderr: r.stderr };
 }
 
 /**
@@ -129,7 +129,12 @@ export type FixtureProject = {
  */
 export function createFixtureProject(opts: { files?: Record<string, string> } = {}): FixtureProject {
   const dir = tempDir("guild-fixture-");
-  const git = (...args: string[]) => sh("git", args, dir);
+  const tryGit: FixtureProject["tryGit"] = (args, env) => runGit(dir, args, env);
+  const git = (...args: string[]) => {
+    const r = tryGit(args);
+    if (r.code !== 0) throw new Error(`git ${args.join(" ")} failed: ${r.stderr}`);
+    return r.stdout;
+  };
   const write = (path: string, content: string) => {
     const full = join(dir, path);
     mkdirSync(dirname(full), { recursive: true });
@@ -146,10 +151,7 @@ export function createFixtureProject(opts: { files?: Record<string, string> } = 
     dir,
     baseSha: git("rev-parse", "HEAD"),
     git,
-    tryGit: (args, env = {}) => {
-      const r = spawnSync("git", args, { cwd: dir, env: { ...FIXTURE_ENV, ...env }, encoding: "utf8" });
-      return { code: r.status, stdout: r.stdout.trim(), stderr: r.stderr };
-    },
+    tryGit,
     write,
     setVerifierExits: (...codes) =>
       writeFileSync(join(commonDir, "fixture-verifier-exits"), codes.map((c) => `${c}\n`).join("")),

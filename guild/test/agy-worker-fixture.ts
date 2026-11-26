@@ -25,7 +25,7 @@ export const FAKE_BWRAP_BODY = `while :; do
     --bind) [ "$(basename "$3")" = ".gemini" ] && FAKE_GEMINI_SRC="$2"; export FAKE_GEMINI_SRC; shift 3 ;;
     --dev|--proc|--tmpfs) shift 2 ;;
     --chdir) cd "$2" || exit 2; shift 2 ;;
-    --die-with-parent) shift ;;
+    --die-with-parent|--unshare-pid) shift ;;
     *) break ;;
   esac
 done

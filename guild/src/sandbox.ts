@@ -92,8 +92,12 @@ export function gitCommonBind(common: string): Bind {
   return { source: common, gitCommon: true };
 }
 
-/** The options every box starts with: the whole root read-only, /dev and /proc, and a fresh /tmp (ADR 0008). */
-export const BOX_BASE = ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"];
+/**
+ * The options every box starts with: its own PID namespace (so every process the step started, in any session or group, ends
+ * with the step: bwrap's first process is the namespace's init), the whole root read-only, /dev, a /proc of that namespace,
+ * and a fresh /tmp (ADR 0008).
+ */
+export const BOX_BASE = ["--unshare-pid", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"];
 
 /** The box's Home: $GUILD_BOX_HOME when set (a test's temp Home), else the Home repo root. */
 export function boxHome(): string {

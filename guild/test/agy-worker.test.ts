@@ -21,8 +21,8 @@ test("the bwrap call binds the worktree, the git common dir, the state folder an
   assert.ok(b.some(([src, dst]) => src === f.state && dst === f.state), "GUILD_STATE is bound at its own path");
   assert.ok(b.some(([src, dst]) => src === f.common && dst === f.common), "the Project's git common dir is bound at its own path");
   const args = bwrapArgs(f);
-  assert.deepEqual(args.slice(0, 8), ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs"], "the read-only root comes first");
-  assert.equal(args[8], "/tmp");
+  assert.deepEqual(args.slice(0, 9), ["--unshare-pid", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs"], "the PID namespace and the read-only root come first");
+  assert.equal(args[9], "/tmp");
   assert.deepEqual(args.slice(args.indexOf("--chdir"), args.indexOf("--chdir") + 2), ["--chdir", f.worktree]);
   assert.ok(args.includes("--die-with-parent"));
   const prompt = agyArgs(f).at(-1) ?? "";

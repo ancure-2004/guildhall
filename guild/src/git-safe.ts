@@ -22,6 +22,8 @@ const SWITCHED_OFF = [
   "core.askPass=false",
   "core.alternateRefsCommand=false",
   "credential.helper=",
+  "core.useReplaceRefs=false",
+  "core.commitGraph=false",
   "gpg.program=false",
 ];
 
@@ -33,7 +35,7 @@ export function safeGitArgs(args: string[]): string[] {
 /** `env` for an outside-the-box git call: no system or user config, no prompts, and no program named by the environment. */
 export function safeGitEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const clean = Object.fromEntries(Object.entries(env).filter(([key]) => !/^GIT_(EXTERNAL_DIFF|SSH|SSH_COMMAND|PROXY_COMMAND|ASKPASS|PAGER|EDITOR|SEQUENCE_EDITOR|DIR|WORK_TREE|INDEX_FILE|CONFIG_.*)$/.test(key)));
-  return { ...clean, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0" };
+  return { ...clean, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0", GIT_NO_REPLACE_OBJECTS: "1" };
 }
 
 /** The real path of a file's `gitdir:` / `commondir` style single-line content, relative values taken from `base`; undefined when unreadable. */

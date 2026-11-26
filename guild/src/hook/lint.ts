@@ -11,8 +11,9 @@
  * the shell (and linters load code from their config): the Runner reads
  * `checks/lint.json` at the Ticket's base commit (runner-lint.ts) and passes it
  * as GUILD_LINT, one line of JSON. No GUILD_LINT means the Project has no per-edit
- * lint. The command runs inside the box (day-4 ticket 15): a hook of a Worker is
- * already inside the Worker's box (GUILD_IN_BOX), any other caller starts one.
+ * lint. The command runs inside the box (day-4 ticket 15): the caller says which
+ * (LintBox): the Gate hands the box it lints in, a hook of a Worker is already inside
+ * the Worker's box ("inside"), and any other caller gets a box of its own.
  */
 import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -55,8 +56,13 @@ export function lintCommandFromEnv(): string[] | undefined {
   }
 }
 
-/** How the Gate runs the lint command inside a box: the binds and the throwaway home of its other Project-code steps. */
-export type LintBox = { binds: Bind[]; home: string };
+/** Where the lint command runs: `{ binds, home, cache }` is a box to start (the Gate's binds, a fresh throwaway home and the shared cache folder); "inside" is a box the caller is already in; undefined starts a box of its own around the Project folder. */
+export type LintBox = { binds: Bind[]; home: string; cache: string } | "inside";
+
+/** Where a hook's lint runs: "inside" the Worker's box when the Adapter said so (GUILD_IN_BOX, set by adapters/agy/worker.ts), else undefined (a box of its own). */
+export function hookLintBox(): LintBox | undefined {
+  return process.env.GUILD_IN_BOX === "1" ? "inside" : undefined;
+}
 
 /**
  * Lint one Project file (relative, `/`-separated) as it is now; returns its
@@ -66,9 +72,9 @@ export type LintBox = { binds: Bind[]; home: string };
 export function lintFile(command: string[], root: string, file: string, box?: LintBox): string[] {
   if (!existsSync(join(root, file))) return [];
   const argv = command.map((a) => a.replaceAll("{file}", file));
-  const inBox = process.env.GUILD_IN_BOX === "1";
+  const inBox = box === "inside";
   if (!inBox && bwrapBinary() === undefined) return [`${file}: lint could not run (${BWRAP_MISSING})`];
-  const run = inBox ? { file: argv[0] ?? "", args: argv.slice(1), env: process.env } : boxedCommand(argv, box?.binds ?? [{ source: root }], root, process.env, box === undefined ? { emptyHome: true } : { home: box.home });
+  const run = inBox ? { file: argv[0] ?? "", args: argv.slice(1), env: process.env } : boxedCommand(argv, box?.binds ?? [{ source: root }], root, process.env, box === undefined ? { emptyHome: true } : { home: box.home, cache: box.cache });
   const r = spawnSync(run.file, run.args, { cwd: root, env: run.env, encoding: "utf8", timeout: LINT_TIMEOUT_MS });
   if (r.error) return [`${file}: lint could not run (${command[0]}: ${r.error.message})`];
   if (!inBox && r.status !== 0 && /^bwrap: execvp /m.test(r.stderr)) return [`${file}: lint could not run (${command[0]}: ${r.stderr.trim().split("\n")[0]})`];

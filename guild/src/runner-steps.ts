@@ -13,6 +13,7 @@ import { errorMessage } from "./errors.ts";
 import { asObject, readJson } from "./json.ts";
 import { reachableWithoutLinks } from "./regular-file.ts";
 import { safeGitCommand, trustedGitDir } from "./git-safe.ts";
+import { newHome, type StepHomes } from "./runner-home.ts";
 import { bwrapBinary, BWRAP_MISSING, boxedCommand, projectBinds } from "./sandbox.ts";
 import { interrupted, stopGroup, trackGroup, untrackGroup } from "./process-group.ts";
 import { stateDir } from "./state.ts";
@@ -209,11 +210,11 @@ function ownSetup(worktree: string): "absent" | "refused" | "present" {
  * so nothing it left running survives. Returns why it failed (`label`, its exit or signal, or the timeout, then its last output
  * lines), or undefined when it passed.
  */
-async function runBoxedSetup(argv: string[], label: string, worktree: string, trusted: string, home: string): Promise<string | undefined> {
+async function runBoxedSetup(argv: string[], label: string, worktree: string, trusted: string, homes: StepHomes): Promise<string | undefined> {
   if (bwrapBinary() === undefined) return BWRAP_MISSING;
   const project = projectBinds(worktree, trusted);
   if ("refused" in project) return project.refused;
-  const boxed = boxedCommand(argv, project.binds, worktree, inheritedEnv(), { home });
+  const boxed = boxedCommand(argv, project.binds, worktree, inheritedEnv(), { home: newHome(homes), cache: homes.cache });
   const e = await exec(boxed.file, boxed.args, worktree, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs(), stopGroupOnExit: true });
   if (e.status === 0 && e.error === undefined) return undefined;
   return `${label}${howItEnded(e)}: ${reasonTail(e.output)}`;
@@ -223,12 +224,12 @@ async function runBoxedSetup(argv: string[], label: string, worktree: string, tr
  * Run the Project's setup in the worktree: its own ./setup when it has one, else the private setup command from
  * state/projects, either one boxed the same way, else nothing. Returns why it failed, or undefined when it passed (or there is none).
  */
-export async function runSetup(project: string, worktree: string, trusted: string, home: string): Promise<string | undefined> {
+export async function runSetup(project: string, worktree: string, trusted: string, homes: StepHomes): Promise<string | undefined> {
   const own = ownSetup(worktree);
   if (own === "refused") return "./setup is not a regular file, so it does not run";
-  if (own === "present") return runBoxedSetup([join(worktree, "setup")], "./setup ", worktree, trusted, home);
+  if (own === "present") return runBoxedSetup([join(worktree, "setup")], "./setup ", worktree, trusted, homes);
   const argv = projectSetup(project);
   if (typeof argv === "string") return argv;
   if (argv.length === 0) return undefined;
-  return runBoxedSetup(argv, "", worktree, trusted, home);
+  return runBoxedSetup(argv, "", worktree, trusted, homes);
 }

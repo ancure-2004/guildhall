@@ -12,6 +12,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { judgeCheckout } from "./gate.ts";
 import { trustedGitDir } from "./git-safe.ts";
+import { newHome, type StepHomes } from "./runner-home.ts";
 import { findSwitchedOffChecks } from "./gate-switched-off.ts";
 import { judgeSeams, RED_STEP, type SeamStep } from "./gate-seams.ts";
 import { bwrapBinary, BWRAP_MISSING, boxedCommand, gateBinds, type Bind } from "./sandbox.ts";
@@ -42,8 +43,8 @@ export type GateInput = {
   project: string;
   /** The Project's main clone, whose git folder every git call outside the box is checked against (git-safe.ts). */
   projectDir: string;
-  /** The Ticket's throwaway home (runner-state.ts ticketHome): HOME inside every boxed step. */
-  home: string;
+  /** Where the Ticket's boxed steps get a fresh HOME each, and their shared cache (runner-home.ts). */
+  homes: StepHomes;
   /** The Project's lint command as the Runner read it at the base commit (runner-lint.ts); undefined when the base has none. */
   lint: string[] | undefined;
   role: string;
@@ -71,7 +72,7 @@ async function verify(input: GateInput, binds: Bind[], exits: number[], runNumbe
     ...inheritedEnv(),
     VERIFY_BASE: input.base,
     VERIFY_EVIDENCE_DIR: `${input.evidence}/`,
-  }, { home: input.home });
+  }, { home: newHome(input.homes), cache: input.homes.cache });
   const e = await exec(boxed.file, boxed.args, input.worktree, boxed.env, { log: (text) => appendLog(log, text), detached: true, timeoutMs: gateStepTimeoutMs() });
   closeLog(log, `\n== Verifier run ${runNumber} (${howItEnded(e)}) ==\n`);
   exits.push(e.status ?? -1);
@@ -86,9 +87,10 @@ async function verify(input: GateInput, binds: Bind[], exits: number[], runNumbe
 export async function runGate(input: GateInput, exits: number[], say: (line: string) => void, waitForVerifier: () => Promise<() => void>): Promise<GateResult> {
   const trusted = trustedGitDir(input.projectDir);
   if (trusted === undefined) return { kind: "blocked", reason: `${input.projectDir}/.git is not a folder, so the Gate cannot tell which git folder is the Project's; nothing passes` };
+  if (input.lint !== undefined && bwrapBinary() === undefined) return { kind: "blocked", reason: BWRAP_MISSING };
   const project = gateBinds(input.worktree, input.records, trusted);
   if ("refused" in project) return { kind: "blocked", reason: `${project.refused}; nothing passes` };
-  const lint = input.lint === undefined ? "none" : { command: input.lint, box: { binds: project.binds, home: input.home } };
+  const lint = input.lint === undefined ? "none" : { command: input.lint, box: { binds: project.binds, home: newHome(input.homes), cache: input.homes.cache } };
   const verdict = judgeCheckout({ ticket: input.ticket, role: input.role, projectDir: input.worktree, base: input.base, trustedGitDir: trusted, lint });
   if (verdict.status === "not checked") return { kind: "blocked", reason: verdict.reason };
   if (verdict.status === "refused") return { kind: "failed", failure: { step: SCOPE_STEP, reason: verdict.reason } };
@@ -107,7 +109,7 @@ export async function runGate(input: GateInput, exits: number[], say: (line: str
 async function projectSteps(input: GateInput, trusted: string, binds: Bind[], exits: number[], say: (line: string) => void): Promise<GateResult> {
   if (bwrapBinary() === undefined) return { kind: "blocked", reason: BWRAP_MISSING };
   mkdirSync(input.evidence, { recursive: true });
-  const seams: SeamStep = await judgeSeams({ project: input.project, worktree: input.worktree, base: input.base, records: input.records, trusted, home: input.home, binds, seamTests: input.seamTests, redOnBase: input.redOnBase });
+  const seams: SeamStep = await judgeSeams({ project: input.project, worktree: input.worktree, base: input.base, records: input.records, trusted, homes: input.homes, binds, seamTests: input.seamTests, redOnBase: input.redOnBase });
   if (seams.status === "blocked") return { kind: "blocked", reason: seams.reason };
   if (seams.status === "failed") return { kind: "failed", failure: { step: seams.step, reason: seams.reason, output: seams.output } };
   if (!existsSync(join(input.worktree, "verify"))) return { kind: "blocked", reason: "the Project has no ./verify" };

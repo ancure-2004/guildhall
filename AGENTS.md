@@ -60,11 +60,11 @@ Built (Day 3, proved on a real agy Ticket 2026-11-26): write a Ticket file in th
 
 Built (Day 4, ticket 06): a Project's own `./setup` runs inside the Box in each new worktree before the Worker, and in the red-on-base checkout before its Seam tests; a failing or hung setup Blocks the Ticket with its last output lines and no further Attempt. The private setup command in `state/projects` is the fallback, boxed the same way.
 
+Built (Day 4, ticket 07): only the Verifier starts a Project's app. The Runner reads the Project's `checks/servers.json` at the Ticket's base commit (never the worktree) and gives the Worker `GUILD_SERVERS`; the PreToolUse Rail denies a shell command that starts a listed server, for every Role. When a Worker exits, the Runner stops its leftover processes before the Ticket goes on. Details: `guild/README.md`.
+
 Built (Day 4, ticket 14): the Box closes its escape routes: every boxed step runs in its own PID namespace (no process outlives its step), git outside the Box goes through one checked door (a rewritten `.git` Blocks the Ticket; command-running config is switched off), package-manager and cloud credentials are hidden, `*_KEY`, `*_DSN` and `DATABASE_URL` are filtered from the environment, session sockets are hidden, Gate steps get a throwaway HOME, the git common dir is read-only but for one checkout's commit paths, and a Builder or Check-maker may not edit a Project's root `./verify` or `./setup`.
 
 Built (Day 4, ticket 15): the Project's lint command is read from `checks/lint.json` at the Ticket's base commit (passed to the Worker as `GUILD_LINT`, never read from the worktree) and runs inside the Box, in the per-edit Rail and at the Gate.
-
-Built (Day 4, ticket 07): only the Verifier starts a Project's app. The Runner reads the Project's `checks/servers.json` at the Ticket's base commit (never the worktree) and gives the Worker `GUILD_SERVERS`; the PreToolUse Rail denies a shell command that starts a listed server, for every Role. When a Worker exits, the Runner stops its leftover processes before the Ticket goes on. Details: `guild/README.md`.
 
 Not built yet (Day 4+). Tell the Master plainly when a plan depends on one:
 

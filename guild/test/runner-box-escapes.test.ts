@@ -7,32 +7,13 @@
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { endedWithin, passingChange, queue, runner, setup, type Run } from "./runner-setup.ts";
-import { createFixtureProject, makeDiff, startGuild, tempDir, test } from "./harness.ts";
+import { queue, runner, setup, type Run } from "./runner-setup.ts";
+import { oneAttempt, passingWorker, runBounded } from "./runner-box-helpers.ts";
+import { createFixtureProject, makeDiff, tempDir, test } from "./harness.ts";
 
 /** How long a leftover process sleeps before it would write its file; the test waits longer than this. */
 const LATE_SECONDS = 2;
 const WAIT_PAST_MS = 3_500;
-
-/** A guild.config.json with one Attempt, so the first failure is the Ticket's end (GUILD_CONFIG reaches the Runner). */
-function oneAttempt(t: Run): void {
-  const file = join(tempDir("guild-escape-config-"), "guild.config.json");
-  writeFileSync(file, JSON.stringify({ workers: 1, attempts: 1 }));
-  t.env.GUILD_CONFIG = file;
-}
-
-/** Give the stub Worker a passing diff. */
-function passingWorker(t: Run): void {
-  writeFileSync(join(t.diffs, "H-02.attempt-1.diff"), makeDiff(t.fixture, passingChange));
-}
-
-/** A guild run stopped after 60 s if it has not ended. */
-async function runBounded(t: Run) {
-  const run = startGuild(["run"], { env: t.env });
-  const r = await endedWithin(run.result, 60_000);
-  if (r === undefined) run.child.kill("SIGKILL");
-  return r;
-}
 
 /** Wait past the leftover process's sleep (a fixed wait inside the test: the thing under test is a process that must NOT write). */
 const waitPast = () => new Promise<void>((done) => setTimeout(done, WAIT_PAST_MS));
@@ -264,23 +245,4 @@ test("variables named like *_PAT, *_COOKIE, *_SESSION, npm_config__auth and NPM_
   const r = await runBounded(t);
   assert.ok(r !== undefined, "guild run ended");
   assert.match(r.stdout, /H-02: held/);
-});
-
-test("a Seam test's HOME is a throwaway folder under the Ticket's records, writable, and the real HOME is empty inside the Box", async () => {
-  const t = setup();
-  oneAttempt(t);
-  const home = mkdtempSync("/var/tmp/guild-escape-home-");
-  try {
-    writeFileSync(join(home, "planted"), "x\n");
-    t.env.HOME = home;
-    await queue(t, "H-02", "builder", { seamTests: [`test ! -e '${join(home, "planted")}'`, `test "$HOME" != '${home}'`, 'echo cached > "$HOME/cache-file"'] });
-    passingWorker(t);
-    const r = await runBounded(t);
-    assert.ok(r !== undefined, "guild run ended");
-    assert.match(r.stdout, /H-02: held/);
-    assert.equal(existsSync(join(home, "cache-file")), false, "the write never reached the real HOME");
-    assert.equal(readFileSync(join(t.state, "runs", "H-02", "home", "cache-file"), "utf8"), "cached\n", "it went to the Ticket's home folder");
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
 });

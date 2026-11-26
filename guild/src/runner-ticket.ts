@@ -17,7 +17,7 @@ import { HOME_ROOT } from "./home-root.ts";
 import { startTicket, holdTicket } from "./tickets.ts";
 import { enterVerifierQueue } from "./runner-queue.ts";
 import { failureLine, gateReport, planningMiss, runGate, VERIFIER_STEP, type Failure } from "./runner-gate.ts";
-import { ticketHome } from "./runner-home.ts";
+import { ticketHomes } from "./runner-home.ts";
 import { appendLog, appendOutcome, attemptDir, closeLog, openWorkerLog, writeGateReport, writeRunnerLive, type AttemptRecord, type RunnerLive } from "./runner-state.ts";
 import { checkoutProblem, trustedGitDir } from "./git-safe.ts";
 import { addWorktree, branchExists, inheritedEnv, mainCommit, runSetup } from "./runner-steps.ts";
@@ -115,8 +115,8 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
 
   const trusted = trustedGitDir(projectDir);
   if (trusted === undefined) return blocked(`${projectDir}/.git is not a folder, so the Project's git folder cannot be told from a planted one`);
-  const home = ticketHome(id);
-  const setup = await runSetup(header.project, worktree, trusted, home);
+  const homes = ticketHomes(id);
+  const setup = await runSetup(header.project, worktree, trusted, homes);
   if (setup !== undefined) return blocked(`project setup failed: ${setup}`);
 
   const verifierExits: number[] = [];
@@ -186,7 +186,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
 
     const evidence = join(evidenceDir(), id, `attempt-${attempt}`);
     const gate = await runGate(
-      { ticket: id, project: header.project, projectDir, home, lint: lint.command, role: header.role, worktree, base, evidence, records: dir, seamTests: header.seamTests, redOnBase: header.redOnBase },
+      { ticket: id, project: header.project, projectDir, homes, lint: lint.command, role: header.role, worktree, base, evidence, records: dir, seamTests: header.seamTests, redOnBase: header.redOnBase },
       verifierExits,
       say,
       () => enterVerifierQueue(id, options.live),

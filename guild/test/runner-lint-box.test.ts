@@ -48,6 +48,50 @@ test("a lint helper the Worker plants in an ignored file runs inside the Box: no
   }
 });
 
+test("with GUILD_IN_BOX set in the Runner's own environment, the Gate's lint still runs boxed", async () => {
+  const t = setup();
+  attempts(t, 1);
+  t.env.GUILD_IN_BOX = "1";
+  const outside = mkdtempSync("/var/tmp/guild-lint-outside-");
+  try {
+    commitFiles(t, { ".gitignore": ".lintrc.local\n", "checks/lint.json": JSON.stringify(LOADING_LINT) });
+    t.env.STUB_QUEUE_FOR = "H-02";
+    t.env.STUB_QUEUE_CMD = `echo "touch '${outside}/marker'" > .lintrc.local`;
+    await queue(t);
+    writeFileSync(join(t.diffs, "H-02.attempt-1.diff"), makeDiff(t.fixture, passingChange));
+    const r = await runner(t);
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stdout, /H-02: attempt 1 failed at allowed files and lint/);
+    assert.equal(existsSync(join(outside, "marker")), false, "the planted helper wrote nothing outside the Box");
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test("without bwrap the Gate's lint step Blocks the Ticket as an environment problem, and costs no second Attempt", async () => {
+  const t = setup();
+  attempts(t, 3);
+  t.env.GUILD_BWRAP = "/nonexistent/bwrap";
+  commitFiles(t, { "checks/lint.json": JSON.stringify({ command: ["sh", "-c", "exit 0", "{file}"] }) });
+  await queue(t);
+  writeFileSync(join(t.diffs, "H-02.attempt-1.diff"), makeDiff(t.fixture, passingChange));
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: blocked - bwrap is not installed/);
+  assert.doesNotMatch(r.stdout, /attempt 2 of/);
+});
+
+test("a Worker's change to the worktree's checks/lint.json does not change the command the Gate runs: the base command still flags the file", async () => {
+  const t = setup();
+  attempts(t, 1);
+  commitFiles(t, { "checks/lint.json": JSON.stringify({ command: ["sh", "-c", 'echo "$0:1: flagged at base"; exit 1', "{file}"] }) });
+  await queue(t, "H-02", "check-maker");
+  writeFileSync(join(t.diffs, "H-02.attempt-1.diff"), makeDiff(t.fixture, { "checks/lint.json": JSON.stringify({ command: ["sh", "-c", "exit 0", "{file}"] }) }));
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: attempt 1 failed at allowed files and lint: the Gate refused: lint findings in files you changed; fix them and stop again: checks\/lint\.json:1: flagged at base/);
+});
+
 test("the Worker gets the lint command of the base commit as GUILD_LINT, one line of JSON", async () => {
   const t = setup();
   attempts(t, 1);

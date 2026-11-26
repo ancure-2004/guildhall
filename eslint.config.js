@@ -36,7 +36,7 @@ const FILE_OWNERS = {
   "guild/src/turn-budget.ts": "turns.log, turn-stop and turn-warned in a Worker's GUILD_STATE",
   "guild/src/runner-state.ts": "state/runner.json, state/outcomes.jsonl, state/verifier-queue.json, runs/<ticket>/attempt-N/worker.log and gate-report.md and the red-on-base base-checkout, evidence/<ticket>/attempt-N/verify.log",
   "guild/src/git-guard.ts": "<Project>/.git/logs and a worktree entry's config.worktree, made before a box binds them",
-  "guild/src/runner-home.ts": "<state>/runs/<ticket>/home, the Ticket's throwaway HOME for boxed steps",
+  "guild/src/runner-home.ts": "<state>/runs/<ticket>/homes and cache, the Ticket's throwaway HOMEs and shared package cache for boxed steps",
   "adapters/install-log.ts": "harness config through InstallLog",
   "adapters/agy/agy-state.ts": "the throwaway agy state folder, <attempt>/gemini (a copy of the agy parts of ~/.gemini)",
 };

@@ -9,7 +9,7 @@
 import { relative, resolve, sep } from "node:path";
 import { NO_PROJECT_DIR, projectRoot } from "./allowed-files.ts";
 import type { HookInput } from "./input.ts";
-import { lintCommandFromEnv, lintFile } from "./lint.ts";
+import { hookLintBox, lintCommandFromEnv, lintFile } from "./lint.ts";
 import { saveLintNotes } from "./lint-notes.ts";
 import type { HookOutput } from "./index.ts";
 import { writeTargets } from "./tool-call.ts";
@@ -36,7 +36,7 @@ export function postToolUse(input: HookInput): HookOutput {
     if (rel.startsWith("..")) continue;
     const file = rel.split(sep).join("/");
     /** A clean or deleted file has nothing left to fix: its note is dropped. */
-    saveLintNotes(conversation, file, lintFile(command, root, file));
+    saveLintNotes(conversation, file, lintFile(command, root, file, hookLintBox()));
   }
   return {};
 }

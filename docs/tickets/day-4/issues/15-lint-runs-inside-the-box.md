@@ -28,3 +28,10 @@ Done 2026-11-26 (Sonnet builder), after ticket 14's review fixes. What each crit
 - No lint config at base: no lint, no `GUILD_LINT`. A malformed one Blocks the Ticket before the Worker, naming `checks/lint.json`.
 - Not done: no nested-box proof inside a real agy session (the hook there is not boxed again); the Chief's manual agy run covers it.
 - Note: I wrote the code before the failing tests for this ticket (not test-first); the tests were then written against the criteria and pass.
+
+Re-review fixes 2026-11-26 (Sonnet builder):
+- `lintFile` takes where it runs as a parameter (`LintBox`): the Gate always passes a box to start, hooks pass `hookLintBox()` ("inside" when the Worker adapter set `GUILD_IN_BOX`, else a box of its own); the env var is read only by the hooks. Tested with `GUILD_IN_BOX=1` in the Runner's environment: the Gate's lint still runs boxed.
+- Each Gate lint run gets a fresh throwaway HOME like the other steps.
+- No bwrap at the Gate's lint step Blocks the Ticket (`bwrap is not installed`) instead of costing an Attempt as a finding. Tested.
+- A Gate-level test: a Check-maker's change to the worktree's `checks/lint.json` does not change the command; the base command still flags the file.
+- Stale comments fixed; ADR 0008 says lint is boxed; FACTS.md notes the assumption that agy runs hooks inside the Worker's box, to confirm in the Chief's manual run.

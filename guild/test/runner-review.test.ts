@@ -222,3 +222,30 @@ test("the Builder Role and both Playbooks ask for the PR summary, within their l
     assert.ok(text.trimEnd().split("\n").length <= 22, `${playbook} cap`);
   }
 });
+
+test("when the Attempt after a must-fix fails the Gate, the next Builder gets the Gate report and the still-open must-fix list", async () => {
+  const t = setup();
+  await queue(t);
+  attemptChanges(t, 1);
+  attemptChanges(t, 2);
+  attemptChanges(t, 3);
+  t.fixture.setVerifierExits(0, 1, 0);
+  t.env.STUB_REVIEW = "fix-then-pass";
+  const envDir = tempDir("guild-envs-");
+  t.env.STUB_ENV_DIR = envDir;
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  const line = outcomes(t)[0];
+  assert.equal(line.state, "held");
+  assert.equal(line.attempts, 3);
+  assert.deepEqual(line.reviewMustFix, [1, 0]);
+  const second = JSON.parse(readFileSync(join(envDir, "H-02.attempt-2.json"), "utf8")) as Record<string, string>;
+  assert.ok(second.GUILD_MUST_FIX && !second.GUILD_GATE_REPORT, "Attempt 2: the must-fix list only");
+  const third = JSON.parse(readFileSync(join(envDir, "H-02.attempt-3.json"), "utf8")) as Record<string, string>;
+  assert.ok(third.GUILD_MUST_FIX && third.GUILD_GATE_REPORT, "Attempt 3: both");
+  assert.match(readFileSync(join(envDir, "H-02.attempt-3.report.md"), "utf8"), /Step: Verifier/);
+  const list = readFileSync(join(envDir, "H-02.attempt-3.mustfix.md"), "utf8");
+  assert.match(list, /magic number/);
+  assert.doesNotMatch(list, /Gate passed the last Attempt/);
+});

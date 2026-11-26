@@ -166,6 +166,22 @@ _Avoid_: style guide, rules (when meaning a Check)
 Whether a Ticket's change can be walked back cheaply (two-way) or not (one-way: deleting, migrating, sending to the outside world); set in the Ticket, made only stricter by the Reviewer.
 _Avoid_: risk level, severity
 
+**PR summary**:
+The smallest picture of a change (a diff sketch, call tree, file tree or pseudocode) that the Builder ends its final message with, so the Reviewer and the Master can check it against the diff.
+_Avoid_: description, changelog
+
+**Must-fix**:
+A finding the Reviewer says blocks the Ticket for one review round: it goes to a fresh Builder as a list; the same Ticket with a must-fix in its last review is Blocked.
+_Avoid_: blocker, error
+
+**Review round**:
+One run of the Reviewer on a Ticket: round 1 after the Gate first passes, and, only after a must-fix, round 2 after the Gate passes again. Never a third.
+_Avoid_: pass, iteration
+
+**Merge Danger**:
+The part of the Reviewer's output that names the Ticket's Door, Blast radius, what could break and the one fact that makes the change safe; it is kept in the Ticket's records for the PR.
+_Avoid_: risk section, warnings
+
 **Blast radius**:
 How far the damage could spread if a change is wrong, written by the Reviewer in one word with what could break.
 _Avoid_: impact, scope

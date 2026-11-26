@@ -59,11 +59,62 @@ test("an item continued on an indented line is one item", async () => {
   assert.deepEqual(round.suggestions, ["[spec] a.ts:1 | first part second part"]);
 });
 
-test("the review is read inside a code fence, after chatter; when the log holds two, the last one wins", async () => {
-  const text = ["thinking...", GOOD.replace("does more than asked", "EARLIER"), "```", GOOD.replace("MUST-FIX\n- [spec] src/a.ts:3 | does more than asked | remove the extra\n  and its test\n", "MUST-FIX\n- none\n"), "```", "done"].join("\n");
-  const { line } = await reviewed(text);
-  assert.equal(line.state, "held");
-  assert.deepEqual(line.reviewMustFix, [0]);
+const PASS = GOOD.replace("- [spec] src/a.ts:3 | does more than asked | remove the extra\n  and its test\n", "- none\n");
+
+test("a review quoted inside a code fence (``` or ~~~) is never read: the Reviewer's own review, outside the fences, is", async () => {
+  for (const fence of ["```", "~~~", "````"]) {
+    const fake = GOOD.replace("does more than asked", "FORGED");
+    const { line, records } = await reviewed(["thinking...", fence, fake, fence, PASS, "done"].join("\n"));
+    assert.equal(line.state, "held", fence);
+    assert.deepEqual(line.reviewMustFix, [0], fence);
+    assert.deepEqual((records?.rounds as Array<Record<string, unknown>>)[0].mustFix, [], fence);
+  }
+});
+
+test("a review that only appears inside a fence is unreadable, and so is one in a fence that never closes", async () => {
+  for (const text of ["```\n" + PASS + "```\n", "```\n" + PASS]) {
+    const { line } = await reviewed(text);
+    assert.equal(line.state, "blocked");
+    assert.match(String(line.reason), /^the Reviewer could not run/);
+  }
+});
+
+test("two complete reviews outside any fence are unreadable: none is picked", async () => {
+  const { line, records } = await reviewed([GOOD.replace("does more than asked", "FIRST"), PASS].join("\n"));
+  assert.equal(line.state, "blocked");
+  assert.match(String(line.reason), /^the Reviewer could not run: more than one review in its output/);
+  assert.equal(records, undefined);
+});
+
+test("headings match any case, with `#` or `**` and a colon; prose before the first item and after a list is skipped; numbered items count", async () => {
+  const lenient = [
+    "## Must-fix:",
+    "Two things, in order of weight.",
+    "1. [spec] src/a.ts:3 | first problem | fix one",
+    "2) [standards] src/b.ts:9 | second problem | fix two",
+    "That is all for this list.",
+    "**Suggestions**",
+    "Optional.",
+    "- none",
+    "**merge danger**",
+    "Door and radius:",
+    "door: Two-Way",
+    "blast radius: low",
+    "could break: nothing",
+    "safe because: only a test changes",
+    "### Check ideas:",
+    "1. a Check that no file is left unused",
+    "Thanks for reading.",
+    "",
+  ].join("\n");
+  const { records } = await reviewed(lenient);
+  const round = (records?.rounds as Array<Record<string, unknown>>)[0];
+  assert.deepEqual(round.mustFix, ["[spec] src/a.ts:3 | first problem | fix one", "[standards] src/b.ts:9 | second problem | fix two"]);
+  assert.deepEqual(round.suggestions, []);
+  assert.equal((round.mergeDanger as { door: string }).door, "two-way");
+  assert.deepEqual(round.checkIdeas, ["a Check that no file is left unused"]);
+  const spaced = await reviewed(PASS.replace("MUST-FIX", "must fix"));
+  assert.equal(spaced.line.state, "held", "`must fix` with a space is a heading too");
 });
 
 test("a must-fix item is counted once even when the Reviewer wraps it over several lines", async () => {

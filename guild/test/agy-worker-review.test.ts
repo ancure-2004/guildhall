@@ -38,5 +38,30 @@ test("a Builder given a must-fix list is told to read it first", () => {
   const f = fixture(2, { GUILD_ATTEMPT: "2" });
   f.env.GUILD_MUST_FIX = join(f.root, "must-fix.md");
   assert.equal(runWorker(f).status, 0);
-  assert.match(agyArgs(f).at(-1) ?? "", /Reviewer asked for changes; read its must-fix list first/);
+  const prompt = agyArgs(f).at(-1) ?? "";
+  assert.match(prompt, /Gate passed the last Attempt, but the Reviewer asked for changes; read its must-fix list first/);
+  assert.ok(prompt.includes(f.env.GUILD_MUST_FIX), prompt);
+});
+
+test("a Builder whose last Attempt failed the Gate while a must-fix list is open gets both, and is not told the Gate passed", () => {
+  const f = fixture(3, { GUILD_ATTEMPT: "3" });
+  f.env.GUILD_MUST_FIX = join(f.root, "must-fix.md");
+  f.env.GUILD_GATE_REPORT = join(f.root, "gate-report.md");
+  assert.equal(runWorker(f).status, 0);
+  const prompt = agyArgs(f).at(-1) ?? "";
+  assert.doesNotMatch(prompt, /Gate passed the last Attempt/);
+  assert.ok(prompt.includes(f.env.GUILD_GATE_REPORT), prompt);
+  assert.ok(prompt.includes(f.env.GUILD_MUST_FIX), prompt);
+  assert.match(prompt, /Gate refused the last Attempt/);
+  assert.match(prompt, /still open/);
+});
+
+test("the Reviewer is told it runs no commands", () => {
+  const f = fixture(1, { GUILD_ROLE: "reviewer" });
+  const reviewDir = join(f.root, "runs", "H-02", "review-1");
+  mkdirSync(join(reviewDir, "state"), { recursive: true });
+  f.env.GUILD_REVIEW_DIR = reviewDir;
+  delete f.env.GUILD_PLAYBOOK;
+  assert.equal(runWorker(f).status, 0);
+  assert.match(agyArgs(f).at(-1) ?? "", /run no commands/);
 });

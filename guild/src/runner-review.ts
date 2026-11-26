@@ -11,17 +11,17 @@
  * `state/runs/<ticket>/review.json` keeps every round's findings, the Merge Danger, the check ideas and the PR summary for the
  * delivery step (ticket 10); the Ticket's header has no door yet, so the Ticket's door is two-way and the Reviewer may only tighten it.
  */
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { removeAgyState } from "../../adapters/agy/agy-state.ts";
 import { configFile } from "./config.ts";
 import { copyChanges } from "./copy-changes.ts";
-import { interrupted } from "./process-group.ts";
+import { interrupted, STOPPED_REASON } from "./process-group.ts";
 import { reviewDiff } from "./review-diff.ts";
 import { parsePrSummary, parseReview, stricterDoor, type Door, type MergeDanger } from "./review-output.ts";
 import { raiseAlarmIfChanged, type Alarm } from "./runner-alarm.ts";
 import { writeHooks } from "./runner-hooks.ts";
-import { appendLog, closeLog, openLogIn, writeRunFile } from "./runner-state.ts";
+import { appendLog, closeLog, makeRunDir, openLogIn, writeRunFile } from "./runner-state.ts";
 import { inheritedEnv } from "./runner-steps.ts";
 import { runWorker } from "./runner-workers.ts";
 import { stateDir } from "./state.ts";
@@ -29,9 +29,6 @@ import { readTurns } from "./turn-budget.ts";
 
 /** The Blocked reason's start when the Reviewer could not give a readable review. */
 export const COULD_NOT_RUN = "the Reviewer could not run";
-
-/** The Blocked reason when the Runner was stopped while the Reviewer ran (the same as a Worker's, runner-ticket.ts). */
-const STOPPED = "the Runner stopped while this Ticket was in flight; its copy and branch are kept";
 
 /** The Ticket's door until its header has one (ticket 10): the Reviewer may tighten it, never loosen it. */
 const TICKET_DOOR: Door = "two-way";
@@ -78,7 +75,7 @@ function reviewDir(ticket: string, round: number): string {
 
 /** The must-fix list a fresh Builder is given (must-fix.md in its Attempt's folder); returns its path. */
 export function writeMustFix(ticket: string, attempt: number, findings: string[]): string {
-  const intro = "The Gate passed the last Attempt, but the Reviewer asks for these changes. Fix each one, commit, and say you are done. The Gate runs again, then one last review: a must-fix there Blocks the Ticket.";
+  const intro = "The Reviewer asks for these changes, and they are still open. Fix each one, commit, and say you are done. The Gate runs again, then one last review: a must-fix there Blocks the Ticket.";
   return writeRunFile(ticket, `attempt-${attempt}/must-fix.md`, ["# Reviewer must-fix list", "", intro, "", ...findings.map((f) => `- ${f}`), ""].join("\n"));
 }
 
@@ -125,7 +122,7 @@ async function runReviewer(input: ReviewInput, state: ReviewState, dir: string):
   removeAgyState(join(dir, "gemini"));
   const alarm = raiseAlarmIfChanged(input.alarm, input.ticket, input.say, "while the Reviewer ran");
   if (alarm !== undefined) return { kind: "stop", verdict: { kind: "blocked", reason: alarm, end: "alarm" } };
-  if (interrupted()) return { kind: "stop", verdict: { kind: "blocked", reason: STOPPED, end: "interrupted" } };
+  if (interrupted()) return { kind: "stop", verdict: { kind: "blocked", reason: STOPPED_REASON, end: "interrupted" } };
   if (worker.error !== undefined) return { kind: "failed", why: `the Adapter could not start: ${worker.error}` };
   input.say(`Reviewer ${worker.status !== null ? `exited ${worker.status}` : `ended by ${worker.signal}`}`);
   if (worker.status !== 0) return { kind: "failed", why: `it ended with ${worker.status ?? worker.signal}` };
@@ -153,7 +150,7 @@ export async function reviewAttempt(state: ReviewState, input: ReviewInput): Pro
   state.round += 1;
   state.log.model = state.records.model;
   const dir = reviewDir(input.ticket, state.round);
-  mkdirSync(join(dir, "state"), { recursive: true });
+  makeRunDir(join(dir, "state"));
   state.records.prSummary = prSummaryOf(input.builderLog) || state.records.prSummary;
   const couldNot = (why: string): Verdict => ({ kind: "blocked", reason: `${COULD_NOT_RUN}: ${why}`, end: "reviewer could not run" });
   const missing = writeInputs(input, state.round, state.records.prSummary);
@@ -163,7 +160,7 @@ export async function reviewAttempt(state: ReviewState, input: ReviewInput): Pro
   if (ran.kind === "stop") return ran.verdict;
   if (ran.kind === "failed") return couldNot(ran.why);
   const review = parseReview(ran.text);
-  if (review === undefined) return couldNot("its output was not readable");
+  if (typeof review === "string") return couldNot(review);
   state.log.mustFix.push(review.mustFix.length);
   save(state, { round: state.round, attempt: input.attempt, ...review, turns: readTurns(join(dir, "state")).used }, stricterDoor(TICKET_DOOR, review.mergeDanger.door), review.mustFix.length === 0);
   if (review.mustFix.length === 0) return { kind: "passed" };

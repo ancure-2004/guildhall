@@ -85,6 +85,9 @@ function denyServerStart(command: string): HookOutput | undefined {
 
 const ALLOW: HookOutput = { decision: "allow" };
 
+/** The one-line reason every shell command is denied to the Reviewer Role (day-4 ticket 09): it reads files and runs nothing. */
+const REVIEWER_REASON = "the Reviewer only reads; it never runs code from the Ticket's copy";
+
 /**
  * Every call is a turn, denied ones too; past turns.stop every tool is denied (turn-budget.ts).
  * Runs before the Role's checks, so a spent budget stops every tool, shell commands included.
@@ -96,6 +99,7 @@ export function preToolUse(input: HookInput): HookOutput {
   if (!input.toolCall) return ALLOW;
   const command = shellCommand(input.toolCall);
   if (command !== undefined) {
+    if (input.role === "reviewer") return { decision: "deny", reason: REVIEWER_REASON };
     const serverDeny = denyServerStart(command);
     if (serverDeny !== undefined) return serverDeny;
     const rules = [...DENIED_COMMANDS, { pattern: TURN_COUNTER, reason: TURN_REASON }, ...stateFolderRules()];

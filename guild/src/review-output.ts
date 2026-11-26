@@ -7,41 +7,65 @@ export type MergeDanger = { door: Door; blastRadius: string; couldBreak: string;
 /** One readable review: its must-fix and suggestion items, the Merge Danger and the check ideas. */
 export type Review = { mustFix: string[]; suggestions: string[]; mergeDanger: MergeDanger; checkIdeas: string[] };
 
-const SECTIONS = ["MUST-FIX", "SUGGESTIONS", "MERGE DANGER", "CHECK IDEAS"] as const;
-const FENCE = /^\s*```/;
-const ITEM = /^[-*+]\s+(.*)$/;
+/** The four headings of a review, in order, as patterns (matched whole-line, any case). */
+const SECTIONS = ["MUST[- ]FIX", "SUGGESTIONS", "MERGE DANGER", "CHECK IDEAS"] as const;
+const FENCE_LINE = /^\s*(`{3,}|~{3,})(.*)$/;
+const FENCE = /^\s*(```|~~~)/;
+const ITEM = /^(?:[-*+]|\d+[.)])\s+(.*)$/;
 const INDENTED = /^\s+\S/;
 const NONE = /^none\.?$/i;
 const FOUND_HEADING = /^[#*\s]*FOUND \(not fixed\)[*\s:]*$/;
 const PR_HEADING = /^[#*\s]*PR summary[*\s:]*$/i;
 
-/** Whether a line is the heading `name` alone. */
+/** Why a log holds no readable review when it holds more than one. */
+const SEVERAL = "more than one review in its output";
+
+/** Why a log holds no readable review otherwise. */
+const UNREADABLE = "its output was not readable";
+
+/** Whether a line is the heading `name` (a pattern) alone: any case, leading `#`, `*`, backtick or `_`, a trailing `:`. */
 function isHeading(line: string, name: string): boolean {
-  return new RegExp(`^[#*\\s\`_]*${name}[*\\s\`_:]*$`).test(line);
+  return new RegExp(`^[#*\\s\`_]*${name}[*\\s\`_:]*$`, "i").test(line);
 }
 
 /** The lines of a log, without line ends. */
 const linesOf = (log: string): string[] => log.split("\n").map((l) => l.replace(/\r$/, ""));
 
-/** The items of a list section, or undefined when it is unreadable; `last` lets prose after a blank line end the list. */
-function items(lines: string[], last: boolean): string[] | undefined {
-  const found: string[][] = [];
-  let blank = false;
+/**
+ * The lines outside code fences (``` or ~~~, closed by a line of the same character at least as long; a fence never closed runs to the
+ * end). Everything inside a fence is dropped, so a review quoted from the diff or the PR summary is never read as the Reviewer's.
+ */
+function outsideFences(lines: string[]): string[] {
+  const kept: string[] = [];
+  let open: string | undefined;
   for (const line of lines) {
-    if (line.trim() === "") {
-      blank = true;
-      continue;
+    const m = FENCE_LINE.exec(line);
+    if (open === undefined) {
+      if (m) open = m[1];
+      else kept.push(line);
+    } else if (m && m[1][0] === open[0] && m[1].length >= open.length && m[2].trim() === "") {
+      open = undefined;
     }
+  }
+  return kept;
+}
+
+/**
+ * The items of a list section, or undefined when it holds none (or `- none` beside others): `- `, `* `, `+ ` and `1.` / `1)` lines, an
+ * indented line straight under an item continuing it. Prose before the first item and after a list is skipped.
+ */
+function items(lines: string[]): string[] | undefined {
+  const found: string[][] = [];
+  let open = false;
+  for (const line of lines) {
     const item = ITEM.exec(line);
     if (item) {
       found.push([item[1].trim()]);
-      blank = false;
-    } else if (INDENTED.test(line) && found.length > 0 && !blank) {
+      open = true;
+    } else if (open && INDENTED.test(line)) {
       found[found.length - 1].push(line.trim());
-    } else if (last && found.length > 0) {
-      break;
     } else {
-      return undefined;
+      open = false;
     }
   }
   const texts = found.map((parts) => parts.join(" ").trim());
@@ -69,33 +93,47 @@ function mergeDanger(lines: string[]): MergeDanger | undefined {
   return { door, blastRadius, couldBreak, safeBecause };
 }
 
-/**
- * The Reviewer's review in a Worker's worker.log (day-4 ticket 09; the format is roles/reviewer.md), or undefined when it is unreadable.
- * The review must hold, in this order, the headings MUST-FIX, SUGGESTIONS, MERGE DANGER and CHECK IDEAS, each on a line of its own
- * (leading `#`, `*` or a backtick and a trailing `:` allowed); the last MUST-FIX heading in the log starts the review and code fence
- * lines are skipped. A list section has at least one `- ` item (a following indented line continues it), and `- none` alone means
- * empty (`none` next to other items is unreadable). MERGE DANGER has all four `key: value` lines with a value, and the door is
- * one-way or two-way. Item text is kept as written: nothing is checked inside an item. Unreadable output Blocks the Ticket, it is never guessed at.
- */
-export function parseReview(log: string): Review | undefined {
-  const lines = linesOf(log).filter((l) => !FENCE.test(l));
-  let at = -1;
-  lines.forEach((line, i) => {
-    if (isHeading(line, SECTIONS[0])) at = i;
-  });
-  if (at === -1) return undefined;
-  const starts: number[] = [at];
+/** The line index of each section heading in order within `lines` (the first MUST-FIX heading is at 0), or undefined when one is missing or out of order. */
+function sectionStarts(lines: string[]): number[] | undefined {
+  const starts = [0];
   for (const name of SECTIONS.slice(1)) {
     const next = lines.findIndex((line, i) => i > starts[starts.length - 1] && isHeading(line, name));
     if (next === -1) return undefined;
     starts.push(next);
   }
-  const part = (n: number): string[] => lines.slice(starts[n] + 1, starts[n + 1] ?? lines.length);
-  const mustFix = items(part(0), false);
-  const suggestions = items(part(1), false);
+  return starts;
+}
+
+/** Whether a segment (a MUST-FIX heading up to the next one) holds the SUGGESTIONS and MERGE DANGER headings in order: a complete review block. */
+function complete(segment: string[]): boolean {
+  const suggestions = segment.findIndex((l) => isHeading(l, SECTIONS[1]));
+  return suggestions !== -1 && segment.findIndex((l, i) => i > suggestions && isHeading(l, SECTIONS[2])) !== -1;
+}
+
+/**
+ * The Reviewer's review in a Worker's worker.log (day-4 ticket 09; the format is roles/reviewer.md), or the reason it is unreadable.
+ * Only lines outside code fences are looked at. The log must hold exactly one complete review block (MUST-FIX through MERGE DANGER): none, or
+ * more than one, is unreadable, and none is ever picked. In that block the four headings come in order, any case, with leading `#` or `**` and a
+ * trailing colon, and `must fix` also matches. A list section has at least one item (`- `, `* `, `+ `, `1.`, `1)`; an indented line under
+ * an item continues it; prose before the first item and after a list is skipped), and `- none` alone means empty (`none` beside other items is
+ * unreadable). MERGE DANGER has all four `key: value` lines with a value, and the door is one-way or two-way. Item text is kept as written:
+ * nothing is checked inside an item. Unreadable output Blocks the Ticket, it is never guessed at.
+ */
+export function parseReview(log: string): Review | string {
+  const lines = outsideFences(linesOf(log));
+  const heads = lines.flatMap((line, i) => (isHeading(line, SECTIONS[0]) ? [i] : []));
+  const blocks = heads.map((at, n) => lines.slice(at, heads[n + 1] ?? lines.length)).filter(complete);
+  if (blocks.length > 1) return SEVERAL;
+  if (blocks.length === 0) return UNREADABLE;
+  const block = blocks[0];
+  const starts = sectionStarts(block);
+  if (starts === undefined) return UNREADABLE;
+  const part = (n: number): string[] => block.slice(starts[n] + 1, starts[n + 1] ?? block.length);
+  const mustFix = items(part(0));
+  const suggestions = items(part(1));
   const danger = mergeDanger(part(2));
-  const checkIdeas = items(part(3), true);
-  if (mustFix === undefined || suggestions === undefined || danger === undefined || checkIdeas === undefined) return undefined;
+  const checkIdeas = items(part(3));
+  if (mustFix === undefined || suggestions === undefined || danger === undefined || checkIdeas === undefined) return UNREADABLE;
   return { mustFix, suggestions, mergeDanger: danger, checkIdeas };
 }
 

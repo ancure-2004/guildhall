@@ -39,7 +39,8 @@ function promptFor(role: string, ticket: string, ticketFile: string, playbook: s
     lines.push(`This is Attempt ${attempt}. The Gate refused the last Attempt; read its Gate report first: ${process.env.GUILD_GATE_REPORT}`);
   }
   if (process.env.GUILD_MUST_FIX) {
-    lines.push(`The Gate passed the last Attempt, but the Reviewer asked for changes; read its must-fix list first and fix every item: ${process.env.GUILD_MUST_FIX}`);
+    const open = process.env.GUILD_GATE_REPORT ? "The Reviewer's must-fix changes are still open too" : "The Gate passed the last Attempt, but the Reviewer asked for changes";
+    lines.push(`${open}; read its must-fix list first and fix every item: ${process.env.GUILD_MUST_FIX}`);
   }
   return lines.join(" ");
 }
@@ -51,7 +52,7 @@ function reviewPrompt(ticket: string, ticketFile: string, copy: string, reviewDi
     `you are the reviewer Worker for Ticket ${ticket}; read the Ticket at ${ticketFile}, the Home's base standards at ${join(HOME_ROOT, "standards", "base.md")},`,
     existsSync(project) ? `the Project's coding standards at ${project}, ` : "",
     `the Project's AGENTS.md and GLOSSARY.md in ${copy}, the diff from the base at ${join(reviewDir, "diff.patch")} and the Builder's PR summary at ${join(reviewDir, "pr-summary.md")}.`,
-    `You are read-only: change nothing. End with your review in the exact output format of your Role.`,
+    `You are read-only: change nothing, and run no commands (a Rail denies them); read files only. End with your review in the exact output format of your Role.`,
   ].join(" ");
 }
 

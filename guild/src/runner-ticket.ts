@@ -20,7 +20,7 @@ import { appendLog, appendOutcome, attemptDir, closeLog, openWorkerLog, writeGat
 import { trustedGitDir } from "./git-safe.ts";
 import { hideHooks, writeHooks } from "./runner-hooks.ts";
 import { addCopy, baseOf, branchExists, inheritedEnv, runSetup } from "./runner-steps.ts";
-import { interrupted } from "./process-group.ts";
+import { interrupted, STOPPED_REASON } from "./process-group.ts";
 import { runWorker } from "./runner-workers.ts";
 import { baseLint } from "./runner-lint.ts";
 import { baseServers } from "./runner-servers.ts";
@@ -34,9 +34,6 @@ import { newReview, reviewAttempt, writeMustFix, type ReviewLog, type ReviewStat
 
 /** The note a Ticket that passed the Gate and the Reviewer is held with, until PRs exist (ticket 10). */
 const PASSED_NOTE = "Reviewed; PR comes with ticket 10";
-
-/** The reason a Ticket left in flight by a stopped Runner is Blocked with. */
-export const STOPPED_REASON = "the Runner stopped while this Ticket was in flight; its copy and branch are kept";
 
 /** Added to a Blocked reason when every Attempt was a planning miss (red-on-base, or the Verifier after the Seam tests passed). */
 const PLANNING_FLAG = "; likely a planning mistake: check the Seam";

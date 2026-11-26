@@ -129,6 +129,11 @@ test("a Builder and a Check-maker may not edit the Project's root ./verify or ./
   assert.equal((await edit("builder", join(project.dir, "src/setup"))).decision, "allow");
 });
 
+test("a Verifier-keeper may edit the Project's root ./verify, but not ./setup", async () => {
+  assert.equal((await edit("verifier-keeper", join(project.dir, "verify"))).decision, "allow");
+  assertDenied(await edit("verifier-keeper", join(project.dir, "setup")), /outside the verifier-keeper Role's allowed files/);
+});
+
 test("a Reviewer is read-only", async () => {
   assertDenied(await edit("reviewer", join(project.dir, "src/app.ts")), /read-only/);
 });

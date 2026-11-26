@@ -27,7 +27,7 @@ The main agent the Master talks to in the Home; it knows the Master's preference
 _Avoid_: Lead (clashes with sales leads in herald), first mate, supervisor, orchestrator
 
 **Worker**:
-An agent that works one Attempt at one Ticket in that Ticket's worktree, without supervision; it stops when it says it is done, and the Gate judges what it left behind.
+An agent that works one Attempt at one Ticket in that Ticket's copy, without supervision; it stops when it says it is done, and the Gate judges what it left behind.
 _Avoid_: crewmate, subagent, ship
 
 **Role**:
@@ -35,8 +35,16 @@ A named kind of Worker (such as Builder or Check-maker) with its own short instr
 _Avoid_: persona, profile, specialist
 
 **Box**:
-The sandbox (bwrap) a Worker and the Gate's steps run in: the machine is read-only except the Ticket's worktree and the folders that Attempt may write, so code a Worker wrote can't change anything else or outlive its step (ADR 0008).
+The sandbox (bwrap) a Worker and the Gate's steps run in: the machine is read-only except the Ticket's copy and the folders that Attempt may write, so code a Worker wrote can't change anything else or outlive its step (ADR 0008).
 _Avoid_: container, jail, VM
+
+**Ticket's copy**:
+The folder `projects/<project>--<ticket>` where one Ticket's Workers work: a full clone of the Master's copy of the Project, sharing no file with it, on branch `guild/<ticket>` at the Ticket's base (`origin/main` after a fetch when the Master's copy has an `origin`, else its `main`). Only this folder is bound into the Ticket's Box, and the Gate decides what changed in it without trusting its git (ADR 0008). The Master's copy is the clone in `projects/<project>`.
+_Avoid_: worktree, checkout, workspace
+
+**Master's copy**:
+The Master's own clone of a Project, `projects/<project>`: the one place the Runner runs git outside a Box (through `git-safe.ts`), where it fetches `origin`, reads each Ticket's base and makes every Ticket's copy and red-on-base checkout from. No Box ever binds it.
+_Avoid_: main clone, upstream, origin (that is the remote)
 
 **Runner**:
 The script that starts Workers on Tickets, enforces concurrency, and records each outcome; it is not an agent.
@@ -69,7 +77,7 @@ One entry of an outcome line's `perAttempt`, for one Attempt started: its number
 _Avoid_: attempt log, step record
 
 **Project setup**:
-The setup a new worktree gets before its Worker starts, and the red-on-base checkout before its Seam tests: the Project's own `./setup` at its root, run inside the Box (ADR 0008); with none, the private setup command in `state/projects` (the fallback); with neither, nothing. A failing or hung setup Blocks the Ticket.
+The setup a new Ticket's copy gets before its Worker starts, and the red-on-base checkout before its Seam tests: the Project's own `./setup` at its root, run inside the Box (ADR 0008); with none, the private setup command in `state/projects` (the fallback); with neither, nothing. A failing or hung setup Blocks the Ticket.
 _Avoid_: setup command (that is the private fallback), install step
 
 **Turn budget**:
@@ -93,7 +101,7 @@ A Ready Ticket whose PR the Master has merged.
 _Avoid_: shipped, done
 
 **Blocked**:
-A Ticket that needs the Master: it could not get passing Evidence within its Attempts or turn budget, or its Worker or Verifier could not be started or run, or the Home's machinery changed while it ran; it keeps its worktree, any failing Evidence, and a diagnosis.
+A Ticket that needs the Master: it could not get passing Evidence within its Attempts or turn budget, or its Worker or Verifier could not be started or run, or the Home's machinery changed while it ran; it keeps its copy, any failing Evidence, and a diagnosis.
 _Avoid_: failed, stuck
 
 ## Trust

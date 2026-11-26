@@ -8,8 +8,7 @@
  */
 import { lstatSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { changedFiles } from "./gate.ts";
-import { gitSync } from "./git-safe.ts";
+import { addedLines, baseText, READ_CAP, type AddedLine, type CopyChanges } from "./copy-changes.ts";
 import { reachableWithoutLinks } from "./regular-file.ts";
 
 /**
@@ -41,11 +40,7 @@ const CODE_FILE = /\.(py|pyi|ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 /** The Role that may switch checks off: it is the one that writes the checks. */
 const CHECK_MAKER = "check-maker";
 
-/** Git output a diff or file list may fill: large, but bounded. */
-const MAX_GIT_OUTPUT = 64 * 1024 * 1024;
 
-/** A hunk header of a zero-context diff: the first added line's number in the checkout. */
-const HUNK = /^@@ -\S+ \+(\d+)/;
 
 /** A [tool.ruff] or [tool.ruff.*] table header, or an array-of-tables one, in TOML. */
 const RUFF_HEADER = /^\s*\[\[?\s*tool\.ruff(\.[^\]]*)?\s*\]\]?\s*(#.*)?$/;
@@ -62,14 +57,7 @@ const ROOT_RUFF_KEY = /^\s*tool\.ruff\s*(\.|=)/;
 /** A dotted key under [tool] that sets ruff (ruff.line-length = ...). */
 const TOOL_RUFF_KEY = /^\s*ruff\s*(\.|=)/;
 
-/** An added line, by its number in the checkout and its text. */
-type AddedLine = { line: number; text: string };
 
-/** Git in `root` with literal pathspecs: stdout, or undefined when git fails. */
-function git(root: string, args: string[], trusted: string | undefined): string | undefined {
-  const r = gitSync(root, trusted, ["--literal-pathspecs", ...args], MAX_GIT_OUTPUT);
-  return r.status === 0 ? r.stdout : undefined;
-}
 
 /** A lint config file by its name, anywhere in the tree (ruff, eslint and the legacy eslintrc). */
 function isLintConfig(file: string): boolean {
@@ -96,35 +84,19 @@ function ruffSettings(toml: string): string {
 
 /** A file's text as it is in the checkout: "" when absent, undefined when it exists but cannot be read. */
 function currentText(root: string, file: string): string | undefined {
+  let size: number;
   try {
-    lstatSync(join(root, file));
+    size = lstatSync(join(root, file)).size;
   } catch {
     return "";
   }
+  if (size > READ_CAP) return undefined;
   if (!reachableWithoutLinks(root, file, true)) return undefined;
   try {
     return readFileSync(join(root, file), "utf8");
   } catch {
     return undefined;
   }
-}
-
-/** The lines a tracked file added since base, from a zero-context diff of that one file. Undefined when git fails. */
-function addedInTracked(root: string, base: string, file: string, trusted: string | undefined): AddedLine[] | undefined {
-  const diff = git(root, ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "-U0", base, "--", file], trusted);
-  if (diff === undefined) return undefined;
-  const added: AddedLine[] = [];
-  let next: number | undefined;
-  for (const text of diff.split("\n")) {
-    const hunk = HUNK.exec(text);
-    if (hunk) {
-      next = Number(hunk[1]);
-    } else if (next !== undefined && text.startsWith("+")) {
-      added.push({ line: next, text: text.slice(1) });
-      next += 1;
-    }
-  }
-  return added;
 }
 
 /** Every line of an untracked file, numbered; a binary file has none to judge, and a symlink or other non-regular file is skipped (never read). Undefined when it cannot be read. */
@@ -142,23 +114,24 @@ function undoConfig(base: string, file: string): string {
 }
 
 /** Why a pyproject.toml's ruff settings changed, or undefined when they did not (a dependency change passes). */
-function ruffChange(root: string, base: string, file: string, trusted: string | undefined): string | undefined {
-  const before = git(root, ["cat-file", "-p", `${base}:${file}`], trusted) ?? "";
-  const now = currentText(root, file);
+function ruffChange(changes: CopyChanges, file: string): string | undefined {
+  const before = baseText(changes, file);
+  if (before === undefined) return `the Gate could not read ${file} at ${changes.base}; nothing passes`;
+  const now = currentText(changes.copy, file);
   if (now === undefined) return `the Gate could not read ${file}; nothing passes`;
   if (ruffSettings(before) === ruffSettings(now)) return undefined;
-  return `the Gate refused: ${file} changes ruff settings; ${undoConfig(base, file)}`;
+  return `the Gate refused: ${file} changes ruff settings; ${undoConfig(changes.base, file)}`;
 }
 
 /** Why one changed file may not stay as it is, or undefined when it is fine. */
-function fileFinding(root: string, base: string, file: string, untracked: boolean, trusted: string | undefined): string | undefined {
-  if (isLintConfig(file)) return `the Gate refused: ${file} changes lint config; ${undoConfig(base, file)}`;
+function fileFinding(changes: CopyChanges, file: string): string | undefined {
+  if (isLintConfig(file)) return `the Gate refused: ${file} changes lint config; ${undoConfig(changes.base, file)}`;
   if (basename(file) === "pyproject.toml") {
-    const changed = ruffChange(root, base, file, trusted);
+    const changed = ruffChange(changes, file);
     if (changed !== undefined) return changed;
   }
   if (!CODE_FILE.test(file)) return undefined;
-  const added = untracked ? untrackedLines(root, file) : addedInTracked(root, base, file, trusted);
+  const added = changes.fresh.has(file) ? untrackedLines(changes.copy, file) : addedLines(changes, file);
   if (added === undefined) return `the Gate could not read the lines ${file} adds; nothing passes`;
   for (const { line, text } of added) {
     const hit = SWITCH_OFF_PATTERNS.find(({ pattern }) => pattern.test(text));
@@ -171,18 +144,13 @@ function fileFinding(root: string, base: string, file: string, untracked: boolea
 
 /**
  * The reason a Worker's branch may not pass, naming the first file and line it switches a check
- * off in; undefined when nothing is switched off, or when the Role is check-maker.
+ * off in; undefined when nothing is switched off, or when the Role is check-maker. It judges the files `changes` lists, which
+ * copyChanges made without running git in the Ticket's copy.
  */
-export function findSwitchedOffChecks(worktree: string, base: string, role: string, trusted?: string): string | undefined {
+export function findSwitchedOffChecks(changes: CopyChanges, role: string): string | undefined {
   if (role === CHECK_MAKER) return undefined;
-  const files = changedFiles(worktree, base, trusted);
-  const untracked = git(worktree, ["ls-files", "--others", "--exclude-standard", "-z"], trusted);
-  if (files === undefined || untracked === undefined) {
-    return `the Gate could not list what the branch changed since ${base}; nothing passes`;
-  }
-  const fresh = new Set(untracked.split("\0").filter((f) => f !== ""));
-  for (const file of files) {
-    const finding = fileFinding(worktree, base, file, fresh.has(file), trusted);
+  for (const file of changes.files) {
+    const finding = fileFinding(changes, file);
     if (finding !== undefined) return finding;
   }
   return undefined;

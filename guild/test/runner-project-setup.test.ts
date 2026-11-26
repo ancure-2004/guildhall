@@ -175,7 +175,7 @@ test("red-on-base without a ./setup or fallback: a Seam test the branch passes a
   assert.match(r.stdout, /H-02: held - /);
 });
 
-test("./setup can use git in the box: it reads and writes the common dir's refs, and cannot write its hooks or config", async () => {
+test("./setup can use git in the box: it reads and writes its own copy's refs, and the Master's copy is untouched", async () => {
   const t = setup();
   attempts(t, 1);
   passingWorker(t);
@@ -185,8 +185,6 @@ test("./setup can use git in the box: it reads and writes the common dir's refs,
     "git status --porcelain >/dev/null || exit 8",
     'common=$(git rev-parse --git-common-dir) || exit 9',
     "git update-ref refs/guild/setup-probe HEAD || exit 10",
-    'touch "$common/hooks/evil" 2>/dev/null && exit 11',
-    'echo x >> "$common/config" 2>/dev/null && exit 12',
     "echo ran > setup-marker",
     "",
   ].join("\n"));
@@ -195,6 +193,7 @@ test("./setup can use git in the box: it reads and writes the common dir's refs,
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /H-02: held - /, r.stdout);
+  assert.equal(t.fixture.tryGit(["rev-parse", "--verify", "--quiet", "refs/guild/setup-probe"]).code, 1, "the probe ref is not in the Master's copy");
 });
 
 test("a ./setup that leaves a background process behind and exits 0 does not leave it running", async () => {
@@ -236,7 +235,7 @@ test("red-on-base: a ./setup that fails in the base checkout ends the Gate with 
   passingWorker(t);
   commitSetup(t, [
     "#!/bin/sh",
-    'case "$(pwd -P)" in */base-checkout) echo "base setup broke" >&2; exit 6;; esac',
+    'case "$(pwd -P)" in */base-attempt-*) echo "base setup broke" >&2; exit 6;; esac',
     "echo ran > setup-marker",
     "",
   ].join("\n"));
@@ -253,7 +252,7 @@ test("red-on-base: a ./setup that hangs in the base checkout is stopped at the G
   passingWorker(t);
   commitSetup(t, [
     "#!/bin/sh",
-    'case "$(pwd -P)" in */base-checkout) echo "base setup hangs"; sleep 30;; esac',
+    'case "$(pwd -P)" in */base-attempt-*) echo "base setup hangs"; sleep 30;; esac',
     "echo ran > setup-marker",
     "",
   ].join("\n"));

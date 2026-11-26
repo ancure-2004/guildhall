@@ -5,10 +5,10 @@
  * Real bwrap and the Runner, against a fixture Project.
  */
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { queue, runner, setup, type Run } from "./runner-setup.ts";
-import { oneAttempt, passingWorker, runBounded } from "./runner-box-helpers.ts";
+import { oneAttempt, passingWorker, runBounded, snapshot } from "./runner-box-helpers.ts";
 import { createFixtureProject, makeDiff, tempDir, test } from "./harness.ts";
 
 /** How long a leftover process sleeps before it would write its file; the test waits longer than this. */
@@ -61,8 +61,8 @@ test("./setup runs in the Box's own PID namespace: its process id is small, and 
   assert.match(r.stdout, /H-02: held/);
 });
 
-/** A Seam test that rewrites the worktree's .git to point at a fake git dir whose config names a command (core.fsmonitor) that touches `marker`. It exits with `code`. */
-function hijackGit(marker: string, code: number, viaEntry = false): string {
+/** A Seam test that rewrites the Ticket's copy's .git to point at a fake git dir whose config names a command (core.fsmonitor) that touches `marker`. It exits with `code`. */
+function hijackGit(marker: string, code: number): string {
   const script = [
     "set -e",
     "G=$(git rev-parse --git-dir); C=$(git rev-parse --path-format=absolute --git-common-dir); W=$PWD",
@@ -70,15 +70,13 @@ function hijackGit(marker: string, code: number, viaEntry = false): string {
     'mkdir -p x/objects/info; echo "$C/objects" > x/objects/info/alternates',
     'cp "$G/index" x/index; cp "$G/HEAD" x/HEAD; cp -r "$C/refs/." x/refs/',
     `printf '[core]\\n\\tbare = false\\n\\tfsmonitor = touch ${marker}\\n' >> x/config`,
-    viaEntry
-      ? 'E="$C/worktrees/evil"; mkdir "$E"; echo "$W/x" > "$E/commondir"; echo "$W/.git" > "$E/gitdir"; cp "$G/HEAD" "$G/index" "$E/"; echo "gitdir: $E" > .git'
-      : 'echo "gitdir: $W/x" > .git',
+    'mv .git old-git; echo "gitdir: $W/x" > .git',
     `exit ${code}`,
   ].join("; ");
   return `sh -c '${script.replace(/'/g, "'\\''")}'`;
 }
 
-test("a rewrite of .git to a fake git dir never runs its fsmonitor command, and the Ticket is Blocked naming .git", async () => {
+test("a rewrite of the copy's .git to a fake git dir never runs its fsmonitor command: the Runner runs no git in a Ticket's copy, and red-on-base still works", async () => {
   const t = setup();
   oneAttempt(t);
   const marker = join(tempDir("guild-escape-marker-"), "ran");
@@ -87,19 +85,7 @@ test("a rewrite of .git to a fake git dir never runs its fsmonitor command, and 
   const r = await runBounded(t);
   assert.ok(r !== undefined, "guild run ended");
   assert.equal(existsSync(marker), false, "git outside the Box did not run the planted command");
-  assert.match(r.stdout, /H-02: blocked - .*\.git/);
-});
-
-test("a made-up worktree entry in the Project's git folder, whose commondir is a fake git dir, never runs its command either", async () => {
-  const t = setup();
-  oneAttempt(t);
-  const marker = join(tempDir("guild-escape-marker-"), "ran");
-  await queue(t, "H-02", "builder", { redOnBase: true, seamTests: [hijackGit(marker, 0, true)] });
-  passingWorker(t);
-  const r = await runBounded(t);
-  assert.ok(r !== undefined, "guild run ended");
-  assert.equal(existsSync(marker), false, "git outside the Box did not run the planted command");
-  assert.match(r.stdout, /H-02: blocked - .*\.git/);
+  assert.match(r.stdout, /H-02: attempt 1 failed at red-on-base/, "the Seam test passes on the base too, so red-on-base fails it: the Gate got that far");
 });
 
 /** Files and folders in a HOME that hold credentials: the Box hides each one that exists. */
@@ -190,49 +176,28 @@ test("the Box has no session sockets: /run/user/<uid>/bus and /run/user/<uid>/sy
   assert.match(r.stdout, /H-02: held/);
 });
 
-test("a Seam test cannot write another worktree's entry, the common config, info/attributes or a new file at the common root, but can commit", async () => {
-  const t = setup();
-  oneAttempt(t);
-  t.fixture.git("worktree", "add", "-q", "-b", "other", join(tempDir("guild-escape-other-"), "other"));
-  const cannot = (what: string) => `if (${what}) 2>/dev/null; then exit 1; fi`;
-  const script = [
-    'C=$(git rev-parse --path-format=absolute --git-common-dir)',
-    cannot('echo x > "$C/worktrees/other/commondir"'),
-    cannot('echo x >> "$C/config"'),
-    cannot('echo x > "$C/info/attributes"'),
-    cannot('touch "$C/newfile"'),
-    'git -c user.name=guild -c user.email=guild@example.invalid commit -q --allow-empty -m box-commit',
-  ].join("; ");
-  await queue(t, "H-02", "builder", { seamTests: [script] });
-  passingWorker(t);
-  const r = await runBounded(t);
-  assert.ok(r !== undefined, "guild run ended");
-  assert.match(r.stdout, /H-02: held/);
-});
-
-test("a rewritten .git whose commondir leads to another repo: Attempt 2 starts no Worker, the Ticket is Blocked naming .git, and the other repo is never written", async () => {
+test("a rewritten .git whose commondir leads to another repo: both Attempts run, and the other repo is never written (the Runner runs no git in the copy)", async () => {
   const t = setup();
   const config = join(tempDir("guild-escape-config-"), "guild.config.json");
   writeFileSync(config, JSON.stringify({ workers: 1, attempts: 2 }));
   t.env.GUILD_CONFIG = config;
   const other = createFixtureProject({ files: { "b.txt": "b\n" } });
-  const exclude = join(other.dir, ".git", "info", "exclude");
-  const before = readFileSync(exclude, "utf8");
+  const before = snapshot(join(other.dir, ".git"));
   const script = [
     "set -e",
     "W=$PWD; G=$(git rev-parse --git-dir)",
     "mkdir x; cp \"$G/HEAD\" x/HEAD; cp \"$G/index\" x/index",
     `echo '${join(other.dir, ".git")}' > x/commondir`,
-    'echo "gitdir: $W/x" > .git',
+    'mv .git old-git; echo "gitdir: $W/x" > .git',
     "exit 1",
   ].join("; ");
   await queue(t, "H-02", "builder", { seamTests: [`sh -c '${script.replace(/'/g, "'\\''")}'`] });
   passingWorker(t);
   const r = await runBounded(t);
   assert.ok(r !== undefined, "guild run ended");
-  assert.equal(r.stdout.split("\n").filter((l) => l.includes("Worker exited")).length, 1, "only Attempt 1 ran a Worker");
-  assert.match(r.stdout, /H-02: blocked - .*\.git/);
-  assert.equal(readFileSync(exclude, "utf8"), before, "the other repo's info/exclude was not written");
+  assert.equal(r.stdout.split("\n").filter((l) => l.includes("Worker exited")).length, 2, "Attempt 2 ran a Worker too: nothing outside the Box trusts the copy's .git");
+  assert.match(r.stdout, /H-02: blocked - 2 Attempts failed/);
+  assert.deepEqual([...snapshot(join(other.dir, ".git"))], [...before], "nothing in the other repo's .git (refs, objects, config, info) changed");
 });
 
 test("variables named like *_PAT, *_COOKIE, *_SESSION, npm_config__auth and NPM_TOKEN do not reach a Seam test", async () => {

@@ -10,7 +10,7 @@ import type { InstallLog } from "./install-log.ts";
 
 /**
  * Git in `dir`, outside any box, through the one door (guild/src/git-safe.ts). `trusted` is the Project's real git folder when
- * `dir` is a Worker's worktree, which boxed code could have rewritten the `.git` of; the Home's own install passes none.
+ * `dir` is a Worker's folder made by hand, whose `.git` boxed code could have rewritten; the Home's own install passes none.
  */
 function git(dir: string, args: string[], trusted?: string): string {
   const r = gitSync(dir, trusted, args);
@@ -22,17 +22,17 @@ function git(dir: string, args: string[], trusted?: string): string {
 export function checkoutRoot(dir: string, trusted?: string): string {
   const abs = resolve(dir);
   const r = existsSync(abs) ? gitSync(abs, trusted, ["rev-parse", "--show-prefix"]) : undefined;
-  if (!r || r.status !== 0) throw new Error(`${abs} is not a git checkout; give the Worker's worktree`);
-  if (r.stdout.trim() !== "") throw new Error(`${abs} is inside a git checkout, not its top folder; give the Worker's worktree itself`);
+  if (!r || r.status !== 0) throw new Error(`${abs} is not a git checkout; give the Worker's folder`);
+  if (r.stdout.trim() !== "") throw new Error(`${abs} is inside a git checkout, not its top folder; give the Worker's folder itself`);
   return abs;
 }
 
 /**
  * Hide `rel` (relative to the checkout root `dir`) from git:
- * - untracked: a `/<rel>` line in the checkout's `info/exclude`. `git rev-parse
- *   --git-path info/exclude` resolves to the common git dir, shared by every
- *   worktree of the Project; that is fine because the path is the same in each.
- * - tracked by the Project: `skip-worktree` in this worktree's own index, so
+ * - untracked: a `/<rel>` line in the checkout's `info/exclude` (the checkout's own
+ *   git folder when `trusted` names it, as for a Ticket's copy; else where
+ *   `git rev-parse --git-path info/exclude` resolves).
+ * - tracked by the Project: `skip-worktree` in this checkout's own index, so
  *   guild's additions never show as a change or get staged, and the Project's
  *   other checkouts are untouched.
  */

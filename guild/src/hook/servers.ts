@@ -2,7 +2,7 @@
  * The Project's server list (day-4 ticket 07): only the Verifier starts a Project's app, so the PreToolUse Rail
  * denies a Worker's shell command that starts one. The list is the Project's `checks/servers.json` at the Ticket's
  * base commit (the Runner reads it there, runner-servers.ts, and passes it as GUILD_SERVERS, one line of JSON), so
- * a Worker cannot change it from its worktree. The file has this shape:
+ * a Worker cannot change it from its copy of the Project. The file has this shape:
  *   { "servers": ["uvicorn", "./start.sh", "npm run dev", "vite"] }
  *
  * Matching (a guard, not a sandbox; the Runner's stop at Worker exit is the backstop): a command is split into

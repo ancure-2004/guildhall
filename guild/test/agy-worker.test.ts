@@ -10,20 +10,20 @@ import { test, runGuild, tempDir } from "./harness.ts";
 import { queue, setup } from "./runner-setup.ts";
 import { agyArgs, bindAt, bwrapArgs, binds, envOf, fakeProgram, fixture, FAKE_AGY_BODY, FAKE_BWRAP_BODY, PROMPT_TAIL, runWorker } from "./agy-worker-fixture.ts";
 
-test("the bwrap call binds the worktree, the git common dir, the state folder and a throwaway ~/.gemini, then runs agy with the proved arguments", () => {
+test("the bwrap call binds the Ticket's copy, the state folder and a throwaway ~/.gemini, then runs agy with the proved arguments", () => {
   const f = fixture();
   const r = runWorker(f);
   assert.equal(r.status, 0, r.stderr);
   const b = binds(f);
   const copy = join(f.attemptDir, "gemini");
   assert.ok(b.some(([src, dst]) => src === copy && dst === join(f.home, ".gemini")), `the copy is bound at ~/.gemini: ${JSON.stringify(b)}`);
-  assert.ok(b.some(([src, dst]) => src === f.worktree && dst === f.worktree), "the worktree is bound at its own path");
+  assert.ok(b.some(([src, dst]) => src === f.copy && dst === f.copy), "the Ticket's copy is bound at its own path");
   assert.ok(b.some(([src, dst]) => src === f.state && dst === f.state), "GUILD_STATE is bound at its own path");
-  assert.ok(bindAt(bwrapArgs(f), "--ro-bind", f.common, f.common) >= 0, "the common dir is bound read-only, with only what a commit needs writable again");
+  assert.equal(b.some(([src]) => src === f.project.dir || src.startsWith(`${f.project.dir}/`)), false, "nothing of the Master's copy is bound");
   const args = bwrapArgs(f);
   assert.deepEqual(args.slice(0, 9), ["--unshare-pid", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs"], "the PID namespace and the read-only root come first");
   assert.equal(args[9], "/tmp");
-  assert.deepEqual(args.slice(args.indexOf("--chdir"), args.indexOf("--chdir") + 2), ["--chdir", f.worktree]);
+  assert.deepEqual(args.slice(args.indexOf("--chdir"), args.indexOf("--chdir") + 2), ["--chdir", f.copy]);
   assert.ok(args.includes("--die-with-parent"));
   const prompt = agyArgs(f).at(-1) ?? "";
   assert.deepEqual(agyArgs(f).slice(0, -1), ["agy", "--new-project", "--agent", "builder", "--model", "gemini-3.8-flash-low", "--dangerously-skip-permissions", "-p"]);
@@ -38,7 +38,7 @@ test("each GUILD_* badge reaches the fake agy, and so do the paths its hooks rea
   assert.equal(env.GUILD_ROLE, "builder");
   assert.equal(env.GUILD_TICKET, "H-02");
   assert.equal(env.GUILD_BASE, "abc123");
-  assert.equal(env.GUILD_PROJECT_DIR, f.worktree);
+  assert.equal(env.GUILD_PROJECT_DIR, f.copy);
   assert.equal(env.GUILD_TICKET_FILE, f.ticketFile);
   assert.equal(env.GUILD_MODEL, "gemini-3.8-flash-low");
   assert.equal(env.GUILD_PLAYBOOK, "feature");
@@ -131,42 +131,14 @@ test("guild run with GUILD_ADAPTER unset starts the real Adapter, so the Ticket'
   assert.equal(existsSync(join(record, "agy.args")), true, "the fake agy was started");
 });
 
-test("the box binds the git common dir read-only, then only objects, refs, logs and the checkout's own worktree entry writable, and the entry's config.worktree, gitdir and commondir read-only", () => {
+test("the Worker's box binds the Ticket's copy writable and nothing else of the Project: no git folder is bound on its own, and the Master's copy never is", () => {
   const f = fixture();
   const r = runWorker(f);
   assert.equal(r.status, 0, r.stderr);
   const args = bwrapArgs(f);
-  const common = bindAt(args, "--ro-bind", f.common, f.common);
-  assert.ok(common >= 0, "the common dir is read-only");
-  const entry = join(f.common, "worktrees", "herald--H-02");
-  for (const path of [join(f.common, "objects"), join(f.common, "refs"), join(f.common, "logs"), entry]) {
-    assert.ok(bindAt(args, "--bind", path, path) > common, `${path} is writable again after the read-only common dir`);
-  }
-  for (const name of ["config.worktree", "gitdir", "commondir"]) {
-    const path = join(entry, name);
-    assert.ok(bindAt(args, "--ro-bind", path, path) > bindAt(args, "--bind", entry, entry), `${name} is read-only after the entry`);
-  }
-  assert.equal(bindAt(args, "--bind", f.common, f.common), -1, "the common dir itself is never writable");
-  assert.ok(existsSync(join(entry, "config.worktree")), "an empty config.worktree was made, so a Worker cannot create one");
-});
-
-test("a Worker whose .git does not lead back to the Project's git folder is refused in one line, and nothing starts", () => {
-  const f = fixture();
-  mkdirSync(join(f.worktree, "x"));
-  writeFileSync(join(f.worktree, ".git"), `gitdir: ${join(f.worktree, "x")}\n`);
-  const r = runWorker(f);
-  assert.notEqual(r.status, 0);
-  assert.match(r.stderr, /\.git points at .*outside the Project's worktrees folder/);
-  assert.equal(existsSync(join(f.record, "bwrap.args")), false, "bwrap never started");
-});
-
-test("a Worker without GUILD_GIT_DIR is refused in one line", () => {
-  const f = fixture();
-  const env = { ...f.env };
-  delete env.GUILD_GIT_DIR;
-  const r = runWorker(f, env);
-  assert.notEqual(r.status, 0);
-  assert.match(r.stderr, /GUILD_GIT_DIR is not set/);
+  assert.ok(bindAt(args, "--bind", f.copy, f.copy) >= 0, "the copy is writable");
+  assert.equal(bindAt(args, "--ro-bind", join(f.copy, ".git"), join(f.copy, ".git")), -1, "the copy's own git folder is not made read-only");
+  assert.equal(args.filter((a) => a.startsWith(f.project.dir)).length, 0, "no bind names the Master's copy");
 });
 
 test("the Worker's box hides other agents' state, browser profiles, keyrings and shell histories, and not the harness login folder", () => {
@@ -209,9 +181,9 @@ test("the box hides the private paths: ~/.ssh and ~/.netrc, and the Home's state
   const projects = args.findIndex((a, i) => a === "--tmpfs" && args[i + 1] === join(f.root, "projects"));
   const about = bindAt(args, "--ro-bind", "/dev/null", join(f.root, "ABOUT_ME.md"));
   const base = args.indexOf("/tmp");
-  const worktree = bindAt(args, "--bind", f.worktree, f.worktree);
+  const copyBind = bindAt(args, "--bind", f.copy, f.copy);
   for (const [name, at] of Object.entries({ ssh, netrc, state, projects, about })) {
-    assert.ok(at > base && at < worktree, `${name} is masked after the base and before the worktree bind`);
+    assert.ok(at > base && at < copyBind, `${name} is masked after the base and before the copy bind`);
   }
 });
 
@@ -236,9 +208,9 @@ test("the Ticket file and the Gate report are read-only in the box, after the wr
   const r = runWorker(f, { ...f.env, GUILD_GATE_REPORT: report });
   assert.equal(r.status, 0, r.stderr);
   const args = bwrapArgs(f);
-  const worktree = bindAt(args, "--bind", f.worktree, f.worktree);
-  assert.ok(bindAt(args, "--ro-bind", f.ticketFile, f.ticketFile) > worktree, "the Ticket file is read-only");
-  assert.ok(bindAt(args, "--ro-bind", report, report) > worktree, "the Gate report is read-only");
+  const copyBind = bindAt(args, "--bind", f.copy, f.copy);
+  assert.ok(bindAt(args, "--ro-bind", f.ticketFile, f.ticketFile) > copyBind, "the Ticket file is read-only");
+  assert.ok(bindAt(args, "--ro-bind", report, report) > copyBind, "the Gate report is read-only");
 });
 
 test("the copy of ~/.gemini goes under GUILD_RECORDS, not beside GUILD_STATE", () => {

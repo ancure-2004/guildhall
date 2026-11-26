@@ -1,13 +1,13 @@
 /**
  * The Runner's steps that run other programs (ticket 03; async since ticket 07): git in the Project
- * (reads its base commit and branches, and adds the Ticket's worktree and branch),
+ * (fetches origin, reads the base commit and branches, and makes the Ticket's copy with its branch),
  * the Project's setup command, and the helper that builds the environment the
  * Adapter and Verifier run with. Every program runs asynchronously, so a Worker or a Verifier
  * never blocks the other Tickets. They report what happened; runner.ts and runner-ticket.ts decide each
  * Ticket's state. This module writes no guild records: those go through runner-state.ts.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 import { errorMessage } from "./errors.ts";
 import { asObject, readJson } from "./json.ts";
@@ -146,11 +146,11 @@ export function reasonTail(output: string): string {
  * Git in `checkout`, outside the box, through the one door (git-safe.ts): `trusted` is the Project's real git folder
  * (trustedGitDir); a checkout whose .git is not the one git wrote, or no trusted folder, is refused with the reason in `error`.
  */
-export async function gitIn(checkout: string, trusted: string | undefined, args: string[]): Promise<Exec> {
+export async function gitIn(checkout: string, trusted: string | undefined, args: string[], opts: ExecOptions = {}): Promise<Exec> {
   if (trusted === undefined) return { status: null, signal: null, output: "", error: `${checkout}/.git is not the Project's git folder, so git is not run there` };
   const command = safeGitCommand(checkout, trusted, args);
   if ("refused" in command) return { status: null, signal: null, output: "", error: command.refused };
-  return exec(command.file, command.args, checkout, command.env);
+  return exec(command.file, command.args, checkout, command.env, opts);
 }
 
 /** Git in the Project's main clone: stdout trimmed, or undefined when git fails. */
@@ -159,9 +159,29 @@ async function git(projectDir: string, args: string[]): Promise<string | undefin
   return r.status === 0 && r.error === undefined ? r.output.trim() : undefined;
 }
 
-/** The commit `main` points at in the Project, or undefined when there is no such branch. */
-export function mainCommit(projectDir: string): Promise<string | undefined> {
-  return git(projectDir, ["rev-parse", "--verify", "--quiet", "main^{commit}"]);
+/** How long `git fetch` of the Project's `origin` may take before it is stopped and the Ticket Blocks: 2 minutes. */
+const FETCH_TIMEOUT_MS = 2 * 60_000;
+
+/** The base a Ticket starts from: its commit and the ref it was read from, or why there is none. */
+export type Base = { commit: string; ref: string } | { error: string };
+
+/**
+ * The commit a Ticket starts from (ticket 16), read in the Master's copy: when the Project has an `origin` remote, `origin` is
+ * fetched first (fetch only, through git-safe.ts) and the base is `origin/main`; a fetch that fails Blocks the Ticket rather than
+ * start it from a stale main. Without an `origin` remote, or without an `origin/main`, the base is the local `main`.
+ */
+export async function baseOf(projectDir: string): Promise<Base> {
+  const trusted = trustedGitDir(projectDir);
+  const origin = await git(projectDir, ["config", "--get", "remote.origin.url"]);
+  if (origin !== undefined && origin !== "") {
+    const fetched = await gitIn(projectDir, trusted, ["fetch", "--quiet", "--no-tags", "origin"], { timeoutMs: FETCH_TIMEOUT_MS });
+    if (fetched.status !== 0 || fetched.error !== undefined) return { error: `could not fetch origin in ${projectDir}: ${reasonTail(fetched.output || howItEnded(fetched))}` };
+  }
+  for (const ref of origin !== undefined && origin !== "" ? ["refs/remotes/origin/main", "refs/heads/main"] : ["refs/heads/main"]) {
+    const commit = await git(projectDir, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+    if (commit !== undefined) return { commit, ref };
+  }
+  return { error: `no Project with a main branch at ${projectDir}` };
 }
 
 /** Whether the Project has a local branch with this name. */
@@ -169,10 +189,33 @@ export async function branchExists(projectDir: string, branch: string): Promise<
   return (await git(projectDir, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])) !== undefined;
 }
 
-/** Make a branch from `main` in a new worktree. Returns git's error when that fails. */
-export async function addWorktree(projectDir: string, branch: string, worktree: string): Promise<string | undefined> {
-  const r = await gitIn(projectDir, trustedGitDir(projectDir), ["worktree", "add", "-b", branch, worktree, "main"]);
-  return r.status === 0 && r.error === undefined ? undefined : `git worktree add failed: ${(r.output || r.error || howItEnded(r)).trim()}`;
+/**
+ * Clone the Master's copy into `copy` so that the two share nothing: copied files, no hard links and no alternates
+ * (`--no-hardlinks`; a copy that ends up with an alternates file is refused), with branch `branch` at `base` (or `base` itself,
+ * detached, when there is no branch: red-on-base's checkout). The clone's own
+ * `origin` (the Master's copy) is removed. Git runs only in the Master's copy and in the fresh folder git itself just made,
+ * before any boxed code has touched it. Returns why that failed, or undefined.
+ */
+export async function addCopy(projectDir: string, branch: string | undefined, base: string, copy: string): Promise<string | undefined> {
+  const failed = (what: string, r: Exec) => `${what} failed: ${(r.output || r.error || howItEnded(r)).trim()}`;
+  const ok = (r: Exec) => r.status === 0 && r.error === undefined;
+  if (lstatSync(copy, { throwIfNoEntry: false }) !== undefined) return `${copy} already exists (a link, a file or a folder), so nothing is cloned there`;
+  const cloned = await gitIn(projectDir, trustedGitDir(projectDir), ["clone", "--quiet", "--no-checkout", "--no-hardlinks", "--", projectDir, copy]);
+  if (!ok(cloned)) return failed("git clone", cloned);
+  if (existsSync(join(copy, ".git", "objects", "info", "alternates"))) return `the copy ${copy} shares objects with another repo (alternates), so it is not used`;
+  const trusted = trustedGitDir(copy);
+  for (const key of ["user.name", "user.email"]) {
+    const value = await git(projectDir, ["config", "--local", "--get", key]);
+    if (value === undefined || value === "") continue;
+    const set = await gitIn(copy, trusted, ["config", "--local", key, value]);
+    if (!ok(set)) return failed("git config", set);
+  }
+  const onBase = branch === undefined ? ["checkout", "--quiet", "--detach", base] : ["checkout", "--quiet", "-b", branch, base];
+  for (const args of [onBase, ["remote", "remove", "origin"]]) {
+    const r = await gitIn(copy, trusted, args);
+    if (!ok(r)) return failed(`git ${args[0]}`, r);
+  }
+  return undefined;
 }
 
 /**
@@ -196,12 +239,12 @@ export function projectSetup(project: string): string[] | string {
 }
 
 /**
- * The Project's own ./setup at its root, in `worktree`: "absent" when there is none, "refused" when the
+ * The Project's own ./setup at its root, in `copy`: "absent" when there is none, "refused" when the
  * path exists but is a symlink or other non-regular file (never followed, regular-file.ts), else "present".
  */
-function ownSetup(worktree: string): "absent" | "refused" | "present" {
-  if (!reachableWithoutLinks(worktree, "setup", false)) return "refused";
-  return existsSync(join(worktree, "setup")) ? "present" : "absent";
+function ownSetup(copy: string): "absent" | "refused" | "present" {
+  if (!reachableWithoutLinks(copy, "setup", false)) return "refused";
+  return existsSync(join(copy, "setup")) ? "present" : "absent";
 }
 
 /**
@@ -210,26 +253,24 @@ function ownSetup(worktree: string): "absent" | "refused" | "present" {
  * so nothing it left running survives. Returns why it failed (`label`, its exit or signal, or the timeout, then its last output
  * lines), or undefined when it passed.
  */
-async function runBoxedSetup(argv: string[], label: string, worktree: string, trusted: string, homes: StepHomes): Promise<string | undefined> {
+async function runBoxedSetup(argv: string[], label: string, copy: string, homes: StepHomes): Promise<string | undefined> {
   if (bwrapBinary() === undefined) return BWRAP_MISSING;
-  const project = projectBinds(worktree, trusted);
-  if ("refused" in project) return project.refused;
-  const boxed = boxedCommand(argv, project.binds, worktree, inheritedEnv(), { home: newHome(homes), cache: homes.cache });
-  const e = await exec(boxed.file, boxed.args, worktree, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs(), stopGroupOnExit: true });
+  const boxed = boxedCommand(argv, projectBinds(copy), copy, inheritedEnv(), { home: newHome(homes), cache: homes.cache });
+  const e = await exec(boxed.file, boxed.args, copy, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs(), stopGroupOnExit: true });
   if (e.status === 0 && e.error === undefined) return undefined;
   return `${label}${howItEnded(e)}: ${reasonTail(e.output)}`;
 }
 
 /**
- * Run the Project's setup in the worktree: its own ./setup when it has one, else the private setup command from
+ * Run the Project's setup in the Ticket's copy: its own ./setup when it has one, else the private setup command from
  * state/projects, either one boxed the same way, else nothing. Returns why it failed, or undefined when it passed (or there is none).
  */
-export async function runSetup(project: string, worktree: string, trusted: string, homes: StepHomes): Promise<string | undefined> {
-  const own = ownSetup(worktree);
+export async function runSetup(project: string, copy: string, homes: StepHomes): Promise<string | undefined> {
+  const own = ownSetup(copy);
   if (own === "refused") return "./setup is not a regular file, so it does not run";
-  if (own === "present") return runBoxedSetup([join(worktree, "setup")], "./setup ", worktree, trusted, homes);
+  if (own === "present") return runBoxedSetup([join(copy, "setup")], "./setup ", copy, homes);
   const argv = projectSetup(project);
   if (typeof argv === "string") return argv;
   if (argv.length === 0) return undefined;
-  return runBoxedSetup(argv, "", worktree, trusted, homes);
+  return runBoxedSetup(argv, "", copy, homes);
 }

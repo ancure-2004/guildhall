@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Stub Adapter: "works" a Ticket by applying a canned diff in the current
- * worktree and committing it, instead of calling agy.
+ * Ticket's copy and committing it, instead of calling agy.
  * Usage: stub-adapter.ts <diff-file>. With no argument (how the Runner starts it),
  * it reads $STUB_DIFF_DIR/$GUILD_TICKET.attempt-<n>.diff (n is $GUILD_ATTEMPT, default 1),
  * else $GUILD_TICKET.diff, and changes nothing when neither exists. Test hooks: STUB_WAIT_FILE
@@ -21,11 +21,15 @@
  * STUB_WAIT_FOR limits STUB_WAIT_FILE to the Ticket it names (one Worker held while another runs). STUB_EXIT=<n>
  * makes it exit n after printing its final message, before it applies its diff. STUB_LEAVE_GEMINI=1 makes
  * it create <GUILD_STATE>/../gemini/x at start, as agy's throwaway state folder would. With STUB_ENV_DIR it
- * also copies the worktree's .agents/hooks.json, as it starts, to <ticket>.attempt-<n>.hooks.json.
+ * also copies the Ticket's copy's .agents/hooks.json, as it starts, to <ticket>.attempt-<n>.hooks.json.
+ * STUB_BOXED_CMD is a shell script it runs last, after committing, inside the Worker's Box (the copy bound alone, as
+ * adapters/agy/worker.ts binds it), for the Ticket named by STUB_BOXED_FOR or for every Ticket when that is unset:
+ * a Worker's forgery attempts. Its exit status is ignored.
  */
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
+import { boxedCommand, projectBinds, WORKER_LOGIN_DIRS } from "../../src/sandbox.ts";
 
 const [argDiff] = process.argv.slice(2);
 const ticket = process.env.GUILD_TICKET ?? "";
@@ -117,3 +121,11 @@ function git(...args: string[]): void {
 
 git("apply", "--index", diffFile);
 git("commit", "-q", "-m", "stub Adapter: apply canned diff");
+
+const boxedFor = process.env.STUB_BOXED_FOR;
+if (process.env.STUB_BOXED_CMD && (boxedFor === undefined || boxedFor === ticket)) {
+  const cwd = process.cwd();
+  const boxed = boxedCommand(["sh", "-c", process.env.STUB_BOXED_CMD], projectBinds(cwd), cwd, { ...process.env, GUILD_IN_BOX: "1" }, { keep: WORKER_LOGIN_DIRS });
+  spawnSync(boxed.file, boxed.args, { cwd, env: boxed.env, stdio: ["ignore", "inherit", "inherit"] });
+}
+

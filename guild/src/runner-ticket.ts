@@ -1,7 +1,7 @@
 /**
- * One Ticket's run (day-3 tickets 03, 04, 07): the worktree and branch from the Project's main, the
+ * One Ticket's run (day-3 tickets 03, 04, 07): the Ticket's copy (a clone of the Master's copy, branch from origin/main or main; ticket 16), the
  * Project's setup (runner-steps.ts runSetup), the Worker hooks, then Attempts (up to config.attempts): a fresh Worker on the
- * same worktree, then the Gate (runner-gate.ts). A Ticket that passes is held as Gate passed; a failed
+ * same copy, then the Gate (runner-gate.ts). A Ticket that passes is held as Gate passed; a failed
  * Attempt starts the next with the Gate report; any other end is Blocked. Its outcome line and Backlog
  * hold are written at the end (recordEnd). Several of these run at once (runner-pool.ts). A Worker's output
  * streams to its worker.log as it arrives, and the Runner stops a Worker that ignores the hard stop (runner-workers.ts).
@@ -10,8 +10,6 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { removeAgyState } from "../../adapters/agy/agy-state.ts";
-import { writeAgyWorkerHooks } from "../../adapters/agy/install.ts";
-import { InstallLog } from "../../adapters/install-log.ts";
 import { BLOCKED_HOLD, PASSED_HOLD, type Item } from "./backlog.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { startTicket, holdTicket } from "./tickets.ts";
@@ -19,8 +17,9 @@ import { enterVerifierQueue } from "./runner-queue.ts";
 import { failureLine, gateReport, planningMiss, runGate, VERIFIER_STEP, type Failure } from "./runner-gate.ts";
 import { ticketHomes } from "./runner-home.ts";
 import { appendLog, appendOutcome, attemptDir, closeLog, openWorkerLog, writeGateReport, writeRunnerLive, type AttemptRecord, type RunnerLive } from "./runner-state.ts";
-import { checkoutProblem, trustedGitDir } from "./git-safe.ts";
-import { addWorktree, branchExists, inheritedEnv, mainCommit, runSetup } from "./runner-steps.ts";
+import { trustedGitDir } from "./git-safe.ts";
+import { hideHooks, writeHooks } from "./runner-hooks.ts";
+import { addCopy, baseOf, branchExists, inheritedEnv, runSetup } from "./runner-steps.ts";
 import { interrupted } from "./process-group.ts";
 import { runWorker } from "./runner-workers.ts";
 import { baseLint } from "./runner-lint.ts";
@@ -36,7 +35,7 @@ import { fileFound, foundContext, tallyEnd, type FoundContext, type RunTally } f
 const PASSED_NOTE = "Gate passed; Reviewer and PR come on Day 4";
 
 /** The reason a Ticket left in flight by a stopped Runner is Blocked with. */
-export const STOPPED_REASON = "the Runner stopped while this Ticket was in flight; its worktree and branch are kept";
+export const STOPPED_REASON = "the Runner stopped while this Ticket was in flight; its copy and branch are kept";
 
 /** Added to a Blocked reason when every Attempt was a planning miss (red-on-base, or the Verifier after the Seam tests passed). */
 const PLANNING_FLAG = "; likely a planning mistake: check the Seam";
@@ -79,17 +78,6 @@ function evidenceDir(): string {
   return resolve(process.env.GUILD_EVIDENCE || join(HOME_ROOT, "evidence"));
 }
 
-/** Put the Rails into the worktree; the reason it could not, or undefined. */
-function writeHooks(worktree: string, trusted: string): string | undefined {
-  const log = new InstallLog();
-  try {
-    writeAgyWorkerHooks({ homeRoot: HOME_ROOT, gitDir: trusted }, worktree, log);
-  } catch (err) {
-    return errorMessage(err);
-  }
-  return log.conflicts[0];
-}
-
 /** One Ticket from start to finish: its Attempts, then the FOUND items of its last Attempt are filed (found.ts). */
 async function work(item: Item, header: TicketHeader, options: RunOptions, say: (line: string) => void): Promise<Finish> {
   const found = foundContext(item.id, header.project, options.tally);
@@ -98,25 +86,28 @@ async function work(item: Item, header: TicketHeader, options: RunOptions, say: 
   return finish;
 }
 
-/** One Ticket's worktree, then its Attempts (a Worker, then the Gate each). Says each step as it goes. */
+/** One Ticket's copy, then its Attempts (a Worker, then the Gate each). Says each step as it goes. */
 async function workTicket(item: Item, header: TicketHeader, options: RunOptions, say: (line: string) => void, found: FoundContext): Promise<Finish> {
   const id = item.id;
   const ticketFile = resolve(HOME_ROOT, item.body);
   const projectDir = join(projectsDir(), header.project);
-  const base = existsSync(projectDir) ? await mainCommit(projectDir) : undefined;
-  if (base === undefined) return blocked(`no Project ${header.project} with a main branch at ${projectDir}`);
-  const worktree = join(projectsDir(), `${header.project}--${id}`);
+  if (!existsSync(projectDir)) return blocked(`no Project ${header.project} with a main branch at ${projectDir}`);
+  if (trustedGitDir(projectDir) === undefined) return blocked(`${projectDir}/.git is not a folder, so the Project's git folder cannot be told from a planted one`);
+  const copy = join(projectsDir(), `${header.project}--${id}`);
   const branch = `guild/${id}`;
-  if (existsSync(worktree)) return blocked(`worktree ${worktree} already exists`);
+  if (existsSync(copy)) return blocked(`copy ${copy} already exists`);
   if (await branchExists(projectDir, branch)) return blocked(`branch ${branch} already exists in ${projectDir}`);
-  const added = await addWorktree(projectDir, branch, worktree);
+  const origin = await baseOf(projectDir);
+  if ("error" in origin) return blocked(origin.error);
+  const base = origin.commit;
+  const added = await addCopy(projectDir, branch, base, copy);
   if (added !== undefined) return blocked(added);
-  say(`worktree ${worktree}`);
+  say(`copy ${copy} (base ${base.slice(0, 8)} from ${origin.ref.replace("refs/", "")})`);
+  const hidden = hideHooks(copy);
+  if (hidden !== undefined) return blocked(`worker hooks: ${hidden}`);
 
-  const trusted = trustedGitDir(projectDir);
-  if (trusted === undefined) return blocked(`${projectDir}/.git is not a folder, so the Project's git folder cannot be told from a planted one`);
   const homes = ticketHomes(id);
-  const setup = await runSetup(header.project, worktree, trusted, homes);
+  const setup = await runSetup(header.project, copy, homes);
   if (setup !== undefined) return blocked(`project setup failed: ${setup}`);
 
   const verifierExits: number[] = [];
@@ -126,13 +117,11 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
   const perAttempt: AttemptRecord[] = [];
   for (let attempt = 1; ; attempt++) {
     say(`attempt ${attempt} of ${options.attempts}`);
-    const tampered = checkoutProblem(worktree, trusted);
-    if (tampered !== undefined) return blocked(`${tampered}; no Worker starts`, verifierExits, attempt - 1, turns, perAttempt);
     const servers = await baseServers(projectDir, base);
     const lint = await baseLint(projectDir, base);
     if (lint.error !== undefined) return blocked(lint.error, verifierExits, attempt - 1, turns, perAttempt);
     if (servers.error !== undefined) return blocked(servers.error, verifierExits, attempt - 1, turns, perAttempt);
-    const hooks = writeHooks(worktree, trusted);
+    const hooks = writeHooks(copy);
     if (hooks !== undefined) return blocked(`worker hooks: ${hooks}`, verifierExits, attempt - 1, turns, perAttempt);
     const dir = attemptDir(id, attempt);
     const env: NodeJS.ProcessEnv = {
@@ -140,8 +129,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
       GUILD_ROLE: header.role,
       GUILD_TICKET: id,
       GUILD_BASE: base,
-      GUILD_PROJECT_DIR: worktree,
-      GUILD_GIT_DIR: trusted,
+      GUILD_PROJECT_DIR: copy,
       GUILD_TICKET_FILE: ticketFile,
       GUILD_MODEL: header.model,
       GUILD_PLAYBOOK: header.playbook,
@@ -159,7 +147,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     perAttempt.push(record);
     const started = Date.now();
     const log = openWorkerLog(id, attempt);
-    const worker = await runWorker(options.adapter, worktree, env, join(dir, "state"), (text) => appendLog(log, text)).finally(() => closeLog(log));
+    const worker = await runWorker(options.adapter, copy, env, join(dir, "state"), (text) => appendLog(log, text)).finally(() => closeLog(log));
     removeAgyState(join(dir, "gemini"));
     const budget = readTurns(join(dir, "state"));
     record.turns = budget.used;
@@ -186,7 +174,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
 
     const evidence = join(evidenceDir(), id, `attempt-${attempt}`);
     const gate = await runGate(
-      { ticket: id, project: header.project, projectDir, homes, lint: lint.command, role: header.role, worktree, base, evidence, records: dir, seamTests: header.seamTests, redOnBase: header.redOnBase },
+      { ticket: id, project: header.project, projectDir, homes, lint: lint.command, role: header.role, copy, base, evidence, records: dir, seamTests: header.seamTests, redOnBase: header.redOnBase },
       verifierExits,
       say,
       () => enterVerifierQueue(id, options.live),

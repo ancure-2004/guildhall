@@ -38,6 +38,7 @@ export function setup(): Run {
   mkdirSync(diffs, { recursive: true });
   const fixture = createFixtureProject({ files: { "src/a.ts": "export const a = 1;\n" } });
   symlinkSync(fixture.dir, join(projects, "herald"));
+  fixture.watchCopies(projects);
   const machinery = join(root, "machinery");
   for (const file of MACHINERY_FILES) {
     mkdirSync(dirname(join(machinery, file)), { recursive: true });
@@ -59,6 +60,31 @@ export function setup(): Run {
     STUB_DIFF_DIR: diffs,
   };
   return { state, projects, evidence, diffs, machinery, notes, fixture, env };
+}
+
+/** Give the fixture Project a local bare repo as its `origin` (main pushed and fetched), the stand-in for GitHub; returns that repo's folder. */
+export function withOrigin(t: Run): string {
+  const bare = tempDir("guild-origin-");
+  const init = runSync("git", ["init", "-q", "--bare", "-b", "main", bare], { encoding: "utf8" });
+  assert.equal(init.status, 0, init.stderr);
+  t.fixture.git("remote", "add", "origin", bare);
+  t.fixture.git("push", "-q", "origin", "main");
+  t.fixture.git("fetch", "-q", "origin");
+  return bare;
+}
+
+/** A commit made on the remote only (as a merge on GitHub would be): `files` added on top of its main, which the Master's copy has not fetched. Returns the new commit. */
+export function commitOnOrigin(t: Run, bare: string, files: Record<string, string>): string {
+  const work = join(tempDir("guild-origin-work-"), "w");
+  t.fixture.git("clone", "-q", bare, work);
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(work, path)), { recursive: true });
+    writeFileSync(join(work, path), content);
+  }
+  t.fixture.git("-C", work, "add", "-A");
+  t.fixture.git("-C", work, "commit", "-q", "-m", "merged on the remote");
+  t.fixture.git("-C", work, "push", "-q", "origin", "main");
+  return t.fixture.git("-C", work, "rev-parse", "HEAD");
 }
 
 /** The notifications the Runner sent, each "<title>|<body>", in order. */

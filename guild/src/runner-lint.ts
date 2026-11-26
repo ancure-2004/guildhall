@@ -1,6 +1,6 @@
 /**
  * The Project's lint command as the Runner reads it at a Ticket's base commit (day-4 ticket 15), the way runner-servers.ts
- * reads the server list: from git, never from the worktree, so a Worker cannot change it. Absent at base: no lint. A config
+ * reads the server list: from git, never from the Ticket's copy, so a Worker cannot change it. Absent at base: no lint. A config
  * that is not a regular file of at most LINT_MAX_BYTES, or not valid (hook/lint.ts), is an error that Blocks the Ticket
  * before its Worker starts, naming the file. A valid one comes back as one line of JSON, for the Worker's GUILD_LINT, and as
  * the command the Gate lints with.

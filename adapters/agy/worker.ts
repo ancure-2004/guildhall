@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * The agy Adapter the Runner runs for each Worker (day-3 ticket 11; ADR 0008). The Runner starts it with no
- * arguments, cwd the worktree, and the GUILD_* badges in the environment (the stub Adapter, which tests use in its
+ * arguments, cwd the Ticket's copy of the Project, and the GUILD_* badges in the environment (the stub Adapter, which tests use in its
  * place, takes the same). It makes a throwaway agy state folder under GUILD_RECORDS (agy-state.ts), then starts agy
- * inside bwrap through sandbox.ts with the worktree, the Project's git common dir, GUILD_STATE and the state copy
+ * inside bwrap through sandbox.ts with the Ticket's copy (a clone of its own, nothing else of the Project), GUILD_STATE and the state copy
  * writable, the Ticket file and the Gate report read-only, and exits with agy's exit code. The launch is the one
  * adapters/agy/FACTS.md proves; the Role's own instructions come from --agent. Nothing here runs agy's shell outside the box.
  */
@@ -26,11 +26,11 @@ function badge(name: string): string | undefined {
   return value;
 }
 
-/** The prompt: the Ticket, its Playbook, the worktree, and on a later Attempt the Gate report to read first. */
-function promptFor(role: string, ticket: string, ticketFile: string, playbook: string, worktree: string, attempt: number): string {
+/** The prompt: the Ticket, its Playbook, the Ticket's copy, and on a later Attempt the Gate report to read first. */
+function promptFor(role: string, ticket: string, ticketFile: string, playbook: string, copy: string, attempt: number): string {
   const lines = [
     `you are the ${role} Worker for Ticket ${ticket}; read the Ticket at ${ticketFile} and follow the Playbook at ${join(HOME_ROOT, "playbooks", `${playbook}.md`)}.`,
-    `You work only in ${worktree} and commit your work there. When done, end with your FOUND (not fixed) section.`,
+    `You work only in ${copy} and commit your work there. When done, end with your FOUND (not fixed) section.`,
   ];
   if (attempt > 1) {
     lines.push(`This is Attempt ${attempt}. The Gate refused the last Attempt; read its Gate report first: ${process.env.GUILD_GATE_REPORT ?? ""}`);
@@ -58,12 +58,11 @@ async function main(): Promise<number> {
   const ticketFile = badge("GUILD_TICKET_FILE");
   const playbook = badge("GUILD_PLAYBOOK");
   const model = badge("GUILD_MODEL");
-  const worktree = badge("GUILD_PROJECT_DIR");
+  const ticketCopy = badge("GUILD_PROJECT_DIR");
   const state = badge("GUILD_STATE");
   const records = badge("GUILD_RECORDS");
-  const gitDir = badge("GUILD_GIT_DIR");
   const attempt = Number(badge("GUILD_ATTEMPT") ?? "1");
-  if ([role, ticket, ticketFile, playbook, model, worktree, state, records, gitDir].includes(undefined)) return 1;
+  if ([role, ticket, ticketFile, playbook, model, ticketCopy, state, records].includes(undefined)) return 1;
   const home = process.env.HOME ?? "";
   if (home === "") {
     console.error("agy worker: HOME is not set, so there is no ~/.gemini to copy");
@@ -77,24 +76,19 @@ async function main(): Promise<number> {
     console.error("agy worker: agy is not installed (it must be on PATH)");
     return 1;
   }
-  const project = projectBinds(worktree ?? "", gitDir ?? "");
-  if ("refused" in project) {
-    console.error(`agy worker: ${project.refused}`);
-    return 1;
-  }
   const copy = join(records ?? "", "gemini");
   try {
     makeAgyState(join(home, ".gemini"), copy);
     const binds: Bind[] = [
       { source: copy, target: join(home, ".gemini") },
-      ...project.binds,
+      ...projectBinds(ticketCopy ?? ""),
       { source: state ?? "" },
       { source: ticketFile ?? "", readOnly: true },
     ];
     if (process.env.GUILD_GATE_REPORT) binds.push({ source: process.env.GUILD_GATE_REPORT, readOnly: true });
-    const prompt = promptFor(role ?? "", ticket ?? "", ticketFile ?? "", playbook ?? "", worktree ?? "", attempt);
+    const prompt = promptFor(role ?? "", ticket ?? "", ticketFile ?? "", playbook ?? "", ticketCopy ?? "", attempt);
     const agy = ["agy", "--new-project", "--agent", role ?? "", "--model", model ?? "", "--dangerously-skip-permissions", "-p", prompt];
-    const boxed = boxedCommand(agy, binds, worktree ?? "", { ...process.env, GUILD_IN_BOX: "1" }, { keep: WORKER_LOGIN_DIRS });
+    const boxed = boxedCommand(agy, binds, ticketCopy ?? "", { ...process.env, GUILD_IN_BOX: "1" }, { keep: WORKER_LOGIN_DIRS });
     return await run(boxed.file, boxed.args, boxed.env);
   } finally {
     removeAgyState(copy);

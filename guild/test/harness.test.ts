@@ -1,8 +1,8 @@
 /** Contract tests for the shared fixtures later tickets build on. */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { runSync, test, createFixtureProject, makeDiff, runGuild, stubAdapterWork } from "./harness.ts";
+import { runSync, test, createFixtureProject, makeDiff, runGuild, stubAdapterWork, tempDir } from "./harness.ts";
 
 function runVerifier(dir: string): number | null {
   return runSync(join(dir, "verify"), [], { cwd: dir }).status;
@@ -68,4 +68,13 @@ test("guild can be run from inside a fixture Project", async () => {
   const p = createFixtureProject();
   const r = await runGuild(["--version"], { cwd: p.dir });
   assert.equal(r.code, 0, r.stderr);
+});
+
+test("setVerifierExits throws once a Ticket's copy exists, instead of silently not reaching it", () => {
+  const p = createFixtureProject();
+  const projects = tempDir("guild-copies-");
+  p.watchCopies(projects);
+  p.setVerifierExits(1);
+  mkdirSync(join(projects, "herald--H-02"));
+  assert.throws(() => p.setVerifierExits(0), /Ticket's copy exists/);
 });

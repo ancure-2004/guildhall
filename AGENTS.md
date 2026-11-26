@@ -60,6 +60,8 @@ Built (Day 3, proved on a real agy Ticket 2026-11-26): write a Ticket file in th
 
 Built (Day 4, ticket 06): a Project's own `./setup` runs inside the Box in each new worktree before the Worker, and in the red-on-base checkout before its Seam tests; a failing or hung setup Blocks the Ticket with its last output lines and no further Attempt. The private setup command in `state/projects` is the fallback.
 
+Built (Day 4, ticket 07): only the Verifier starts a Project's app. The Runner reads the Project's `checks/servers.json` at the Ticket's base commit (never the worktree) and gives the Worker `GUILD_SERVERS`; the PreToolUse Rail denies a shell command that starts a listed server, for every Role. When a Worker exits, the Runner stops its leftover processes before the Ticket goes on. Details: `guild/README.md`.
+
 Not built yet (Day 4+). Tell the Master plainly when a plan depends on one:
 
 - **Reviewer and delivery:** the Reviewer Role file exists; no review step runs and no PR is opened, so a Ticket that passes the Gate stays held.

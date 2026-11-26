@@ -2,7 +2,9 @@
  * A Worker process under the Runner (day-3 ticket 08 follow-up). The Adapter runs in its own process group
  * (exec, detached), so its children go with it. While it runs, the Runner polls its Attempt's turn-stop
  * marker (turn-budget.ts): once the marker appears and the Worker has not exited within HARD_STOP_GRACE_MS,
- * its group is stopped (process-group.ts: SIGTERM, then SIGKILL 5 s later if anything is still alive).
+ * its group is stopped (process-group.ts: SIGTERM, then SIGKILL 5 s later if anything is still alive). When the
+ * Worker exits, its group is stopped too, so nothing it started outlives it (day-4 ticket 07; a process that
+ * escapes its group with setsid is the Box's job, ticket 14).
  * GUILD_HARD_STOP_GRACE_MS overrides the grace period, for tests only (the Worker never sees it: GUILD_* is
  * stripped). This module writes no records.
  */
@@ -54,6 +56,8 @@ export async function runWorker(file: string, cwd: string, env: NodeJS.ProcessEn
   const watches: Array<{ stop(): Promise<void> }> = [];
   const worker = await exec(file, [], cwd, env, {
     detached: true,
+    /** Stops whatever the Worker left running (a background server, say) the moment the Worker exits (day-4 ticket 07). */
+    stopGroupOnExit: true,
     log,
     onSpawn: (child) => watches.push(watchStop(stateDir, child)),
   });

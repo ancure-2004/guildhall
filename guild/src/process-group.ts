@@ -11,6 +11,9 @@ import type { ChildProcess } from "node:child_process";
 /** How long a group gets after SIGTERM before SIGKILL. */
 export const KILL_AFTER_MS = 5_000;
 
+/** How long after SIGKILL a stopped group is waited for to be gone. */
+const KILL_WAIT_MS = 2_000;
+
 /** How often a stopped group is checked for being gone. */
 const CHECK_MS = 100;
 
@@ -54,13 +57,19 @@ function groupAlive(pid: number): boolean {
   }
 }
 
-/** Stop a group: SIGTERM, then SIGKILL once KILL_AFTER_MS has passed with something of it still alive. */
+/**
+ * Stop a group: SIGTERM, then SIGKILL once KILL_AFTER_MS has passed with something of it still alive. The
+ * promise resolves once the group is gone (after SIGKILL too, for at most KILL_WAIT_MS more), so a caller that
+ * waits on it knows nothing of the group is still running.
+ */
 export async function stopGroup(pid: number): Promise<void> {
   signalGroup(pid, "SIGTERM");
   const deadline = Date.now() + KILL_AFTER_MS;
   while (groupAlive(pid)) {
     if (Date.now() >= deadline) {
       signalGroup(pid, "SIGKILL");
+      const reaped = Date.now() + KILL_WAIT_MS;
+      while (groupAlive(pid) && Date.now() < reaped) await new Promise((done) => setTimeout(done, CHECK_MS));
       return;
     }
     await new Promise((done) => setTimeout(done, CHECK_MS));

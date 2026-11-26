@@ -10,7 +10,7 @@ import { judgeWrite } from "./allowed-files.ts";
 import type { HookInput } from "./input.ts";
 import type { HookOutput } from "./index.ts";
 import { budgetDir, spentReason } from "../turn-budget.ts";
-import { readServers, startsServer } from "./servers.ts";
+import { parseServers, SERVERS_ENV, startsServer } from "./servers.ts";
 import { errorMessage } from "../errors.ts";
 import { shellCommand, writeTargets } from "./tool-call.ts";
 
@@ -66,18 +66,21 @@ function stateFolderRules(): Array<{ pattern: RegExp; reason: string }> {
 const SERVER_REASON = "the Verifier starts the app; run the tests instead";
 
 /**
- * The server-list rule (servers.ts): a command that starts one of the Project's servers is denied, and with a
- * malformed `checks/servers.json` every shell command is denied, naming the file (fail closed). Undefined = no denial.
+ * The server-list rule (servers.ts): the list is GUILD_SERVERS, which the Runner read at the Ticket's base commit;
+ * the worktree's checks/servers.json is never opened, so a Worker cannot change the answer. A command that starts
+ * one of the servers is denied. No GUILD_SERVERS means no list; a GUILD_SERVERS that is not valid denies every
+ * shell command (fail closed). Undefined = no denial.
  */
-function denyServerStart(projectDir: string | undefined, command: string): HookOutput | undefined {
-  if (projectDir === undefined) return undefined;
+function denyServerStart(command: string): HookOutput | undefined {
+  const value = process.env[SERVERS_ENV];
+  if (value === undefined || value === "") return undefined;
   let servers;
   try {
-    servers = readServers(projectDir);
+    servers = parseServers(value);
   } catch (err) {
     return { decision: "deny", reason: oneLine(errorMessage(err)) };
   }
-  return servers !== undefined && startsServer(command, servers) ? { decision: "deny", reason: SERVER_REASON } : undefined;
+  return startsServer(command, servers) ? { decision: "deny", reason: SERVER_REASON } : undefined;
 }
 
 const ALLOW: HookOutput = { decision: "allow" };
@@ -93,7 +96,7 @@ export function preToolUse(input: HookInput): HookOutput {
   if (!input.toolCall) return ALLOW;
   const command = shellCommand(input.toolCall);
   if (command !== undefined) {
-    const serverDeny = denyServerStart(input.projectDir, command);
+    const serverDeny = denyServerStart(command);
     if (serverDeny !== undefined) return serverDeny;
     const rules = [...DENIED_COMMANDS, { pattern: TURN_COUNTER, reason: TURN_REASON }, ...stateFolderRules()];
     const rule = rules.find((r) => r.pattern.test(command));

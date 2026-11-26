@@ -81,10 +81,14 @@ export function exec(file: string, args: string[], cwd: string, env: NodeJS.Proc
       fired = true;
       if (child.pid !== undefined) void stopGroup(child.pid);
     }, opts.timeoutMs);
+    /** The group stop started when the leader exits (stopGroupOnExit): the result waits for it, so nothing it left is still running. */
+    let stopped: Promise<void> | undefined;
     const finish = (result: Exec) => {
       clearTimeout(timer);
       if (group) untrackGroup(child);
-      done(fired && opts.timeoutMs !== undefined ? { ...result, timedOut: opts.timeoutMs } : result);
+      const out = fired && opts.timeoutMs !== undefined ? { ...result, timedOut: opts.timeoutMs } : result;
+      if (stopped === undefined) done(out);
+      else void stopped.then(() => done(out));
     };
     child.stdout?.setEncoding("utf8").on("data", (d: string) => {
       stdout = keepTail(stdout, d);
@@ -95,7 +99,7 @@ export function exec(file: string, args: string[], cwd: string, env: NodeJS.Proc
       opts.log?.(d);
     });
     child.on("exit", () => {
-      if (opts.stopGroupOnExit === true && child.pid !== undefined) void stopGroup(child.pid);
+      if (opts.stopGroupOnExit === true && child.pid !== undefined) stopped = stopGroup(child.pid);
     });
     child.on("error", (err) => finish({ status: null, signal: null, output: stdout + stderr, error: err.message }));
     child.on("close", (status, signal) => finish({ status, signal, output: stdout + stderr }));

@@ -33,3 +33,21 @@ test("a background process a Worker leaves behind is gone once the Worker exits,
     killLeftover(pidFile);
   }
 });
+
+test("a leftover that ignores SIGTERM and has closed its pipes is gone by the time the Worker step is over", async () => {
+  const t = setup();
+  await queue(t);
+  workerChanges(t, passingChange);
+  const pidFile = join(tempDir("guild-stub-trap-"), "leftover.pid");
+  t.env.STUB_BACKGROUND_TRAP = pidFile;
+
+  try {
+    const r = await runner(t);
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stdout, /H-02: Worker exited 0/);
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    assert.equal(alive(pid), false, "the leftover was stopped (SIGKILL after the grace period) before the Worker step ended");
+  } finally {
+    killLeftover(pidFile);
+  }
+});

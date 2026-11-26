@@ -21,6 +21,7 @@ import { appendLog, appendOutcome, attemptDir, closeLog, openWorkerLog, writeGat
 import { addWorktree, branchExists, inheritedEnv, mainCommit, runSetup } from "./runner-steps.ts";
 import { interrupted } from "./process-group.ts";
 import { runWorker } from "./runner-workers.ts";
+import { baseServers } from "./runner-servers.ts";
 import { raiseAlarmIfChanged, type Alarm } from "./runner-alarm.ts";
 import { errorMessage } from "./errors.ts";
 import { readTicket, type TicketHeader } from "./ticket.ts";
@@ -119,6 +120,8 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
   const perAttempt: AttemptRecord[] = [];
   for (let attempt = 1; ; attempt++) {
     say(`attempt ${attempt} of ${options.attempts}`);
+    const servers = await baseServers(projectDir, base);
+    if (servers.error !== undefined) return blocked(servers.error, verifierExits, attempt - 1, turns, perAttempt);
     const hooks = writeHooks(worktree);
     if (hooks !== undefined) return blocked(`worker hooks: ${hooks}`, verifierExits, attempt - 1, turns, perAttempt);
     const dir = attemptDir(id, attempt);
@@ -136,6 +139,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
       GUILD_ATTEMPT: String(attempt),
       GUILD_CONFIG: configFile(),
     };
+    if (servers.env !== undefined) env.GUILD_SERVERS = servers.env;
     if (failure) env.GUILD_GATE_REPORT = writeGateReport(id, attempt, gateReport(id, attempt - 1, failure));
     mkdirSync(join(dir, "state"), { recursive: true });
 

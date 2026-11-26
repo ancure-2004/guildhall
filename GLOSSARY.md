@@ -147,7 +147,7 @@ A restriction enforced by a hook or script rather than by written instructions.
 _Avoid_: rule, guideline
 
 **Server list**:
-The Project's `checks/servers.json`: the commands that start its app's servers, which only the Verifier may run; a Rail denies a Worker's shell command that starts one.
+The Project's `checks/servers.json` as it stands at the Ticket's base commit: the commands that start its app's servers, which only the Verifier may run; a Rail denies a Worker's shell command that starts one. A guard, not a sandbox.
 _Avoid_: blocklist, server config
 
 **Base standards**:

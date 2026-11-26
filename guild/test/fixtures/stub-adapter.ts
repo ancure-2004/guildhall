@@ -59,6 +59,13 @@ if (process.env.STUB_ENV_DIR) {
   }
 }
 
+/** STUB_BACKGROUND_TRAP=<file> leaves a `sh` that ignores SIGTERM, with its pipes closed, and a `sleep 1000` under it; its pid goes to <file>. */
+if (process.env.STUB_BACKGROUND_TRAP) {
+  const leftover = spawn("sh", ["-c", 'trap "" TERM; sleep 1000'], { stdio: "ignore" });
+  writeFileSync(process.env.STUB_BACKGROUND_TRAP, String(leftover.pid));
+  leftover.unref();
+}
+
 /** STUB_BACKGROUND=<file> leaves a `sleep 1000` running in the Worker's group (sharing its stdout) and writes its pid to <file>. */
 if (process.env.STUB_BACKGROUND) {
   const sleeper = spawn("sleep", ["1000"], { stdio: "inherit" });

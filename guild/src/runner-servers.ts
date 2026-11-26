@@ -6,14 +6,15 @@
  */
 import { errorMessage } from "./errors.ts";
 import { parseServers, SERVERS_CONFIG, SERVERS_MAX_BYTES } from "./hook/servers.ts";
-import { exec } from "./runner-steps.ts";
+import { trustedGitDir } from "./git-safe.ts";
+import { gitIn } from "./runner-steps.ts";
 
 /** What the Runner passes on: `env` is GUILD_SERVERS (absent when the base has no list), or `error` Blocks the Ticket. */
 export type BaseServers = { env?: string; error?: string };
 
 /** Git's stdout in `cwd`, exactly (not trimmed); undefined when git fails. */
 async function gitOutput(cwd: string, args: string[]): Promise<string | undefined> {
-  const r = await exec("git", args, cwd, process.env);
+  const r = await gitIn(cwd, trustedGitDir(cwd), args);
   return r.status === 0 && r.error === undefined ? r.output : undefined;
 }
 

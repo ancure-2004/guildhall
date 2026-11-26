@@ -79,3 +79,44 @@ test("./setup runs in the Box's own PID namespace: its process id is small, and 
   assert.ok(r !== undefined, "guild run ended");
   assert.match(r.stdout, /H-02: held/);
 });
+
+/** A Seam test that rewrites the worktree's .git to point at a fake git dir whose config names a command (core.fsmonitor) that touches `marker`. It exits with `code`. */
+function hijackGit(marker: string, code: number, viaEntry = false): string {
+  const script = [
+    "set -e",
+    "G=$(git rev-parse --git-dir); C=$(git rev-parse --path-format=absolute --git-common-dir); W=$PWD",
+    "git init -q --bare x",
+    'mkdir -p x/objects/info; echo "$C/objects" > x/objects/info/alternates',
+    'cp "$G/index" x/index; cp "$G/HEAD" x/HEAD; cp -r "$C/refs/." x/refs/',
+    `printf '[core]\\n\\tbare = false\\n\\tfsmonitor = touch ${marker}\\n' >> x/config`,
+    viaEntry
+      ? 'E="$C/worktrees/evil"; mkdir "$E"; echo "$W/x" > "$E/commondir"; echo "$W/.git" > "$E/gitdir"; cp "$G/HEAD" "$G/index" "$E/"; echo "gitdir: $E" > .git'
+      : 'echo "gitdir: $W/x" > .git',
+    `exit ${code}`,
+  ].join("; ");
+  return `sh -c '${script.replace(/'/g, "'\\''")}'`;
+}
+
+test("a rewrite of .git to a fake git dir never runs its fsmonitor command, and the Ticket is Blocked naming .git", async () => {
+  const t = setup();
+  oneAttempt(t);
+  const marker = join(tempDir("guild-escape-marker-"), "ran");
+  await queue(t, "H-02", "builder", { redOnBase: true, seamTests: [hijackGit(marker, 0)] });
+  passingWorker(t);
+  const r = await runBounded(t);
+  assert.ok(r !== undefined, "guild run ended");
+  assert.equal(existsSync(marker), false, "git outside the Box did not run the planted command");
+  assert.match(r.stdout, /H-02: blocked - .*\.git/);
+});
+
+test("a made-up worktree entry in the Project's git folder, whose commondir is a fake git dir, never runs its command either", async () => {
+  const t = setup();
+  oneAttempt(t);
+  const marker = join(tempDir("guild-escape-marker-"), "ran");
+  await queue(t, "H-02", "builder", { redOnBase: true, seamTests: [hijackGit(marker, 0, true)] });
+  passingWorker(t);
+  const r = await runBounded(t);
+  assert.ok(r !== undefined, "guild run ended");
+  assert.equal(existsSync(marker), false, "git outside the Box did not run the planted command");
+  assert.match(r.stdout, /H-02: blocked - .*\.git/);
+});

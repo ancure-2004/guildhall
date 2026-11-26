@@ -12,9 +12,9 @@
  * verification can never become a recorded pass.
  */
 import { appendFileSync, mkdirSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { stateDir } from "./state.ts";
+import { checkoutProblem, gitSync } from "./git-safe.ts";
 import { judgeWrite, NO_PROJECT_DIR, projectRoot } from "./hook/allowed-files.ts";
 import { capFindings, lintFile, readLintCommand } from "./hook/lint.ts";
 
@@ -26,6 +26,8 @@ export type GateRequest = {
   /** The commit the Worker's branch started from (GUILD_BASE); undefined when unset. */
   base: string | undefined;
   conversationId?: string;
+  /** The Project's real git folder (git-safe.ts trustedGitDir): when set, the checkout's .git must lead back to it before git runs there (the Runner sets it; the Worker's own Stop hook, inside the box, does not). */
+  trustedGitDir?: string;
 };
 
 /**
@@ -38,9 +40,9 @@ export type GateVerdict =
   | { status: "refused"; reason: string }
   | { status: "not checked"; reason: string };
 
-function git(cwd: string, args: string[]): { ok: boolean; out: string } {
-  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
-  return { ok: r.status === 0, out: r.stdout ?? "" };
+function git(cwd: string, args: string[], trusted: string | undefined): { ok: boolean; out: string } {
+  const r = gitSync(cwd, trusted, args);
+  return { ok: r.status === 0, out: r.stdout };
 }
 
 const nulList = (s: string) => s.split("\0").filter(Boolean);
@@ -50,10 +52,10 @@ const nulList = (s: string) => s.split("\0").filter(Boolean);
  * deleted, both sides of a rename, and untracked (not gitignored) files.
  * Paths are relative to `root`. Undefined when `base` is not a commit.
  */
-export function changedFiles(root: string, base: string): string[] | undefined {
-  if (!git(root, ["rev-parse", "--verify", "--quiet", `${base}^{commit}`]).ok) return undefined;
-  const diff = git(root, ["diff", "--name-only", "--no-renames", "-z", base, "--"]);
-  const untracked = git(root, ["ls-files", "--others", "--exclude-standard", "-z"]);
+export function changedFiles(root: string, base: string, trusted?: string): string[] | undefined {
+  if (!git(root, ["rev-parse", "--verify", "--quiet", `${base}^{commit}`], trusted).ok) return undefined;
+  const diff = git(root, ["diff", "--no-ext-diff", "--no-textconv", "--name-only", "--no-renames", "-z", base, "--"], trusted);
+  const untracked = git(root, ["ls-files", "--others", "--exclude-standard", "-z"], trusted);
   if (!diff.ok || !untracked.ok) return undefined;
   return [...new Set([...nulList(diff.out), ...nulList(untracked.out)])].sort();
 }
@@ -63,7 +65,9 @@ export function judgeCheckout(req: GateRequest): GateVerdict {
   const root = projectRoot(req.projectDir);
   if (!root) return { status: "not checked", reason: `${NO_PROJECT_DIR}, so the Gate can't see what the Worker changed; nothing passes` };
   if (!req.base) return { status: "not checked", reason: "GUILD_BASE is not set, so the Gate can't see what the Worker changed; nothing passes" };
-  const files = changedFiles(root, req.base);
+  const problem = req.trustedGitDir === undefined ? undefined : checkoutProblem(root, req.trustedGitDir);
+  if (problem !== undefined) return { status: "not checked", reason: `${problem}; nothing passes` };
+  const files = changedFiles(root, req.base, req.trustedGitDir);
   if (!files) return { status: "not checked", reason: `GUILD_BASE (${req.base}) is not a commit in ${root}, so the Gate can't see what the Worker changed; nothing passes` };
   const outside = files.filter((f) => !judgeWrite(req.role, join(root, f), root).allowed);
   if (outside.length > 0) {

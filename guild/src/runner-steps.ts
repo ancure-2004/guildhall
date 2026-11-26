@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { errorMessage } from "./errors.ts";
 import { asObject, readJson } from "./json.ts";
 import { reachableWithoutLinks } from "./regular-file.ts";
+import { safeGitCommand, trustedGitDir } from "./git-safe.ts";
 import { bwrapBinary, BWRAP_MISSING, boxedCommand, projectBinds } from "./sandbox.ts";
 import { interrupted, stopGroup, trackGroup, untrackGroup } from "./process-group.ts";
 import { stateDir } from "./state.ts";
@@ -140,9 +141,20 @@ export function reasonTail(output: string): string {
   return lastLines(output, REASON_LINES).slice(0, REASON_CHARS);
 }
 
-/** Git in `cwd`: stdout trimmed, or undefined when git fails. */
-async function git(cwd: string, args: string[]): Promise<string | undefined> {
-  const r = await exec("git", args, cwd, process.env);
+/**
+ * Git in `checkout`, outside the box, through the one door (git-safe.ts): `trusted` is the Project's real git folder
+ * (trustedGitDir); a checkout whose .git is not the one git wrote, or no trusted folder, is refused with the reason in `error`.
+ */
+export async function gitIn(checkout: string, trusted: string | undefined, args: string[]): Promise<Exec> {
+  if (trusted === undefined) return { status: null, signal: null, output: "", error: `${checkout}/.git is not the Project's git folder, so git is not run there` };
+  const command = safeGitCommand(checkout, trusted, args);
+  if ("refused" in command) return { status: null, signal: null, output: "", error: command.refused };
+  return exec(command.file, command.args, checkout, command.env);
+}
+
+/** Git in the Project's main clone: stdout trimmed, or undefined when git fails. */
+async function git(projectDir: string, args: string[]): Promise<string | undefined> {
+  const r = await gitIn(projectDir, trustedGitDir(projectDir), args);
   return r.status === 0 && r.error === undefined ? r.output.trim() : undefined;
 }
 
@@ -158,7 +170,7 @@ export async function branchExists(projectDir: string, branch: string): Promise<
 
 /** Make a branch from `main` in a new worktree. Returns git's error when that fails. */
 export async function addWorktree(projectDir: string, branch: string, worktree: string): Promise<string | undefined> {
-  const r = await exec("git", ["-C", projectDir, "worktree", "add", "-b", branch, worktree, "main"], projectDir, process.env);
+  const r = await gitIn(projectDir, trustedGitDir(projectDir), ["worktree", "add", "-b", branch, worktree, "main"]);
   return r.status === 0 && r.error === undefined ? undefined : `git worktree add failed: ${(r.output || r.error || howItEnded(r)).trim()}`;
 }
 

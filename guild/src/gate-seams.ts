@@ -13,7 +13,8 @@ import { join } from "node:path";
 import { changedFiles } from "./gate.ts";
 import { boxedCommand, type Bind } from "./sandbox.ts";
 import { copyIntoBaseCheckout, removeBaseFolder } from "./runner-state.ts";
-import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, runSetup } from "./runner-steps.ts";
+import { checkoutProblem } from "./git-safe.ts";
+import { exec, gateStepTimeoutMs, gitIn, howItEnded, inheritedEnv, runSetup } from "./runner-steps.ts";
 
 /** The step a Seam test that fails on the branch is reported at. */
 export const SEAM_STEP = "Seam tests";
@@ -33,6 +34,8 @@ export type SeamInput = {
   worktree: string;
   base: string;
   records: string;
+  /** The Project's real git folder (git-safe.ts trustedGitDir), which every git call outside the box checks the checkout against. */
+  trusted: string;
   binds: Bind[];
   seamTests: string[];
   redOnBase: boolean;
@@ -76,13 +79,13 @@ async function seamsOnBranch(input: SeamInput): Promise<SeamStep> {
  * since base, that exist in the worktree). Returns why it could not be made, or undefined.
  */
 async function makeBaseCheckout(input: SeamInput, checkout: string): Promise<string | undefined> {
-  const added = await exec("git", ["worktree", "add", "--detach", checkout, input.base], input.worktree, process.env);
+  const added = await gitIn(input.worktree, input.trusted, ["worktree", "add", "--detach", checkout, input.base]);
   if (added.status !== 0 || added.error !== undefined) {
     return `git worktree add failed: ${(added.output || added.error || howItEnded(added)).trim()}`;
   }
   const setup = await runSetup(input.project, checkout);
   if (setup !== undefined) return `project setup failed: ${setup}`;
-  const changed = changedFiles(input.worktree, input.base);
+  const changed = changedFiles(input.worktree, input.base, input.trusted);
   if (changed === undefined) return `cannot list the files the branch changed since ${input.base}`;
   for (const file of changed) if (isTestPath(file)) copyIntoBaseCheckout(input.worktree, checkout, file);
   return undefined;
@@ -90,9 +93,9 @@ async function makeBaseCheckout(input: SeamInput, checkout: string): Promise<str
 
 /** Remove the red-on-base checkout: git's worktree remove, then the folder if git left any, then the prune, so the worktree list is as it was. */
 async function removeBaseCheckout(input: SeamInput, checkout: string): Promise<void> {
-  await exec("git", ["worktree", "remove", "--force", checkout], input.worktree, process.env);
+  if (checkoutProblem(checkout, input.trusted) === undefined) await gitIn(input.worktree, input.trusted, ["worktree", "remove", "--force", checkout]);
   removeBaseFolder(checkout);
-  await exec("git", ["worktree", "prune"], input.worktree, process.env);
+  await gitIn(input.worktree, input.trusted, ["worktree", "prune"]);
 }
 
 /** Step 3: each Seam test fails on the base checkout; one that passes there fails the step, and the checkout is always removed. */

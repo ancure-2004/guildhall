@@ -11,6 +11,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { judgeCheckout } from "./gate.ts";
+import { trustedGitDir } from "./git-safe.ts";
 import { findSwitchedOffChecks } from "./gate-switched-off.ts";
 import { judgeSeams, RED_STEP, type SeamStep } from "./gate-seams.ts";
 import { bwrapBinary, BWRAP_MISSING, boxedCommand, gateBinds, type Bind } from "./sandbox.ts";
@@ -39,6 +40,8 @@ export type GateResult = { kind: "passed" } | { kind: "failed"; failure: Failure
 export type GateInput = {
   ticket: string;
   project: string;
+  /** The Project's main clone, whose git folder every git call outside the box is checked against (git-safe.ts). */
+  projectDir: string;
   role: string;
   worktree: string;
   base: string;
@@ -77,26 +80,28 @@ async function verify(input: GateInput, binds: Bind[], exits: number[], runNumbe
  * the Verifier queue and resolves with its release, taken before any step that runs Project code.
  */
 export async function runGate(input: GateInput, exits: number[], say: (line: string) => void, waitForVerifier: () => Promise<() => void>): Promise<GateResult> {
-  const verdict = judgeCheckout({ ticket: input.ticket, role: input.role, projectDir: input.worktree, base: input.base });
+  const trusted = trustedGitDir(input.projectDir);
+  if (trusted === undefined) return { kind: "blocked", reason: `${input.projectDir}/.git is not a folder, so the Gate cannot tell which git folder is the Project's; nothing passes` };
+  const verdict = judgeCheckout({ ticket: input.ticket, role: input.role, projectDir: input.worktree, base: input.base, trustedGitDir: trusted });
   if (verdict.status === "not checked") return { kind: "blocked", reason: verdict.reason };
   if (verdict.status === "refused") return { kind: "failed", failure: { step: SCOPE_STEP, reason: verdict.reason } };
-  const switched = findSwitchedOffChecks(input.worktree, input.base, input.role);
+  const switched = findSwitchedOffChecks(input.worktree, input.base, input.role, trusted);
   if (switched !== undefined) return { kind: "failed", failure: { step: SWITCHED_OFF_STEP, reason: switched } };
 
   const release = await waitForVerifier();
   try {
-    return await projectSteps(input, exits, say);
+    return await projectSteps(input, trusted, exits, say);
   } finally {
     release();
   }
 }
 
 /** The steps that run Project code, held inside the Verifier queue, each inside bwrap: the Seam steps, then ./verify. */
-async function projectSteps(input: GateInput, exits: number[], say: (line: string) => void): Promise<GateResult> {
+async function projectSteps(input: GateInput, trusted: string, exits: number[], say: (line: string) => void): Promise<GateResult> {
   if (bwrapBinary() === undefined) return { kind: "blocked", reason: BWRAP_MISSING };
   mkdirSync(input.evidence, { recursive: true });
   const binds = gateBinds(input.worktree, input.records);
-  const seams: SeamStep = await judgeSeams({ project: input.project, worktree: input.worktree, base: input.base, records: input.records, binds, seamTests: input.seamTests, redOnBase: input.redOnBase });
+  const seams: SeamStep = await judgeSeams({ project: input.project, worktree: input.worktree, base: input.base, records: input.records, trusted, binds, seamTests: input.seamTests, redOnBase: input.redOnBase });
   if (seams.status === "blocked") return { kind: "blocked", reason: seams.reason };
   if (seams.status === "failed") return { kind: "failed", failure: { step: seams.step, reason: seams.reason, output: seams.output } };
   if (!existsSync(join(input.worktree, "verify"))) return { kind: "blocked", reason: "the Project has no ./verify" };

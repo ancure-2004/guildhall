@@ -7,10 +7,12 @@
  * Ticket's state. This module writes no guild records: those go through runner-state.ts.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 import { errorMessage } from "./errors.ts";
 import { asObject, readJson } from "./json.ts";
+import { reachableWithoutLinks } from "./regular-file.ts";
+import { bwrapBinary, BWRAP_MISSING, boxedCommand } from "./sandbox.ts";
 import { interrupted, stopGroup, trackGroup, untrackGroup } from "./process-group.ts";
 import { stateDir } from "./state.ts";
 
@@ -108,6 +110,17 @@ export function howItEnded(e: Exec): string {
   return e.status !== null ? `exit ${e.status}` : `signal ${e.signal ?? "unknown"}`;
 }
 
+/** The last output lines a Blocked reason quotes, and how many characters it may take. */
+export const REASON_LINES = 5;
+export const REASON_CHARS = 300;
+
+/** The last `count` non-empty lines of `text`, joined on one line; "no output" when there are none. */
+export function lastLines(text: string, count: number): string {
+  const lines = text.split("\n").map((l) => l.trim()).filter((l) => l !== "");
+  if (lines.length === 0) return "no output";
+  return lines.slice(-count).join(" / ");
+}
+
 /** Git in `cwd`: stdout trimmed, or undefined when git fails. */
 async function git(cwd: string, args: string[]): Promise<string | undefined> {
   const r = await exec("git", args, cwd, process.env);
@@ -150,8 +163,41 @@ export function projectSetup(project: string): string[] | string {
   return setup;
 }
 
-/** Run one Project's setup command in the worktree. Returns why it failed, or undefined when it passed (or there is none). */
+/**
+ * The Project's own ./setup at its root, in `worktree`: "absent" when there is none, "refused" when the
+ * path exists but is a symlink or other non-regular file (never followed, regular-file.ts), else "present".
+ */
+function ownSetup(worktree: string): "absent" | "refused" | "present" {
+  try {
+    lstatSync(join(worktree, "setup"));
+  } catch {
+    return "absent";
+  }
+  return reachableWithoutLinks(worktree, "setup", true) ? "present" : "refused";
+}
+
+/**
+ * The Project's ./setup, run inside the box (ADR 0008) with the worktree as its only writable path, in its own group
+ * with the Gate step timeout. Returns why it failed (its exit or signal, or the timeout, then its last output lines), or
+ * undefined when it passed.
+ */
+async function runOwnSetup(worktree: string): Promise<string | undefined> {
+  if (bwrapBinary() === undefined) return BWRAP_MISSING;
+  const boxed = boxedCommand([join(worktree, "setup")], [{ source: worktree }], worktree, inheritedEnv());
+  const e = await exec(boxed.file, boxed.args, worktree, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs() });
+  if (e.status === 0 && e.error === undefined) return undefined;
+  const tail = lastLines(e.output, REASON_LINES).slice(0, REASON_CHARS);
+  return `./setup ${howItEnded(e)}: ${tail}`;
+}
+
+/**
+ * Run the Project's setup in the worktree: its own ./setup when it has one (boxed), else the private setup command from
+ * state/projects (unboxed, as before), else nothing. Returns why it failed, or undefined when it passed (or there is none).
+ */
 export async function runSetup(project: string, worktree: string): Promise<string | undefined> {
+  const own = ownSetup(worktree);
+  if (own === "refused") return "./setup is not a regular file, so it does not run";
+  if (own === "present") return runOwnSetup(worktree);
   const argv = projectSetup(project);
   if (typeof argv === "string") return argv;
   if (argv.length === 0) return undefined;

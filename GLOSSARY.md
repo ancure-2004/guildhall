@@ -68,6 +68,9 @@ _Avoid_: retry, run, iteration
 One entry of an outcome line's `perAttempt`, for one Attempt started: its number, the tool calls its Worker made, how it ended (the Gate step that failed, the Verifier exit, held, hard stop, alarm, interrupted) and the seconds it took. The entries add up to the Ticket's turns.
 _Avoid_: attempt log, step record
 
+**Project setup**:
+The setup a new worktree gets before its Worker starts, and the red-on-base checkout before its Seam tests: the Project's own `./setup` at its root, run inside the Box (ADR 0008); with none, the private setup command in `state/projects` (the fallback); with neither, nothing. A failing or hung setup Blocks the Ticket.
+
 **Turn budget**:
 How many tool calls one Worker may make in an Attempt: a warning at the soft limit, and at the hard stop every further call is refused and the Ticket is Blocked as too big, to be split into smaller Tickets.
 _Avoid_: step limit, quota

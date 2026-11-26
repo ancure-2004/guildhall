@@ -15,7 +15,7 @@ import { findSwitchedOffChecks } from "./gate-switched-off.ts";
 import { judgeSeams, RED_STEP, type SeamStep } from "./gate-seams.ts";
 import { bwrapBinary, BWRAP_MISSING, boxedCommand, gateBinds, type Bind } from "./sandbox.ts";
 import { appendLog, closeLog, openVerifyLog } from "./runner-state.ts";
-import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, type Exec } from "./runner-steps.ts";
+import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, lastLines, REASON_CHARS, REASON_LINES, type Exec } from "./runner-steps.ts";
 
 /** The step a scope or lint refusal fails an Attempt at. */
 export const SCOPE_STEP = "allowed files and lint";
@@ -48,10 +48,6 @@ export type GateInput = {
   redOnBase: boolean;
 };
 
-/** The Verifier's last lines a Blocked reason quotes, and how many characters it may take. */
-const REASON_LINES = 5;
-const REASON_CHARS = 300;
-
 /** The Gate report's Verifier output: its last lines, and at most this many characters (8 KB of ASCII). */
 const REPORT_LINES = 60;
 const REPORT_CHARS = 8 * 1024;
@@ -59,13 +55,6 @@ const REPORT_CHARS = 8 * 1024;
 /** A run that could not run: not exit 0 (passed) and not exit 1 (the Verifier ran and failed), or a signal. */
 function couldNotRun(e: Exec): boolean {
   return e.status !== 0 && e.status !== 1;
-}
-
-/** The last `count` non-empty lines of `text`, joined on one line; "no output" when there are none. */
-function lastLines(text: string, count: number): string {
-  const lines = text.split("\n").map((l) => l.trim()).filter((l) => l !== "");
-  if (lines.length === 0) return "no output";
-  return lines.slice(-count).join(" / ");
 }
 
 /** Run ./verify once in the worktree, inside bwrap with the Gate run's binds and the Evidence folder (the only step that may write it); its output streams to the Attempt's verify.log (a header, then a line with how it ended), and its exit code goes to `exits`. */

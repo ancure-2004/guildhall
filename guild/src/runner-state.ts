@@ -23,6 +23,9 @@ export type RunnerLive = {
 /** The Verifier queue's lock: the process (the Runner's pid), the Ticket holding the Verifier, and when it took it. */
 export type VerifierLock = { pid: number; ticket: string; since: string };
 
+/** One Attempt in an outcome line: its number, the tool calls its Worker made, how it ended (the Gate step that failed, "Verifier exit n", "held", "hard stop", "alarm", "interrupted", "adapter could not start", "gate blocked") and the seconds from its start to its end. */
+export type AttemptRecord = { attempt: number; turns: number; end: string; seconds: number };
+
 export type Outcome = {
   at: string;
   ticket: string;
@@ -35,6 +38,8 @@ export type Outcome = {
   verifierExits: number[];
   /** Tool calls the Workers made, summed over every Attempt (the turn budget). */
   turns: number;
+  /** One entry per Attempt started, in order; the turns add up to `turns`. */
+  perAttempt: AttemptRecord[];
   state: "held" | "blocked";
   reason: string;
 };

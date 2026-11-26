@@ -16,8 +16,8 @@ import { BLOCKED_HOLD, PASSED_HOLD, type Item } from "./backlog.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { startTicket, holdTicket } from "./tickets.ts";
 import { enterVerifierQueue } from "./runner-queue.ts";
-import { failureLine, gateReport, planningMiss, runGate, type Failure } from "./runner-gate.ts";
-import { appendLog, appendOutcome, attemptDir, closeLog, openWorkerLog, writeGateReport, writeRunnerLive, type RunnerLive } from "./runner-state.ts";
+import { failureLine, gateReport, planningMiss, runGate, VERIFIER_STEP, type Failure } from "./runner-gate.ts";
+import { appendLog, appendOutcome, attemptDir, closeLog, openWorkerLog, writeGateReport, writeRunnerLive, type AttemptRecord, type RunnerLive } from "./runner-state.ts";
 import { addWorktree, branchExists, inheritedEnv, mainCommit, runSetup } from "./runner-steps.ts";
 import { interrupted } from "./process-group.ts";
 import { runWorker } from "./runner-workers.ts";
@@ -37,8 +37,8 @@ export const STOPPED_REASON = "the Runner stopped while this Ticket was in fligh
 /** Added to a Blocked reason when every Attempt was a planning miss (red-on-base, or the Verifier after the Seam tests passed). */
 const PLANNING_FLAG = "; likely a planning mistake: check the Seam";
 
-/** How one Ticket ended: its state, the reason, every Verifier exit code in order, the Attempts started, and the turns its Workers used. */
-export type Finish = { state: "held" | "blocked"; reason: string; verifierExits: number[]; attempts: number; turns: number };
+/** How one Ticket ended: its state, the reason, every Verifier exit code in order, the Attempts started, the turns its Workers used, and each Attempt's record (perAttempt). */
+export type Finish = { state: "held" | "blocked"; reason: string; verifierExits: number[]; attempts: number; turns: number; perAttempt: AttemptRecord[] };
 
 /** The Ticket's role and model, once its file is read (empty when it never was). */
 export type Seen = { role: string; model: string };
@@ -46,8 +46,18 @@ export type Seen = { role: string; model: string };
 /** What one Ticket's run needs from the Runner: the Adapter, the Attempts per Ticket, the live state the Verifier queue lists waiting Tickets in, the run's tally and its fingerprint alarm. */
 export type RunOptions = { adapter: string; attempts: number; live: RunnerLive; tally: RunTally; alarm: Alarm };
 
-export const blocked = (reason: string, verifierExits: number[] = [], attempts = 0, turns = 0): Finish => ({ state: "blocked", reason, verifierExits, attempts, turns });
+export const blocked = (reason: string, verifierExits: number[] = [], attempts = 0, turns = 0, perAttempt: AttemptRecord[] = []): Finish => ({ state: "blocked", reason, verifierExits, attempts, turns, perAttempt });
 
+/** How an Attempt ends when the Gate failed it: the step, or "Verifier exit n" for the Verifier. */
+function failureEnd(failure: Failure): string {
+  return failure.step === VERIFIER_STEP ? `${VERIFIER_STEP} ${failure.reason}` : failure.step;
+}
+
+/** Close an Attempt's record: how it ended, and the seconds from its start (`started`, a Date.now()) to now. */
+function closeAttempt(record: AttemptRecord, started: number, end: string): void {
+  record.end = end;
+  record.seconds = Math.round((Date.now() - started) / 1000);
+}
 
 /** $GUILD_PROJECTS_DIR, else the Home's projects/. */
 function projectsDir(): string {
@@ -106,10 +116,11 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
   let failure: Failure | undefined;
   const planningMisses: boolean[] = [];
   let turns = 0;
+  const perAttempt: AttemptRecord[] = [];
   for (let attempt = 1; ; attempt++) {
     say(`attempt ${attempt} of ${options.attempts}`);
     const hooks = writeHooks(worktree);
-    if (hooks !== undefined) return blocked(`worker hooks: ${hooks}`, verifierExits, attempt - 1, turns);
+    if (hooks !== undefined) return blocked(`worker hooks: ${hooks}`, verifierExits, attempt - 1, turns, perAttempt);
     const dir = attemptDir(id, attempt);
     const env: NodeJS.ProcessEnv = {
       ...inheritedEnv(),
@@ -128,18 +139,34 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     if (failure) env.GUILD_GATE_REPORT = writeGateReport(id, attempt, gateReport(id, attempt - 1, failure));
     mkdirSync(join(dir, "state"), { recursive: true });
 
+    const record: AttemptRecord = { attempt, turns: 0, end: "", seconds: 0 };
+    perAttempt.push(record);
+    const started = Date.now();
     const log = openWorkerLog(id, attempt);
     const worker = await runWorker(options.adapter, worktree, env, join(dir, "state"), (text) => appendLog(log, text)).finally(() => closeLog(log));
     removeAgyState(join(dir, "gemini"));
     const budget = readTurns(join(dir, "state"));
+    record.turns = budget.used;
+    turns += budget.used;
     found.lastLog = interrupted() ? undefined : join(dir, "worker.log");
     const alarm = raiseAlarmIfChanged(options.alarm, id, say, "while this Worker ran");
-    if (alarm !== undefined) return blocked(alarm, verifierExits, attempt, turns + budget.used);
-    if (interrupted()) return blocked(STOPPED_REASON, verifierExits, attempt, turns);
-    if (worker.error !== undefined) return blocked(`the Adapter could not start: ${worker.error}`, verifierExits, attempt, turns);
+    if (alarm !== undefined) {
+      closeAttempt(record, started, "alarm");
+      return blocked(alarm, verifierExits, attempt, turns, perAttempt);
+    }
+    if (interrupted()) {
+      closeAttempt(record, started, "interrupted");
+      return blocked(STOPPED_REASON, verifierExits, attempt, turns, perAttempt);
+    }
+    if (worker.error !== undefined) {
+      closeAttempt(record, started, "adapter could not start");
+      return blocked(`the Adapter could not start: ${worker.error}`, verifierExits, attempt, turns, perAttempt);
+    }
     say(`Worker ${worker.status !== null ? `exited ${worker.status}` : `ended by ${worker.signal}`}`);
-    turns += budget.used;
-    if (budget.hardStopped) return blocked(`too big, split it: the Worker hit the ${turnBudget().turns.stop}-turn hard stop`, verifierExits, attempt, turns);
+    if (budget.hardStopped) {
+      closeAttempt(record, started, "hard stop");
+      return blocked(`too big, split it: the Worker hit the ${turnBudget().turns.stop}-turn hard stop`, verifierExits, attempt, turns, perAttempt);
+    }
 
     const evidence = join(evidenceDir(), id, `attempt-${attempt}`);
     const gate = await runGate(
@@ -148,15 +175,25 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
       say,
       () => enterVerifierQueue(id, options.live),
     );
-    if (interrupted()) return blocked(STOPPED_REASON, verifierExits, attempt, turns);
-    if (gate.kind === "passed") return { state: "held", reason: PASSED_NOTE, verifierExits, attempts: attempt, turns };
-    if (gate.kind === "blocked") return blocked(gate.reason, verifierExits, attempt, turns);
+    if (interrupted()) {
+      closeAttempt(record, started, "interrupted");
+      return blocked(STOPPED_REASON, verifierExits, attempt, turns, perAttempt);
+    }
+    if (gate.kind === "passed") {
+      closeAttempt(record, started, "held");
+      return { state: "held", reason: PASSED_NOTE, verifierExits, attempts: attempt, turns, perAttempt };
+    }
+    if (gate.kind === "blocked") {
+      closeAttempt(record, started, "gate blocked");
+      return blocked(gate.reason, verifierExits, attempt, turns, perAttempt);
+    }
     failure = gate.failure;
+    closeAttempt(record, started, failureEnd(failure));
     planningMisses.push(planningMiss(failure, header.seamTests));
     say(`attempt ${attempt} failed at ${failureLine(failure)}`);
     if (attempt === options.attempts) {
       const flag = planningMisses.every(Boolean) ? PLANNING_FLAG : "";
-      return blocked(`${options.attempts} Attempts failed; last: ${failureLine(failure)}; Evidence: ${homePath(evidence)}${flag}`, verifierExits, attempt, turns);
+      return blocked(`${options.attempts} Attempts failed; last: ${failureLine(failure)}; Evidence: ${homePath(evidence)}${flag}`, verifierExits, attempt, turns, perAttempt);
     }
   }
 }
@@ -184,6 +221,7 @@ export function recordEnd(item: Item, finish: Finish, seen: Seen): void {
       attempts: finish.attempts,
       verifierExits: finish.verifierExits,
       turns: finish.turns,
+      perAttempt: finish.perAttempt,
       state: finish.state,
       reason: finish.reason + failure,
     });
@@ -222,7 +260,11 @@ export async function runTicket(item: Item, options: RunOptions): Promise<void> 
   /** After an interrupt nothing is recorded: the Ticket stays in flight, and the next guild run Blocks it. */
   if (interrupted()) return;
   const alarm = raiseAlarmIfChanged(options.alarm, id, say, "while this Ticket ran");
-  if (alarm !== undefined && finish.state === "held") finish = blocked(alarm, finish.verifierExits, finish.attempts, finish.turns);
+  if (alarm !== undefined && finish.state === "held") {
+    const last = finish.perAttempt[finish.perAttempt.length - 1];
+    if (last !== undefined) last.end = "alarm";
+    finish = blocked(alarm, finish.verifierExits, finish.attempts, finish.turns, finish.perAttempt);
+  }
   tallyEnd(options.tally, finish.state);
   try {
     recordEnd(item, finish, seen);

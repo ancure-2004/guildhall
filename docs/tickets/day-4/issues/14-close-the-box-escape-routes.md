@@ -7,7 +7,7 @@
 
 **Blocked by:** 06, 07 (both change how boxed steps and Workers end)
 
-**Status:** ready-for-agent
+**Status:** ready-for-agent (all met but the manual agy run)
 
 **Model hint:** sonnet, checked by the Chief, plus a security review (the Master approved, 2026-11-26)
 
@@ -15,12 +15,26 @@
 
 **Seam:** `guild run` and the Gate against a fixture Project whose boxed code tries each escape: a `setsid` background loop that writes a file after its step ends, a rewritten `.git` with a fake config that names a command, reads of planted credential files in a temp HOME, a secret-named variable, and a Builder edit to `./verify` and `./setup`. Catches: each escape still working. Misses: escapes nobody has thought of (the security review looks for them; new ones become Checks).
 
-- [ ] A process a boxed step starts in its own session is gone when the step ends, and the file it would write later never appears
-- [ ] A process that leaves its group without a new session (`bash -m`, `setpgid`) is gone too when the step ends (ticket 07's security review)
-- [ ] A rewritten `.git` pointing at a fake config never runs its command: the Runner refuses the worktree (the Ticket is Blocked, naming the file) or runs git with command-running settings switched off
-- [ ] Planted `~/.npmrc`, `~/.pypirc`, cargo credentials and cloud SDK config are not readable in the Box
-- [ ] Variables named like `*_KEY`, `*_DSN` and `DATABASE_URL` do not reach boxed code
-- [ ] The private fallback setup command runs boxed
-- [ ] A Builder edit to the root `./verify` or `./setup` is refused by the Rail and by the Gate's scope check
+- [x] A process a boxed step starts in its own session is gone when the step ends, and the file it would write later never appears
+- [x] A process that leaves its group without a new session (`bash -m`, `setpgid`) is gone too when the step ends (ticket 07's security review)
+- [x] A rewritten `.git` pointing at a fake config never runs its command: the Runner refuses the worktree (the Ticket is Blocked, naming the file) or runs git with command-running settings switched off
+- [x] Planted `~/.npmrc`, `~/.pypirc`, cargo credentials and cloud SDK config are not readable in the Box
+- [x] Variables named like `*_KEY`, `*_DSN` and `DATABASE_URL` do not reach boxed code
+- [x] The private fallback setup command runs boxed
+- [x] A Builder edit to the root `./verify` or `./setup` is refused by the Rail and by the Gate's scope check
 - [ ] A real agy Worker still runs inside the changed Box (one manual run, noted in the Comments, since tests use the stub Adapter)
-- [ ] `npm test` passes
+- [x] `npm test` passes
+
+## Comments
+
+Done 2026-11-26 (Sonnet builder), except the manual agy run, which the Chief runs (tests use the stub Adapter; no real agy ran, to spare quota). What each escape route became:
+- Escaping processes: every box (`BOX_BASE` in `guild/src/sandbox.ts`) starts with `--unshare-pid`, so the step's first process is the namespace's init and everything it started, in any session or group (`setsid`, `bash -m`), ends with it. This covers the Gate steps, `./setup`, the private fallback setup and the Worker's Box (same `boxedCommand`); the fresh `/proc` was already bound. Tests: `guild/test/runner-box-escapes.test.ts`. Side effect: pids inside the Box are the Box's own, so the Verifier and `./setup` process tests now find their sleeper from the host (`sleeperAlive` in `runner-setup.ts`). A `setsid` leftover from `./setup` could not be shown red (it was ended some other way before the fix), so `./setup` has a PID-namespace test instead.
+- git outside the Box: one door, `guild/src/git-safe.ts`. The checkout's `.git` must be a regular file `gitdir:` pointing at `<Project git dir>/worktrees/<name>`, whose `commondir` leads back to the Project's git dir and whose `gitdir` leads back to that `.git` file (main clone: the real `.git` folder); otherwise the Ticket is Blocked naming the `.git` file. Every call runs with `core.fsmonitor`, `core.hooksPath`, `core.sshCommand` and others switched off by `-c`, no system or user config, and `--no-ext-diff --no-textconv`. All Runner and Gate git calls (gate.ts, gate-switched-off.ts, gate-seams.ts, runner-steps.ts, runner-servers.ts) go through it. Two tests, a rewritten `.git` and a made-up `worktrees/evil` entry; the first was red before the fix (the planted command ran).
+- Credentials: `~/.npmrc`, `~/.pypirc`, cargo credentials, `~/.config/gcloud` and `~/.azure` are hidden (with the existing list); `~/.gemini` and `~/.config/antigravity` are hidden in the Gate's boxes. The Worker's Box keeps `~/.config/antigravity` (agy's login needs it, FACTS [BW]) and gets its throwaway `~/.gemini`.
+- Environment: names with a whole word KEY or DSN, `DATABASE_URL` and `CONNECTION_STRING` are filtered.
+- The private fallback setup command runs boxed with the same binds as `./setup`.
+- Roles: the Builder and Check-maker deny the root `verify` and `setup`; the Verifier-keeper may edit root `verify`. Rail and Gate scope check both tested.
+
+Left for the Chief: the real agy Worker run in the changed Box. Found, not fixed: the Gate's lint step (`lintChanged` in `gate.ts`, `hook/lint.ts`) runs the Project's own lint command outside the Box, which is another route and wants its own Ticket.
+
+Full suite: 351 tests, 351 pass, 0 fail, 428 s (typecheck and lint clean).

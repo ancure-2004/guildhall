@@ -27,7 +27,7 @@ export function neutralRepo(): NeutralRepo {
   const run: NeutralRepo["run"] = (args, input) => {
     const command = safeGitCommand(dir, undefined, args);
     if ("refused" in command) return { status: 1, stdout: "" };
-    const r = spawnSync(command.file, command.args, { cwd: dir, env: command.env, input, encoding: "utf8", maxBuffer: MAX_GIT_OUTPUT });
+    const r = spawnSync(command.file, command.args, { cwd: dir, env: command.env, input, encoding: "utf8", maxBuffer: MAX_GIT_OUTPUT, timeout: 60_000, killSignal: "SIGKILL" });
     return { status: r.status, stdout: r.stdout ?? "" };
   };
   run(["init", "-q", "--template="]);

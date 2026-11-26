@@ -7,7 +7,7 @@
  * Ticket's state. This module writes no guild records: those go through runner-state.ts.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 import { errorMessage } from "./errors.ts";
 import { asObject, readJson } from "./json.ts";
@@ -199,6 +199,7 @@ export async function branchExists(projectDir: string, branch: string): Promise<
 export async function addCopy(projectDir: string, branch: string | undefined, base: string, copy: string): Promise<string | undefined> {
   const failed = (what: string, r: Exec) => `${what} failed: ${(r.output || r.error || howItEnded(r)).trim()}`;
   const ok = (r: Exec) => r.status === 0 && r.error === undefined;
+  if (lstatSync(copy, { throwIfNoEntry: false }) !== undefined) return `${copy} already exists (a link, a file or a folder), so nothing is cloned there`;
   const cloned = await gitIn(projectDir, trustedGitDir(projectDir), ["clone", "--quiet", "--no-checkout", "--no-hardlinks", "--", projectDir, copy]);
   if (!ok(cloned)) return failed("git clone", cloned);
   if (existsSync(join(copy, ".git", "objects", "info", "alternates"))) return `the copy ${copy} shares objects with another repo (alternates), so it is not used`;

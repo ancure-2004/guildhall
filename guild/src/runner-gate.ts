@@ -11,7 +11,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { judgeChangedFiles } from "./gate.ts";
-import { copyChanges } from "./copy-changes.ts";
+import { changesBetween, copyChanges, type CopyChanges } from "./copy-changes.ts";
 import { newHome, type StepHomes } from "./runner-home.ts";
 import { findSwitchedOffChecks } from "./gate-switched-off.ts";
 import { judgeSeams, RED_STEP, type SeamStep } from "./gate-seams.ts";
@@ -24,6 +24,9 @@ export const SCOPE_STEP = "allowed files and lint";
 
 /** The step a suppression, skipped test or lint config change fails an Attempt at. */
 export const SWITCHED_OFF_STEP = "no switching checks off";
+
+/** The step an Attempt fails at when a Gate step rewrote the Ticket's files (a Seam test, lint or ./verify, which run with the copy writable). */
+export const TAMPER_STEP = "Gate steps changed files";
 
 /** The step a Verifier exit 1 fails an Attempt at. */
 export const VERIFIER_STEP = "Verifier";
@@ -99,10 +102,24 @@ export async function runGate(input: GateInput, exits: number[], say: (line: str
 
   const release = await waitForVerifier();
   try {
-    return await projectSteps(input, changes.files, binds, exits, say);
+    const result = await projectSteps(input, changes.files, binds, exits, say);
+    return result.kind === "passed" ? unchangedSince(input, changes) : result;
   } finally {
     release();
   }
+}
+
+/**
+ * A passing Attempt, once more: the Ticket's copy was writable for the lint, the Seam tests and ./verify, so what the Gate judged
+ * first may have been rewritten since (a Seam test turning ./verify into `exit 0`, a file outside the Role). The copy is read
+ * again after the last step; any path whose fingerprint differs fails the Attempt.
+ */
+function unchangedSince(input: GateInput, before: CopyChanges): GateResult {
+  const after = copyChanges(input.projectDir, input.copy, input.base);
+  if (after === undefined) return { kind: "blocked", reason: `the Gate could not list what the Worker changed in ${input.copy} after its last step; nothing passes` };
+  const moved = changesBetween(before, after);
+  if (moved.length === 0) return { kind: "passed" };
+  return { kind: "failed", failure: { step: TAMPER_STEP, reason: `a Gate step changed the Ticket's files: ${moved.slice(0, 10).join(", ")}${moved.length > 10 ? `, and ${moved.length - 10} more` : ""}` } };
 }
 
 /** The steps that run Project code, held inside the Verifier queue, each inside bwrap: the Seam steps, then ./verify. */

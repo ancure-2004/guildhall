@@ -3,7 +3,7 @@
  * against a fixture Project and the stub Adapter. No network, no agy.
  */
 import { type ChildProcess } from "node:child_process";
-import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { HOME_ROOT } from "../src/home-root.ts";
@@ -124,6 +124,8 @@ export type FixtureProject = {
   git(...args: string[]): string;
   /** Run git in the fixture and report the outcome (hooks may refuse it), with extra env. */
   tryGit(args: string[], env?: Record<string, string>): { code: number | null; stdout: string; stderr: string };
+  /** Tell the fixture where Ticket copies are made (`<Project>--<ticket>` folders); setVerifierExits then throws once one exists. */
+  watchCopies(dir: string): void;
   /** Write a file (relative path), creating folders. Does not commit. */
   write(path: string, content: string): void;
   /** Set the fake Verifier's (`./verify`) exit codes, in turn, the last one repeating, by committing them to main (each Ticket's copy then counts its own runs). */
@@ -136,6 +138,7 @@ export type FixtureProject = {
  */
 export function createFixtureProject(opts: { files?: Record<string, string> } = {}): FixtureProject {
   const dir = tempDir("guild-fixture-");
+  let copiesIn: string | undefined;
   const tryGit: FixtureProject["tryGit"] = (args, env) => runGit(dir, args, env);
   const git = (...args: string[]) => {
     const r = tryGit(args);
@@ -159,7 +162,13 @@ export function createFixtureProject(opts: { files?: Record<string, string> } = 
     git,
     tryGit,
     write,
+    watchCopies: (dir) => {
+      copiesIn = dir;
+    },
     setVerifierExits: (...codes) => {
+      if (copiesIn !== undefined && readdirSync(copiesIn).some((name) => name.includes("--"))) {
+        throw new Error(`a Ticket's copy exists in ${copiesIn}: setVerifierExits must come before the run, or the copy never sees the new exit codes`);
+      }
       write(".fixture-verifier-exits", codes.map((c) => `${c}\n`).join(""));
       git("add", ".fixture-verifier-exits");
       git("commit", "-q", "-m", "fixture Verifier exit codes");

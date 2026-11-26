@@ -42,6 +42,10 @@ _Avoid_: container, jail, VM
 The folder `projects/<project>--<ticket>` where one Ticket's Workers work: a full clone of the Master's copy of the Project, sharing no file with it, on branch `guild/<ticket>` at the Ticket's base (`origin/main` after a fetch when the Master's copy has an `origin`, else its `main`). Only this folder is bound into the Ticket's Box, and the Gate decides what changed in it without trusting its git (ADR 0008). The Master's copy is the clone in `projects/<project>`.
 _Avoid_: worktree, checkout, workspace
 
+**Master's copy**:
+The Master's own clone of a Project, `projects/<project>`: the one place the Runner runs git outside a Box (through `git-safe.ts`), where it fetches `origin`, reads each Ticket's base and makes every Ticket's copy and red-on-base checkout from. No Box ever binds it.
+_Avoid_: main clone, upstream, origin (that is the remote)
+
 **Runner**:
 The script that starts Workers on Tickets, enforces concurrency, and records each outcome; it is not an agent.
 _Avoid_: supervisor, watcher, orchestrator

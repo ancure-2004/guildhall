@@ -14,6 +14,6 @@
 
 - [ ] The Ticket ends Ready with a PR whose body has every section of ticket 10, with screenshots showing in GitHub
 - [ ] The Reviewer's real output was parsed (its findings are in the outcome line)
-- [ ] After the Master merges, `guild today` shows it Landed and the worktree is gone
+- [ ] After the Master merges, `guild today` shows it Landed and the Ticket's copy is gone
 - [ ] No private word reached herald's public repo (the privacy check's record in the Evidence)
 - [ ] The Comments list each step's time and every problem found, each turned into a ticket or a Request

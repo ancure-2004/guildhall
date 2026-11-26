@@ -22,7 +22,7 @@ Orchestrators that keep a supervisor agent awake fix the first problem by burnin
 ```
 Master + Chief plan a feature  →  small Tickets with named Seams and locked checks
         ↓
-Runner (a script) starts up to N headless Workers, each in its own git worktree
+Runner (a script) starts up to N headless Workers, each in its own git copy of the Project (a clone)
         ↓
 Worker codes; lint runs on every edit; a turn budget stops oversized work early
         ↓

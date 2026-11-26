@@ -74,6 +74,6 @@ export function safeGitCommand(checkout: string, trusted: string | undefined, ar
 export function gitSync(checkout: string, trusted: string | undefined, args: string[], maxBuffer?: number): Pick<SpawnSyncReturns<string>, "status" | "stdout" | "stderr"> {
   const command = safeGitCommand(checkout, trusted, args);
   if ("refused" in command) return { status: 1, stdout: "", stderr: command.refused };
-  const r = spawnSync(command.file, command.args, { cwd: checkout, env: command.env, encoding: "utf8", maxBuffer });
+  const r = spawnSync(command.file, command.args, { cwd: checkout, env: command.env, encoding: "utf8", maxBuffer, timeout: 120_000, killSignal: "SIGKILL" });
   return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
 }

@@ -89,7 +89,7 @@ test("with red-on-base no, step 3 is skipped: a Seam test that also passes on th
   assert.equal(r.code, 0, r.stderr);
   assert.doesNotMatch(r.stdout, /red-on-base/);
   assert.match(r.stdout, /H-02: held - Gate passed; Reviewer and PR come on Day 4/);
-  assert.equal(existsSync(join(t.state, "runs", "H-02", "attempt-1", "base-checkout")), false);
+  assert.equal(existsSync(join(t.state, "runs", "H-02", "base-attempt-1")), false);
   const lines = outcomes(t);
   assert.equal(lines[0].state, "held");
   assert.deepEqual(lines[0].verifierExits, [0]);
@@ -112,7 +112,7 @@ test("three Attempts failing at red-on-base Block with the planning-mistake flag
   assert.equal(lines[0].attempts, 3);
 
   for (const n of [1, 2, 3]) {
-    assert.equal(existsSync(join(t.state, "runs", "H-02", `attempt-${n}`, "base-checkout")), false, `Attempt ${n} base checkout`);
+    assert.equal(existsSync(join(t.state, "runs", "H-02", `base-attempt-${n}`)), false, `Attempt ${n} base checkout`);
   }
   assert.deepEqual(worktreeLines(t).length, 1, worktreeLines(t).join("\n"));
   assert.ok(existsSync(join(t.projects, "herald--H-02", "tests", "check.sh")), "the Worker's copy is kept");
@@ -135,7 +135,7 @@ test("happy path: a test the Worker adds fails on the base and passes on the bra
   assert.equal(lines[0].attempts, 1);
   assert.deepEqual(lines[0].verifierExits, [0]);
 
-  assert.equal(existsSync(join(t.state, "runs", "H-02", "attempt-1", "base-checkout")), false);
+  assert.equal(existsSync(join(t.state, "runs", "H-02", "base-attempt-1")), false);
   assert.deepEqual(worktreeLines(t).length, 1, worktreeLines(t).join("\n"));
   const status = runSync("git", ["-C", join(t.projects, "herald--H-02"), "status", "--porcelain"], { encoding: "utf8" });
   assert.equal(status.stdout, "", "the Worker's copy is clean");

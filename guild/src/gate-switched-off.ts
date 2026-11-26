@@ -8,7 +8,7 @@
  */
 import { lstatSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { addedLines, baseText, type AddedLine, type CopyChanges } from "./copy-changes.ts";
+import { addedLines, baseText, READ_CAP, type AddedLine, type CopyChanges } from "./copy-changes.ts";
 import { reachableWithoutLinks } from "./regular-file.ts";
 
 /**
@@ -84,11 +84,13 @@ function ruffSettings(toml: string): string {
 
 /** A file's text as it is in the checkout: "" when absent, undefined when it exists but cannot be read. */
 function currentText(root: string, file: string): string | undefined {
+  let size: number;
   try {
-    lstatSync(join(root, file));
+    size = lstatSync(join(root, file)).size;
   } catch {
     return "";
   }
+  if (size > READ_CAP) return undefined;
   if (!reachableWithoutLinks(root, file, true)) return undefined;
   try {
     return readFileSync(join(root, file), "utf8");

@@ -3,7 +3,7 @@
  * runner.json (live state while `guild run` works), outcomes.jsonl (one line per
  * finished Ticket), verifier-queue.json (the lock the Verifier queue holds, runner-queue.ts),
  * each Attempt's worker.log (streamed as the Worker writes) and gate-report.md under state/runs/, the copies
- * a red-on-base checkout gets (base-checkout), and its verify.log under evidence/. Status reads for `guild today` are in runner-status.ts.
+ * a red-on-base checkout gets (`runs/<ticket>/base-attempt-<n>`), and its verify.log under evidence/. Status reads for `guild today` are in runner-status.ts.
  */
 import { appendFileSync, closeSync, copyFileSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -170,7 +170,7 @@ export function writeGateReport(ticket: string, attempt: number, text: string): 
   return file;
 }
 
-/** Copy one regular file the branch changed into the red-on-base checkout (base-checkout), at the same relative path; false, and nothing copied, when the path reaches a symlink or a non-regular file (regular-file.ts). */
+/** Copy one regular file the branch changed into the red-on-base checkout (`runs/<ticket>/base-attempt-<n>`), at the same relative path; false, and nothing copied, when the path reaches a symlink or a non-regular file (regular-file.ts). */
 export function copyIntoBaseCheckout(copy: string, checkout: string, rel: string): boolean {
   if (!reachableWithoutLinks(copy, rel, true) || !reachableWithoutLinks(checkout, rel, false)) return false;
   mkdirSync(dirname(join(checkout, rel)), { recursive: true });

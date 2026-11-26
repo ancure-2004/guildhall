@@ -235,7 +235,7 @@ test("red-on-base: a ./setup that fails in the base checkout ends the Gate with 
   passingWorker(t);
   commitSetup(t, [
     "#!/bin/sh",
-    'case "$(pwd -P)" in */base-checkout) echo "base setup broke" >&2; exit 6;; esac',
+    'case "$(pwd -P)" in */base-attempt-*) echo "base setup broke" >&2; exit 6;; esac',
     "echo ran > setup-marker",
     "",
   ].join("\n"));
@@ -252,7 +252,7 @@ test("red-on-base: a ./setup that hangs in the base checkout is stopped at the G
   passingWorker(t);
   commitSetup(t, [
     "#!/bin/sh",
-    'case "$(pwd -P)" in */base-checkout) echo "base setup hangs"; sleep 30;; esac',
+    'case "$(pwd -P)" in */base-attempt-*) echo "base setup hangs"; sleep 30;; esac',
     "echo ran > setup-marker",
     "",
   ].join("\n"));

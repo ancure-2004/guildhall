@@ -5,11 +5,10 @@
  * attempts inside the Worker's Box (STUB_BOXED_CMD).
  */
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { commitOnOrigin, queue, setup, withOrigin, workerChanges, passingChange, type Run } from "./runner-setup.ts";
-import { oneAttempt, passingWorker, runBounded } from "./runner-box-helpers.ts";
+import { oneAttempt, passingWorker, runBounded, snapshot } from "./runner-box-helpers.ts";
 import { test, tempDir } from "./harness.ts";
 
 /** The Ticket's copy of the fixture Project. */
@@ -20,20 +19,6 @@ async function ended(t: Run) {
   const r = await runBounded(t);
   assert.ok(r !== undefined, "guild run ended");
   return r;
-}
-
-/** Every file under `dir` (recursive, no links followed) as path -> sha256 of its content. */
-function snapshot(dir: string): Map<string, string> {
-  const seen = new Map<string, string>();
-  const walk = (at: string) => {
-    for (const entry of readdirSync(at, { withFileTypes: true })) {
-      const path = join(at, entry.name);
-      if (entry.isDirectory()) walk(path);
-      else if (entry.isFile()) seen.set(relative(dir, path), createHash("sha256").update(readFileSync(path)).digest("hex"));
-    }
-  };
-  walk(dir);
-  return seen;
 }
 
 /** What a fetch from the remote may change in the Master's copy: its remote-tracking refs and the fetch's own records. */

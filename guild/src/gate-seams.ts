@@ -1,15 +1,16 @@
 /**
  * The Gate's Seam steps (ADR 0007; docs/tickets/day-3 ticket 06). Step 2 runs each Seam test
  * command on the branch in the Ticket's copy; each must exit 0. Step 3, only when red-on-base is yes,
- * makes a temporary checkout of the base commit under the Attempt's records folder, runs the
+ * makes a temporary checkout of the base commit, runs the
  * Project's setup there (runner-steps.ts runSetup: its own ./setup, boxed, else the private fallback), copies in the branch's test files, and runs the same commands:
- * each must fail. The checkout is removed afterwards, pass or fail. It is a temporary folder in
- * the Attempt's records rather than the system temp dir, so it sits on the Home's disk beside the
- * Attempt's other records and is never left behind by a shared temp folder. File copies and the
+ * each must fail. The checkout is removed afterwards, pass or fail. It is `<state>/runs/<ticket>/base-<attempt>`, beside the
+ * Attempt's records and never inside them or any other folder a box can write (a box could plant a link there that the Runner
+ * would then clone through); a path where anything already exists, link or not, is refused and left alone. File copies and the
  * removal go through runner-state.ts (the one writer). A symlink or other non-regular file is never copied (regular-file.ts). These steps run Project code, so the Gate
  * calls them inside the Verifier queue (runner-queue.ts).
  */
-import { join } from "node:path";
+import { lstatSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { boxedCommand, type Bind } from "./sandbox.ts";
 import { copyIntoBaseCheckout, removeBaseFolder } from "./runner-state.ts";
 import { newHome, type StepHomes } from "./runner-home.ts";
@@ -42,8 +43,10 @@ export type SeamInput = {
   redOnBase: boolean;
 };
 
-/** The folder name of the red-on-base checkout inside the Attempt's records. */
-const BASE_CHECKOUT = "base-checkout";
+/** Where the red-on-base checkout goes: beside the Attempt's records folder (`attempt-1` gives `base-attempt-1`), outside every bind a box has but its own. */
+function baseCheckoutPath(records: string): string {
+  return join(dirname(records), `base-${basename(records)}`);
+}
 
 /**
  * A test by its place or name: under a test, tests or __tests__ folder, or named test_*.py, *_test.py,
@@ -89,25 +92,21 @@ async function makeBaseCheckout(input: SeamInput, checkout: string): Promise<str
   return undefined;
 }
 
-/** Remove the red-on-base checkout's folder: it is a clone of its own, so nothing in the Master's copy refers to it. */
-function removeBaseCheckout(checkout: string): void {
-  removeBaseFolder(checkout);
-}
-
-/** Step 3: each Seam test fails on the base checkout; one that passes there fails the step, and the checkout is always removed. */
+/** Step 3: each Seam test fails on the base checkout; one that passes there fails the step, and the checkout the Runner made is always removed (one that was already there is left alone). */
 async function redOnBase(input: SeamInput): Promise<SeamStep> {
-  const checkout = join(input.records, BASE_CHECKOUT);
+  const checkout = baseCheckoutPath(input.records);
+  const existed = lstatSync(checkout, { throwIfNoEntry: false }) !== undefined;
   try {
     const notMade = await makeBaseCheckout(input, checkout);
     if (notMade !== undefined) return { status: "blocked", reason: `the base checkout for red-on-base could not be made: ${notMade}` };
     for (const command of input.seamTests) {
-      if ((await runCommand(command, checkout, input.binds, input.homes)).status === 0) {
+      if ((await runCommand(command, checkout, [...input.binds, { source: checkout }], input.homes)).status === 0) {
         return { status: "failed", step: RED_STEP, reason: `\`${command}\` passes on the old code, so it doesn't catch the problem; fix the test` };
       }
     }
     return { status: "passed" };
   } finally {
-    removeBaseCheckout(checkout);
+    if (!existed) removeBaseFolder(checkout);
   }
 }
 

@@ -5,10 +5,10 @@
  * Real bwrap and the Runner, against a fixture Project.
  */
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { queue, runner, setup, type Run } from "./runner-setup.ts";
-import { oneAttempt, passingWorker, runBounded } from "./runner-box-helpers.ts";
+import { oneAttempt, passingWorker, runBounded, snapshot } from "./runner-box-helpers.ts";
 import { createFixtureProject, makeDiff, tempDir, test } from "./harness.ts";
 
 /** How long a leftover process sleeps before it would write its file; the test waits longer than this. */
@@ -182,8 +182,7 @@ test("a rewritten .git whose commondir leads to another repo: both Attempts run,
   writeFileSync(config, JSON.stringify({ workers: 1, attempts: 2 }));
   t.env.GUILD_CONFIG = config;
   const other = createFixtureProject({ files: { "b.txt": "b\n" } });
-  const exclude = join(other.dir, ".git", "info", "exclude");
-  const before = readFileSync(exclude, "utf8");
+  const before = snapshot(join(other.dir, ".git"));
   const script = [
     "set -e",
     "W=$PWD; G=$(git rev-parse --git-dir)",
@@ -198,7 +197,7 @@ test("a rewritten .git whose commondir leads to another repo: both Attempts run,
   assert.ok(r !== undefined, "guild run ended");
   assert.equal(r.stdout.split("\n").filter((l) => l.includes("Worker exited")).length, 2, "Attempt 2 ran a Worker too: nothing outside the Box trusts the copy's .git");
   assert.match(r.stdout, /H-02: blocked - 2 Attempts failed/);
-  assert.equal(readFileSync(exclude, "utf8"), before, "the other repo's info/exclude was not written");
+  assert.deepEqual([...snapshot(join(other.dir, ".git"))], [...before], "nothing in the other repo's .git (refs, objects, config, info) changed");
 });
 
 test("variables named like *_PAT, *_COOKIE, *_SESSION, npm_config__auth and NPM_TOKEN do not reach a Seam test", async () => {

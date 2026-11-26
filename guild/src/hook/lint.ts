@@ -7,7 +7,7 @@
  * argv, no shell; `{file}` becomes the file's path relative to the Project
  * root, and the command runs there. Exit 0 = clean. Any other exit = findings
  * on stdout/stderr, one per line, ideally `file:line: message`.
- * The command is NEVER read from the worktree, which a Worker can change from
+ * The command is NEVER read from the Ticket's copy, which a Worker can change from
  * the shell (and linters load code from their config): the Runner reads
  * `checks/lint.json` at the Ticket's base commit (runner-lint.ts) and passes it
  * as GUILD_LINT, one line of JSON. No GUILD_LINT means the Project has no per-edit

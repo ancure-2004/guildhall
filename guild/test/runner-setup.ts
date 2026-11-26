@@ -38,6 +38,7 @@ export function setup(): Run {
   mkdirSync(diffs, { recursive: true });
   const fixture = createFixtureProject({ files: { "src/a.ts": "export const a = 1;\n" } });
   symlinkSync(fixture.dir, join(projects, "herald"));
+  fixture.watchCopies(projects);
   const machinery = join(root, "machinery");
   for (const file of MACHINERY_FILES) {
     mkdirSync(dirname(join(machinery, file)), { recursive: true });

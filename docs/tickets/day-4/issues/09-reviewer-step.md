@@ -7,7 +7,7 @@
 
 The Builder's final message gains a "PR summary" section (Matt's smallest-picture rule: a diff sketch, call tree, file tree or pseudocode), which the Builder Role and Playbooks ask for. The outcome log records the Reviewer's must-fix count per round and its model. Until ticket 10, a Ticket that passes review stays held as today.
 
-**Blocked by:** 05, 08
+**Blocked by:** 05, 08, 16
 
 **Status:** ready-for-agent
 

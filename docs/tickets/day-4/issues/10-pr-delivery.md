@@ -8,7 +8,7 @@
 5. **Reviewer suggestions** as notes.
 6. **The local Evidence path.**
 
-Before anything leaves the machine, the privacy check runs over the diff and the PR body; a private word Blocks the Ticket and nothing is pushed. Then the Ticket is Ready with the PR link in the Backlog and the outcome log, and the Runner deletes the worktree (the branch is on GitHub). The Ticket header gains `door: one-way | two-way` (required) and `visual: yes | no` (default no). The Runner never merges.
+Before anything leaves the machine, the privacy check runs over the diff and the PR body; a private word Blocks the Ticket and nothing is pushed. Then the Ticket is Ready with the PR link in the Backlog and the outcome log, and the Runner deletes the worktree (the branch is on GitHub). The Ticket header gains `door: one-way | two-way` (required) and `visual: yes | no` (default no). The Runner never merges. The push never trusts the Ticket's copy's own git config: the URL, refspec and settings that could run commands are given on the command line (ticket 16).
 
 **Blocked by:** 09
 

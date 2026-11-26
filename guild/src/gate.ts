@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { stateDir } from "./state.ts";
 import { checkoutProblem, gitSync } from "./git-safe.ts";
 import { judgeWrite, NO_PROJECT_DIR, projectRoot } from "./hook/allowed-files.ts";
-import { capFindings, lintFile, readLintCommand } from "./hook/lint.ts";
+import { capFindings, lintCommandFromEnv, lintFile, type LintBox } from "./hook/lint.ts";
 
 export type GateRequest = {
   ticket: string;
@@ -28,6 +28,8 @@ export type GateRequest = {
   conversationId?: string;
   /** The Project's real git folder (git-safe.ts trustedGitDir): when set, the checkout's .git must lead back to it before git runs there (the Runner sets it; the Worker's own Stop hook, inside the box, does not). */
   trustedGitDir?: string;
+  /** The lint command and the box it runs in, when the Runner judges (it read the command at the base commit, runner-lint.ts); absent for the Worker's own Stop hook, which uses GUILD_LINT inside the Worker's box. */
+  lint?: { command: string[]; box: LintBox } | "none";
 };
 
 /**
@@ -77,7 +79,7 @@ export function judgeCheckout(req: GateRequest): GateVerdict {
       reason: `the Gate refused: you changed files outside ${who}: ${outside.join(", ")}; undo those changes (git checkout ${req.base} -- <file>, or delete a new file) and stop again`,
     };
   }
-  const findings = lintChanged(root, files);
+  const findings = lintChanged(root, files, req.lint);
   if (findings.length === 0) return { status: "gate requested" };
   return { status: "refused", reason: `the Gate refused: lint findings in files you changed; fix them and stop again: ${capFindings(findings).join("; ")}` };
 }
@@ -87,10 +89,11 @@ export function judgeCheckout(req: GateRequest): GateVerdict {
  * with the Project's per-edit lint. Findings saved for a later model call may
  * never have been delivered, or were ignored; this is the last chance.
  */
-function lintChanged(root: string, files: string[]): string[] {
-  const command = readLintCommand(root);
+function lintChanged(root: string, files: string[], lint: GateRequest["lint"]): string[] {
+  if (lint === "none") return [];
+  const command = lint?.command ?? lintCommandFromEnv();
   if (!command) return [];
-  return files.flatMap((file) => lintFile(command, root, file));
+  return files.flatMap((file) => lintFile(command, root, file, lint?.box));
 }
 
 export function requestGate(req: GateRequest): GateVerdict {

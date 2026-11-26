@@ -23,6 +23,7 @@ import { checkoutProblem, trustedGitDir } from "./git-safe.ts";
 import { addWorktree, branchExists, inheritedEnv, mainCommit, runSetup } from "./runner-steps.ts";
 import { interrupted } from "./process-group.ts";
 import { runWorker } from "./runner-workers.ts";
+import { baseLint } from "./runner-lint.ts";
 import { baseServers } from "./runner-servers.ts";
 import { raiseAlarmIfChanged, type Alarm } from "./runner-alarm.ts";
 import { errorMessage } from "./errors.ts";
@@ -128,6 +129,8 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     const tampered = checkoutProblem(worktree, trusted);
     if (tampered !== undefined) return blocked(`${tampered}; no Worker starts`, verifierExits, attempt - 1, turns, perAttempt);
     const servers = await baseServers(projectDir, base);
+    const lint = await baseLint(projectDir, base);
+    if (lint.error !== undefined) return blocked(lint.error, verifierExits, attempt - 1, turns, perAttempt);
     if (servers.error !== undefined) return blocked(servers.error, verifierExits, attempt - 1, turns, perAttempt);
     const hooks = writeHooks(worktree, trusted);
     if (hooks !== undefined) return blocked(`worker hooks: ${hooks}`, verifierExits, attempt - 1, turns, perAttempt);
@@ -148,6 +151,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
       GUILD_CONFIG: configFile(),
     };
     if (servers.env !== undefined) env.GUILD_SERVERS = servers.env;
+    if (lint.env !== undefined) env.GUILD_LINT = lint.env;
     if (failure) env.GUILD_GATE_REPORT = writeGateReport(id, attempt, gateReport(id, attempt - 1, failure));
     mkdirSync(join(dir, "state"), { recursive: true });
 
@@ -182,7 +186,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
 
     const evidence = join(evidenceDir(), id, `attempt-${attempt}`);
     const gate = await runGate(
-      { ticket: id, project: header.project, projectDir, home, role: header.role, worktree, base, evidence, records: dir, seamTests: header.seamTests, redOnBase: header.redOnBase },
+      { ticket: id, project: header.project, projectDir, home, lint: lint.command, role: header.role, worktree, base, evidence, records: dir, seamTests: header.seamTests, redOnBase: header.redOnBase },
       verifierExits,
       say,
       () => enterVerifierQueue(id, options.live),

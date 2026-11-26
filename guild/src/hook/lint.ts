@@ -1,44 +1,77 @@
 /**
  * The Project's own per-edit lint, shared by PostToolUse (lints each edited
- * file) and PostInvocation (lints each noted file again before delivering).
- * The lint command lives in the Project at `checks/lint.json` (a Check, so
- * only Check-maker Tickets may change it):
+ * file), PostInvocation (lints each noted file again before delivering) and the
+ * Gate (lintChanged). The lint command lives in the Project at `checks/lint.json`
+ * (a Check, so only Check-maker Tickets may change it):
  *   { "command": ["npx", "eslint", "--format", "unix", "{file}"] }
  * argv, no shell; `{file}` becomes the file's path relative to the Project
  * root, and the command runs there. Exit 0 = clean. Any other exit = findings
  * on stdout/stderr, one per line, ideally `file:line: message`.
- * No `checks/lint.json` means the Project has no per-edit lint.
+ * The command is NEVER read from the worktree, which a Worker can change from
+ * the shell (and linters load code from their config): the Runner reads
+ * `checks/lint.json` at the Ticket's base commit (runner-lint.ts) and passes it
+ * as GUILD_LINT, one line of JSON. No GUILD_LINT means the Project has no per-edit
+ * lint. The command runs inside the box (day-4 ticket 15): a hook of a Worker is
+ * already inside the Worker's box (GUILD_IN_BOX), any other caller starts one.
  */
 import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, sep } from "node:path";
-import { asObject, readJson } from "../json.ts";
+import { errorMessage } from "../errors.ts";
+import { bwrapBinary, BWRAP_MISSING, boxedCommand, type Bind } from "../sandbox.ts";
 
 export const LINT_CONFIG = "checks/lint.json";
+/** The environment name the Runner passes the lint command in. */
+export const LINT_ENV = "GUILD_LINT";
+/** The most bytes of a lint config the Runner reads at the base commit. */
+export const LINT_MAX_BYTES = 16 * 1024;
 /** Under agy's default 30 s hook timeout. */
 const LINT_TIMEOUT_MS = 20_000;
 
-/** The Project's lint command, or undefined when it has none. Throws on a malformed config. */
-export function readLintCommand(root: string): string[] | undefined {
-  const path = join(root, LINT_CONFIG);
-  if (!existsSync(path)) return undefined;
-  const command = asObject(readJson(path))?.command;
+/** Parse a lint config's text (or GUILD_LINT). Throws with a one-line reason naming the file when it is not valid. */
+export function parseLint(text: string): string[] {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (err) {
+    throw new Error(`${LINT_CONFIG} is not valid JSON (${errorMessage(err).split("\n")[0]})`, { cause: err });
+  }
+  const command = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>).command : undefined;
   if (!Array.isArray(command) || command.length === 0 || !command.every((a): a is string => typeof a === "string")) {
     throw new Error(`${LINT_CONFIG}: "command" must be a non-empty array of strings`);
   }
   return command;
 }
 
+/** The lint command the Runner passed (GUILD_LINT, one line of JSON), or undefined when there is none or it is not valid (said on stderr). */
+export function lintCommandFromEnv(): string[] | undefined {
+  const text = process.env[LINT_ENV];
+  if (text === undefined || text === "") return undefined;
+  try {
+    return parseLint(text);
+  } catch (err) {
+    console.error(`guild hook: ${LINT_ENV} is not valid (${errorMessage(err)}); nothing was linted`);
+    return undefined;
+  }
+}
+
+/** How the Gate runs the lint command inside a box: the binds and the throwaway home of its other Project-code steps. */
+export type LintBox = { binds: Bind[]; home: string };
+
 /**
  * Lint one Project file (relative, `/`-separated) as it is now; returns its
  * findings, one short line each, paths relative to the Project. A file that
  * no longer exists has nothing left to fix: no findings.
  */
-export function lintFile(command: string[], root: string, file: string): string[] {
+export function lintFile(command: string[], root: string, file: string, box?: LintBox): string[] {
   if (!existsSync(join(root, file))) return [];
-  const [bin = "", ...args] = command.map((a) => a.replaceAll("{file}", file));
-  const r = spawnSync(bin, args, { cwd: root, encoding: "utf8", timeout: LINT_TIMEOUT_MS });
+  const argv = command.map((a) => a.replaceAll("{file}", file));
+  const inBox = process.env.GUILD_IN_BOX === "1";
+  if (!inBox && bwrapBinary() === undefined) return [`${file}: lint could not run (${BWRAP_MISSING})`];
+  const run = inBox ? { file: argv[0] ?? "", args: argv.slice(1), env: process.env } : boxedCommand(argv, box?.binds ?? [{ source: root }], root, process.env, box === undefined ? { emptyHome: true } : { home: box.home });
+  const r = spawnSync(run.file, run.args, { cwd: root, env: run.env, encoding: "utf8", timeout: LINT_TIMEOUT_MS });
   if (r.error) return [`${file}: lint could not run (${command[0]}: ${r.error.message})`];
+  if (!inBox && r.status !== 0 && /^bwrap: execvp /m.test(r.stderr)) return [`${file}: lint could not run (${command[0]}: ${r.stderr.trim().split("\n")[0]})`];
   if (r.status === 0) return [];
   const lines = `${r.stdout}\n${r.stderr}`
     .split("\n")

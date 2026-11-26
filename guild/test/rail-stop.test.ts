@@ -15,6 +15,8 @@ const FAKE_LINT = `#!/bin/sh
 grep -n TODO "$1" | cut -d: -f1 | while read -r n; do echo "$1:$n: no TODOs left in code"; done | grep . && exit 1
 exit 0
 `;
+/** The lint command the Runner would pass the Worker as GUILD_LINT (it reads `checks/lint.json` at the base commit). */
+const LINT = JSON.stringify({ command: ["sh", "checks/fake-lint.sh", "{file}"] });
 /** A Project with a per-edit lint (`checks/lint.json`), for the Gate's lint check. */
 const linted = createFixtureProject({
   files: {
@@ -44,6 +46,8 @@ type StopOptions = {
   /** GUILD_BASE; defaults to the fixture's base commit. "" stands for unset. */
   base?: string;
   role?: string;
+  /** GUILD_LINT; none by default. */
+  lint?: string;
   payload?: Record<string, unknown>;
   rawInput?: string;
 };
@@ -77,6 +81,7 @@ async function stop(opts: StopOptions = {}) {
       GUILD_ROLE: opts.role ?? "builder",
       GUILD_BASE: opts.base ?? project.baseSha,
       GUILD_PROJECT_DIR: projectDir,
+      GUILD_LINT: opts.lint ?? "",
     },
   });
   assert.equal(r.code, 0, r.stderr);
@@ -224,7 +229,7 @@ test("without GUILD_PROJECT_DIR the Gate answers not checked, and the Worker may
  */
 test("a branch whose changed files still have lint findings is refused at stop, naming file and line", async () => {
   const dir = workerBranch({ "src/app.ts": "export {};\n// TODO later\n" }, linted);
-  const { answer, records } = await stop({ ticket: "T-16", cwd: dir, base: linted.baseSha });
+  const { answer, records } = await stop({ ticket: "T-16", cwd: dir, base: linted.baseSha, lint: LINT });
   assert.equal(answer.decision, "continue");
   assert.match(String(answer.reason), /src\/app\.ts:2: no TODOs left in code/);
   assert.equal(records[0].status, "refused");
@@ -233,7 +238,7 @@ test("a branch whose changed files still have lint findings is refused at stop, 
 test("many lint findings at stop are capped at ten in a one-line reason", async () => {
   const content = Array.from({ length: 12 }, (_, i) => `// TODO ${i}`).join("\n") + "\n";
   const dir = workerBranch({ "src/app.ts": content }, linted);
-  const { answer } = await stop({ ticket: "T-16", cwd: dir, base: linted.baseSha });
+  const { answer } = await stop({ ticket: "T-16", cwd: dir, base: linted.baseSha, lint: LINT });
   const reason = String(answer.reason);
   assert.ok(!reason.includes("\n"), "reason must be one line");
   assert.match(reason, /src\/app\.ts:10:/);
@@ -244,14 +249,14 @@ test("many lint findings at stop are capped at ten in a one-line reason", async 
 test("once the Worker has fixed its lint findings, the stop is no longer refused", async () => {
   const dir = workerBranch({ "src/app.ts": "export {};\n// TODO later\n" }, linted);
   writeFileSync(join(dir, "src/app.ts"), "export {};\n");
-  const { answer, records } = await stop({ ticket: "T-16", cwd: dir, base: linted.baseSha });
+  const { answer, records } = await stop({ ticket: "T-16", cwd: dir, base: linted.baseSha, lint: LINT });
   assert.deepEqual(answer, {});
   assert.equal(records[0].status, "gate requested");
 });
 
 test("lint findings left inside a continuation let the Worker stop, and the Gate's record keeps them", async () => {
   const dir = workerBranch({ "src/app.ts": "export {};\n// TODO later\n" }, linted);
-  const { answer, records } = await stop({ ticket: "T-16", cwd: dir, base: linted.baseSha, payload: { continuationActive: true } });
+  const { answer, records } = await stop({ ticket: "T-16", cwd: dir, base: linted.baseSha, lint: LINT, payload: { continuationActive: true } });
   assert.deepEqual(answer, {});
   assert.equal(records[0].status, "refused");
   assert.match(records[0].reason, /src\/app\.ts:2: no TODOs left in code/);

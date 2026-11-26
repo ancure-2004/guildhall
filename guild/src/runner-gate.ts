@@ -44,6 +44,8 @@ export type GateInput = {
   projectDir: string;
   /** The Ticket's throwaway home (runner-state.ts ticketHome): HOME inside every boxed step. */
   home: string;
+  /** The Project's lint command as the Runner read it at the base commit (runner-lint.ts); undefined when the base has none. */
+  lint: string[] | undefined;
   role: string;
   worktree: string;
   base: string;
@@ -84,7 +86,10 @@ async function verify(input: GateInput, binds: Bind[], exits: number[], runNumbe
 export async function runGate(input: GateInput, exits: number[], say: (line: string) => void, waitForVerifier: () => Promise<() => void>): Promise<GateResult> {
   const trusted = trustedGitDir(input.projectDir);
   if (trusted === undefined) return { kind: "blocked", reason: `${input.projectDir}/.git is not a folder, so the Gate cannot tell which git folder is the Project's; nothing passes` };
-  const verdict = judgeCheckout({ ticket: input.ticket, role: input.role, projectDir: input.worktree, base: input.base, trustedGitDir: trusted });
+  const project = gateBinds(input.worktree, input.records, trusted);
+  if ("refused" in project) return { kind: "blocked", reason: `${project.refused}; nothing passes` };
+  const lint = input.lint === undefined ? "none" : { command: input.lint, box: { binds: project.binds, home: input.home } };
+  const verdict = judgeCheckout({ ticket: input.ticket, role: input.role, projectDir: input.worktree, base: input.base, trustedGitDir: trusted, lint });
   if (verdict.status === "not checked") return { kind: "blocked", reason: verdict.reason };
   if (verdict.status === "refused") return { kind: "failed", failure: { step: SCOPE_STEP, reason: verdict.reason } };
   const switched = findSwitchedOffChecks(input.worktree, input.base, input.role, trusted);
@@ -92,19 +97,16 @@ export async function runGate(input: GateInput, exits: number[], say: (line: str
 
   const release = await waitForVerifier();
   try {
-    return await projectSteps(input, trusted, exits, say);
+    return await projectSteps(input, trusted, project.binds, exits, say);
   } finally {
     release();
   }
 }
 
 /** The steps that run Project code, held inside the Verifier queue, each inside bwrap: the Seam steps, then ./verify. */
-async function projectSteps(input: GateInput, trusted: string, exits: number[], say: (line: string) => void): Promise<GateResult> {
+async function projectSteps(input: GateInput, trusted: string, binds: Bind[], exits: number[], say: (line: string) => void): Promise<GateResult> {
   if (bwrapBinary() === undefined) return { kind: "blocked", reason: BWRAP_MISSING };
   mkdirSync(input.evidence, { recursive: true });
-  const project = gateBinds(input.worktree, input.records, trusted);
-  if ("refused" in project) return { kind: "blocked", reason: project.refused };
-  const binds = project.binds;
   const seams: SeamStep = await judgeSeams({ project: input.project, worktree: input.worktree, base: input.base, records: input.records, trusted, home: input.home, binds, seamTests: input.seamTests, redOnBase: input.redOnBase });
   if (seams.status === "blocked") return { kind: "blocked", reason: seams.reason };
   if (seams.status === "failed") return { kind: "failed", failure: { step: seams.step, reason: seams.reason, output: seams.output } };

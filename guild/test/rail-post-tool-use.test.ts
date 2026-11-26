@@ -6,7 +6,7 @@
  * before its next call (agy drops anything PostToolUse answers, ticket 12).
  */
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, test, createFixtureProject, runGuild, tempDir, type FixtureProject } from "./harness.ts";
 
@@ -16,15 +16,23 @@ grep -n TODO "$1" | cut -d: -f1 | while read -r n; do echo "$1:$n: no TODOs left
 exit 0
 `;
 
+/** The lint command the Runner would pass each Project as GUILD_LINT (read at its base commit): what lintedProject was given. */
+const LINTS = new Map<FixtureProject, string>();
+
 function lintedProject(lintConfig: unknown = { command: ["sh", "checks/fake-lint.sh", "{file}"] }): FixtureProject {
-  return createFixtureProject({
+  const p = createFixtureProject({
     files: {
       "src/app.ts": "export {};\n",
       "checks/fake-lint.sh": FAKE_LINT,
       ...(lintConfig === null ? {} : { "checks/lint.json": JSON.stringify(lintConfig) }),
     },
   });
+  if (lintConfig !== null) LINTS.set(p, JSON.stringify(lintConfig));
+  return p;
 }
+
+/** The GUILD_LINT a Worker of `p` has. */
+const lintEnv = (p: FixtureProject): Record<string, string> => ({ GUILD_LINT: LINTS.get(p) ?? "" });
 
 const project = lintedProject();
 /** The Home's state folder for every hook call in this file. */
@@ -71,13 +79,13 @@ function postToolUse(
     stepIdx: 4,
     toolCall: { id: "call-1", name: tool, args },
   };
-  return hook("post-tool-use", JSON.stringify(payload), { ...WORKER_ENV, GUILD_PROJECT_DIR: opts.projectDir ?? p.dir });
+  return hook("post-tool-use", JSON.stringify(payload), { ...WORKER_ENV, ...lintEnv(p), GUILD_PROJECT_DIR: opts.projectDir ?? p.dir });
 }
 
 /** agy's PostInvocation (after the turn's tool calls finish, before the next model call), in the Worker folder `p`. */
 function postInvocation(conversationId = conv, env: Record<string, string> = WORKER_ENV, p: FixtureProject = project): Promise<HookAnswer> {
   const payload = { conversationId, hookEventName: "PostInvocation", cwd: p.dir, invocationNum: 3, initialNumSteps: 10 };
-  return hook("post-invocation", JSON.stringify(payload), { ...env, GUILD_PROJECT_DIR: p.dir });
+  return hook("post-invocation", JSON.stringify(payload), { ...env, ...lintEnv(p), GUILD_PROJECT_DIR: p.dir });
 }
 
 /** What the Worker's model is told before its next call (one injected system message), or undefined. */
@@ -201,11 +209,36 @@ test("a Worker that stops leaves no findings for its conversation", async () => 
   assert.deepEqual(await postInvocation(), {});
 });
 
-test("the lint command comes from the Project's checks/lint.json", async () => {
+test("the lint command is the one the Runner passed in GUILD_LINT", async () => {
   /** A Project whose config runs a different linter gets that linter's findings. */
   const other = lintedProject({ command: ["sh", "-c", 'echo "$0:1: flagged by the other linter"; exit 1', "{file}"] });
   await editAndLint(other, "src/app.ts", "export const ok = 1;\n");
   assert.equal((await feedback(conv, other))?.split("\n").at(-1), "src/app.ts:1: flagged by the other linter");
+});
+
+test("the worktree's own checks/lint.json is never read: with no GUILD_LINT there is no lint, and a different one in the worktree changes nothing", async () => {
+  const changed = lintedProject({ command: ["sh", "-c", 'echo "$0:1: from the worktree config"; exit 1', "{file}"] });
+  const passed = JSON.stringify({ command: ["sh", "checks/fake-lint.sh", "{file}"] });
+  changed.write("src/app.ts", "// TODO\n");
+  const payload = { conversationId: conv, hookEventName: "PostToolUse", cwd: changed.dir, stepIdx: 4, toolCall: { id: "c", name: "edit_file", args: { Path: join(changed.dir, "src/app.ts") } } };
+  await hook("post-tool-use", JSON.stringify(payload), { ...WORKER_ENV, GUILD_PROJECT_DIR: changed.dir });
+  assert.deepEqual(await postInvocation(conv, WORKER_ENV, changed), {});
+  await hook("post-tool-use", JSON.stringify(payload), { ...WORKER_ENV, GUILD_PROJECT_DIR: changed.dir, GUILD_LINT: passed });
+  const text = await hook("post-invocation", JSON.stringify({ conversationId: conv, hookEventName: "PostInvocation", cwd: changed.dir, invocationNum: 3, initialNumSteps: 10 }), { ...WORKER_ENV, GUILD_PROJECT_DIR: changed.dir, GUILD_LINT: passed });
+  assert.match(JSON.stringify(text), /no TODOs left in code/);
+  assert.doesNotMatch(JSON.stringify(text), /from the worktree config/);
+});
+
+test("the lint command runs inside the Box: a write outside the worktree fails and its finding reaches the Worker", async () => {
+  const outside = mkdtempSync("/var/tmp/guild-lint-outside-");
+  try {
+    const writer = lintedProject({ command: ["sh", "-c", `touch '${outside}/marker'`, "{file}"] });
+    await editAndLint(writer, "src/app.ts", "export const ok = 1;\n");
+    assert.match((await feedback(conv, writer)) ?? "", /Read-only file system/);
+    assert.equal(existsSync(join(outside, "marker")), false, "the lint command wrote nothing outside the worktree");
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+  }
 });
 
 test("a Project with no lint config gets no per-edit lint", async () => {

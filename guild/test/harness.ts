@@ -2,15 +2,38 @@
  * Shared test harness. Tests drive `guild` only as a subprocess (the Seam),
  * against a fixture Project and the stub Adapter. No network, no agy.
  */
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { type ChildProcess } from "node:child_process";
 import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { HOME_ROOT } from "../src/home-root.ts";
+import { runSync, startProcess } from "./processes.ts";
 export { HOME_ROOT };
 export const GUILD_BIN = join(HOME_ROOT, "guild/bin/guild.ts");
 /** Stand-in for a real Adapter's Worker: `stub-adapter.ts <diff-file>` in a worktree. */
 export const STUB_ADAPTER_BIN = join(import.meta.dirname, "fixtures/stub-adapter.ts");
+
+export { beforeEach, runSync, startProcess, test } from "./processes.ts";
+
+/** Whether `check` holds within `ms` (polled every 50 ms): true when it does, false when the time is up. */
+export async function until(check: () => boolean, ms: number): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) return false;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  return true;
+}
+
+/** Whether a process with this pid exists (a zombie counts until it is reaped). */
+export function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
 
 /** Every temp folder lives under one root, removed when the test process exits. */
 const TEMP_ROOT = mkdtempSync(join(tmpdir(), "guild-tests-"));
@@ -66,7 +89,7 @@ export function startGuild(args: string[], opts: GuildOptions = {}): RunningGuil
   const home = opts.env?.HOME ?? tempDir("guild-home-");
   const env = { ...process.env, ...isolatedEnv(home), ...opts.env };
   const stdin = opts.unreadableStdin ? openSync(join(tempDir("guild-stdin-"), "write-only"), "w") : "pipe";
-  const child = spawn(process.execPath, [GUILD_BIN, ...args], {
+  const child = startProcess(process.execPath, [GUILD_BIN, ...args], {
     cwd: opts.cwd ?? HOME_ROOT,
     env,
     stdio: [stdin, "pipe", "pipe"],
@@ -91,7 +114,7 @@ export function runGuild(args: string[], opts: GuildOptions = {}): Promise<Guild
 
 /** Run git in a fixture folder with the isolated env; the outcome, never thrown. */
 function runGit(cwd: string, args: string[], env: Record<string, string> = {}) {
-  const r = spawnSync("git", args, { cwd, env: { ...FIXTURE_ENV, ...env }, encoding: "utf8" });
+  const r = runSync("git", args, { cwd, env: { ...FIXTURE_ENV, ...env }, encoding: "utf8" });
   return { code: r.status, stdout: r.stdout.trim(), stderr: r.stderr };
 }
 
@@ -189,7 +212,7 @@ function shellQuote(s: string): string {
 export function stubAdapterWork(worktreeDir: string, diff: string): { code: number | null; stderr: string } {
   const diffFile = join(tempDir("guild-diff-"), "ticket.diff");
   writeFileSync(diffFile, diff);
-  const r = spawnSync(process.execPath, [STUB_ADAPTER_BIN, diffFile], {
+  const r = runSync(process.execPath, [STUB_ADAPTER_BIN, diffFile], {
     cwd: worktreeDir,
     env: FIXTURE_ENV,
     encoding: "utf8",

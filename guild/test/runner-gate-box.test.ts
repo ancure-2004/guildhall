@@ -3,11 +3,10 @@
  * ./verify run with the real bwrap. The temp HOME for the escape test lives under /var/tmp, not /tmp: /tmp is a
  * fresh tmpfs inside the box, where a write would succeed and prove nothing.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { makeDiff, tempDir } from "./harness.ts";
+import { test, makeDiff, tempDir } from "./harness.ts";
 import { passingChange, queue, runner, setup, type Run } from "./runner-setup.ts";
 
 /** A guild.config.json with one Worker and the given Attempts (GUILD_CONFIG reaches the Runner). */

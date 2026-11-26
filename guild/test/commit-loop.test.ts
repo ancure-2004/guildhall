@@ -4,12 +4,10 @@
  * the full suite and refuses the push when it fails. Driven in a fixture repo that uses the
  * Home's real hooks, with stub npm scripts that only record which set they were asked for.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { existsSync, globSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFixtureProject, HOME_ROOT, tempDir, type FixtureProject } from "./harness.ts";
+import { createFixtureProject, HOME_ROOT, runSync, tempDir, test, type FixtureProject } from "./harness.ts";
 
 type Stubs = { failQuick?: boolean; failFull?: boolean };
 
@@ -140,7 +138,7 @@ test("a push that passes the full suite goes through", () => {
 
 /** The files a shell command prints, one per line, run in `cwd`. */
 function listFiles(cwd: string, command: string): string[] {
-  return execFileSync("sh", ["-c", command], { cwd, encoding: "utf8" }).split("\n").filter(Boolean).sort();
+  return runSync("sh", ["-c", command], { cwd, encoding: "utf8" }).stdout.split("\n").filter(Boolean).sort();
 }
 
 test("the quick list finds nested tests, leaves out runner-* and rail-* by name, and is the full set minus those", () => {

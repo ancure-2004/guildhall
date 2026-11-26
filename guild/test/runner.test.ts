@@ -1,9 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { startGuild, runGuild, tempDir } from "./harness.ts";
+import { runSync, test, startGuild, runGuild, tempDir } from "./harness.ts";
 import { outcomes, passingChange, queue, runner, setup, today, workerChanges } from "./runner-setup.ts";
 
 test("a queued Ticket whose stub diff passes ends held with the note, its branch holds the diff, and one outcome line is written", async () => {
@@ -59,7 +57,7 @@ test("the worktree has the Worker hooks file, git status there is clean, and the
   const wt = join(t.projects, "herald--H-02");
   const hooks = JSON.parse(readFileSync(join(wt, ".agents/hooks.json"), "utf8")) as Record<string, unknown>;
   assert.ok(hooks.guild !== undefined);
-  const status = spawnSync("git", ["-C", wt, "status", "--porcelain"], { encoding: "utf8" });
+  const status = runSync("git", ["-C", wt, "status", "--porcelain"], { encoding: "utf8" });
   assert.equal(status.stdout, "");
   assert.ok(existsSync(join(wt, "src/new.ts")));
 });
@@ -97,7 +95,7 @@ test("guild today reads a planted runner.json: a live pid is running, a dead pid
   const live = await runGuild(["today"], { env: t.env });
   assert.match(live.stdout, new RegExp(`^Runner: running since \\d\\d:\\d\\d \\(pid ${process.pid}\\), in flight: H-02$`, "m"));
 
-  const dead = spawnSync(process.execPath, ["-e", ""]).pid;
+  const dead = runSync(process.execPath, ["-e", ""]).pid;
   writeFileSync(runnerFile, JSON.stringify({ pid: dead, startedAt: "2026-11-25T00:00:00.000Z", inFlight: ["H-02"] }));
   const stale = await runGuild(["today"], { env: t.env });
   assert.match(stale.stdout, /^Runner: not running$/m);

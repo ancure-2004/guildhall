@@ -1,9 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { makeDiff, tempDir } from "./harness.ts";
+import { runSync, test, makeDiff, tempDir } from "./harness.ts";
 import { outcomes, queue, runner, setup, type Run } from "./runner-setup.ts";
 
 /** The Seam test command every case uses: passes only when the app file says "fixed". */
@@ -139,7 +137,7 @@ test("happy path: a test the Worker adds fails on the base and passes on the bra
 
   assert.equal(existsSync(join(t.state, "runs", "H-02", "attempt-1", "base-checkout")), false);
   assert.deepEqual(worktreeLines(t).length, 2, worktreeLines(t).join("\n"));
-  const status = spawnSync("git", ["-C", join(t.projects, "herald--H-02"), "status", "--porcelain"], { encoding: "utf8" });
+  const status = runSync("git", ["-C", join(t.projects, "herald--H-02"), "status", "--porcelain"], { encoding: "utf8" });
   assert.equal(status.stdout, "", "the Worker's worktree is clean");
 });
 

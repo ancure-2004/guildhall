@@ -1,8 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { runGuild, tempDir } from "./harness.ts";
+import { test, runGuild, tempDir } from "./harness.ts";
 
 /** A temporary Home state folder and Backlog file; never the Home's real state/ or backlog/. */
 function setup(): { state: string; env: Record<string, string> } {

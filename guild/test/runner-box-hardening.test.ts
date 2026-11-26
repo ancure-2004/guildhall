@@ -4,12 +4,11 @@
  * cannot forge Evidence or follow a link out of the Project, the Worker hooks are written again before every
  * Attempt, and a killed Worker leaves no agy state copy behind.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { alive, endedWithin, passingChange, queue, runner, setup, smallBudget, until, type Run } from "./runner-setup.ts";
-import { makeDiff, startGuild, tempDir, type GuildResult } from "./harness.ts";
+import { test, makeDiff, startGuild, tempDir, type GuildResult } from "./harness.ts";
 
 /** A guild.config.json with the given number of Attempts (GUILD_CONFIG reaches the Runner). */
 function attempts(t: Run, n: number): void {

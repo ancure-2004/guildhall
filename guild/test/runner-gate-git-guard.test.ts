@@ -3,11 +3,10 @@
  * info are bound read-only, so a Seam test cannot plant a hook or change config that git runs or obeys later
  * outside the box. Real bwrap, as runner-gate-box.test.ts. Committing inside the box still works.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { makeDiff, tempDir } from "./harness.ts";
+import { test, makeDiff, tempDir } from "./harness.ts";
 import { passingChange, queue, runner, setup, type Run } from "./runner-setup.ts";
 
 /** A guild.config.json with one Attempt, so the Seam step's failure is the Ticket's end (GUILD_CONFIG reaches the Runner). */

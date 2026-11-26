@@ -2,10 +2,9 @@
  * PreToolUse Rail for the Worker's turn counter (day-3 ticket 11; ADR 0008): a shell command may not name
  * turns.log, turn-stop, turn-warned, or the Worker's GUILD_STATE folder, since a Worker could truncate them.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { createFixtureProject, runGuild, tempDir } from "./harness.ts";
+import { test, createFixtureProject, runGuild, tempDir } from "./harness.ts";
 
 const project = createFixtureProject({ files: { "src/app.ts": "export {};\n" } });
 const state = join(tempDir("guild-rail-state-"), "state");

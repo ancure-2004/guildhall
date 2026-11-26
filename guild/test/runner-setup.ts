@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { createFixtureProject, makeDiff, runGuild, stubAdapterCommand, tempDir, type FixtureProject, type GuildResult } from "./harness.ts";
+import { alive, createFixtureProject, makeDiff, runGuild, runSync, stubAdapterCommand, tempDir, until, type FixtureProject, type GuildResult } from "./harness.ts";
 
 /** Shared setup for the runner tests: a fixture Project, the Ticket and Worker helpers, and guild today and outcome readers. */
 export type Run = {
@@ -114,16 +113,6 @@ export function smallBudget(env: Record<string, string>): void {
   env.GUILD_CONFIG = file;
 }
 
-/** Whether `check` holds within `ms` (polled every 50 ms): true when it does, false when the time is up. */
-export async function until(check: () => boolean, ms: number): Promise<boolean> {
-  const end = Date.now() + ms;
-  while (!check()) {
-    if (Date.now() > end) return false;
-    await new Promise((done) => setTimeout(done, 50));
-  }
-  return true;
-}
-
 /** A guild run's result, or undefined when it has not ended within `ms`, so a hung run fails its test instead of the suite. */
 export function endedWithin(result: Promise<GuildResult>, ms: number): Promise<GuildResult | undefined> {
   return Promise.race([
@@ -132,15 +121,7 @@ export function endedWithin(result: Promise<GuildResult>, ms: number): Promise<G
   ]);
 }
 
-/** Whether a process with this pid exists (a zombie counts until it is reaped). */
-export function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
+export { alive, until };
 
 /** guild today's output, and the section of one Project. */
 export async function today(env: Record<string, string>, project: string): Promise<{ all: string; section: string }> {
@@ -162,7 +143,7 @@ export function outcomes(t: Run): Array<Record<string, unknown>> {
 
 /** Run tasks-axi on a Backlog file directly, to plant a state guild itself would not leave (start). */
 export function tasksAxi(file: string, ...args: string[]): void {
-  const r = spawnSync("tasks-axi", [...args, "--file", file], {
+  const r = runSync("tasks-axi", [...args, "--file", file], {
     encoding: "utf8",
     env: { ...process.env, HOME: tempDir("ta-home-") },
   });

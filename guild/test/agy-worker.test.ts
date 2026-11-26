@@ -3,11 +3,10 @@
  * agy state folder. A fake `agy` and a fake `bwrap` record their argv and env, so the launch is checked without
  * the real agy (no quota) and without touching the real ~/.gemini: every HOME here is a temp folder.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runGuild, tempDir } from "./harness.ts";
+import { test, runGuild, tempDir } from "./harness.ts";
 import { queue, setup } from "./runner-setup.ts";
 import { agyArgs, bindAt, bwrapArgs, binds, envOf, fakeProgram, fixture, FAKE_AGY_BODY, FAKE_BWRAP_BODY, PROMPT_TAIL, runWorker } from "./agy-worker-fixture.ts";
 

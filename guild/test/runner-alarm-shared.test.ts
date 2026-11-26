@@ -1,8 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runGuild, tempDir } from "./harness.ts";
+import { test, runGuild, tempDir } from "./harness.ts";
 import { notified, passingChange, queue, runner, setup, until, workerChanges, type Run } from "./runner-setup.ts";
 
 /** The agy plugin folder, relative to the user's home (the Runner's HOME). */

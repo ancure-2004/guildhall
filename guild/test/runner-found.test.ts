@@ -1,8 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { makeDiff } from "./harness.ts";
+import { test, makeDiff } from "./harness.ts";
 import { finalMessage, notified, passingChange, queue, runner, setup, today, workerChanges } from "./runner-setup.ts";
 
 test("each FOUND item becomes a Request for the Ticket's Project, tagged with the finding Ticket", async () => {

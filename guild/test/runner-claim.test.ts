@@ -1,8 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { startGuild, tempDir } from "./harness.ts";
+import { test, startGuild, tempDir } from "./harness.ts";
 import { outcomes, queue, setup } from "./runner-setup.ts";
 
 test("two guild runs started at the same moment: one runs, the other is refused, and no Ticket is Blocked as stranded", async () => {

@@ -3,10 +3,9 @@
  * bwrap that record their argv and env, and the Attempt's folders. Every HOME here is a temp folder, and the real
  * agy and bwrap never run.
  */
-import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFixtureProject, HOME_ROOT, tempDir, type FixtureProject } from "./harness.ts";
+import { runSync, createFixtureProject, HOME_ROOT, tempDir, type FixtureProject } from "./harness.ts";
 
 export const WORKER = join(HOME_ROOT, "adapters/agy/worker.ts");
 export const PROMPT_TAIL = "you are the builder Worker for Ticket H-02";
@@ -100,7 +99,7 @@ export function fixture(attempt = 1, extra: NodeJS.ProcessEnv = {}): Fixture {
 
 /** The worker run as its own process, the way the Runner starts an Adapter (no arguments, cwd the worktree). */
 export function runWorker(f: Fixture, env: NodeJS.ProcessEnv = f.env) {
-  return spawnSync(process.execPath, [WORKER], { cwd: f.worktree, env, encoding: "utf8" });
+  return runSync(process.execPath, [WORKER], { cwd: f.worktree, env, encoding: "utf8" });
 }
 
 /** A recorded fake call's argv, from its NUL-separated record. */

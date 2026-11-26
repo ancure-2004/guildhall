@@ -5,11 +5,10 @@
  * conversation; `guild hook post-invocation` hands them to the Worker's model
  * before its next call (agy drops anything PostToolUse answers, ticket 12).
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { createFixtureProject, runGuild, tempDir, type FixtureProject } from "./harness.ts";
+import { beforeEach, test, createFixtureProject, runGuild, tempDir, type FixtureProject } from "./harness.ts";
 
 /** Fake linter: flags every line containing "TODO" as `<file>:<line>: no TODOs`, exits 1 if any. */
 const FAKE_LINT = `#!/bin/sh
@@ -37,7 +36,7 @@ let conversations = 0;
 const newConversation = () => `conv-${++conversations}`;
 /** The conversation the helpers use by default; each test starts its own. */
 let conv = newConversation();
-test.beforeEach(() => {
+beforeEach(() => {
   conv = newConversation();
 });
 

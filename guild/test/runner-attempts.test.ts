@@ -1,8 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { makeDiff, tempDir } from "./harness.ts";
+import { test, makeDiff, tempDir } from "./harness.ts";
 import { outcomes, queue, runner, setup, today, type Run } from "./runner-setup.ts";
 
 /** Attempt n's canned change: a file of its own, so each Attempt adds to the last one's branch. */

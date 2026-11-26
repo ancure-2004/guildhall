@@ -1,15 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { startGuild } from "./harness.ts";
+import { runSync, startProcess, test, startGuild } from "./harness.ts";
 import { endedWithin, lockFile, outcomes, plantLock, queue, runner, setup, workerChanges, passingChange } from "./runner-setup.ts";
 
 test("a Verifier lock left by a dead process is taken over, and the Ticket is held and the lock released", async () => {
   const t = setup();
   await queue(t);
   workerChanges(t, passingChange);
-  const dead = spawnSync(process.execPath, ["-e", ""]).pid;
+  const dead = runSync(process.execPath, ["-e", ""]).pid;
   plantLock(t, { pid: dead, ticket: "H-01", since: new Date().toISOString() });
 
   const r = await runner(t);
@@ -25,7 +23,7 @@ test("a Verifier lock held by another live guild process is waited for, not take
   await queue(t);
   workerChanges(t, passingChange);
   /** A Node process whose command line names guild, so it counts as a live guild process. */
-  const holder = spawn(process.execPath, ["-e", "setTimeout(() => {}, 300000)", "guild"]);
+  const holder = startProcess(process.execPath, ["-e", "setTimeout(() => {}, 300000)", "guild"]);
   plantLock(t, { pid: holder.pid ?? 0, ticket: "H-01", since: new Date().toISOString() });
   const run = startGuild(["run"], { env: t.env });
   try {

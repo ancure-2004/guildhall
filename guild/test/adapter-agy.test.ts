@@ -3,11 +3,10 @@
  * (Rails as hooks, one custom agent per Role, skills) and links the Home's
  * skills into Claude Code. Always run against a fresh temp HOME; agy never runs.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { HOME_ROOT, runGuild, tempDir } from "./harness.ts";
+import { test, HOME_ROOT, runGuild, tempDir } from "./harness.ts";
 
 const PLUGIN = ".gemini/config/plugins/guildhall";
 

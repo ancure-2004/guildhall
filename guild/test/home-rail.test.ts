@@ -2,11 +2,10 @@
  * The Chief's Backlog Rail (ticket 07): `guild home-rail claude-code` reads one
  * Claude Code PreToolUse call and denies only what reaches the Home's Backlog.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOME_ROOT, runGuild } from "./harness.ts";
+import { test, HOME_ROOT, runGuild } from "./harness.ts";
 
 /** Run the Rail on one Claude Code PreToolUse payload. */
 function claude(tool: string, input: Record<string, unknown>, cwd = HOME_ROOT) {

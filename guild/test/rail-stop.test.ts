@@ -3,11 +3,10 @@
  * completion to the Gate instead of accepting it (ADR 0002). Day 1's Gate is
  * a stub that only records "gate requested" for the Ticket.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFixtureProject, makeDiff, runGuild, stubAdapterWork, tempDir, type FixtureProject } from "./harness.ts";
+import { test, createFixtureProject, makeDiff, runGuild, stubAdapterWork, tempDir, type FixtureProject } from "./harness.ts";
 
 const project = createFixtureProject({ files: { "src/app.ts": "export {};\n", "eslint.config.js": "export default [];\n" } });
 

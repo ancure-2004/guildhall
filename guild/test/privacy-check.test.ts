@@ -2,11 +2,10 @@
  * The privacy check (ticket 08): `guild privacy-check` refuses staged content
  * holding a word from the Master's private list. Driven in fixture repos.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFixtureProject, HOME_ROOT, runGuild, tempDir } from "./harness.ts";
+import { test, createFixtureProject, HOME_ROOT, runGuild, tempDir } from "./harness.ts";
 
 /** A private words list file holding `lines`. */
 function wordsFile(lines: string[]): string {

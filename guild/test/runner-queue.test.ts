@@ -1,9 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { GUILD_BIN, runGuild, tempDir } from "./harness.ts";
+import { startProcess, test, GUILD_BIN, runGuild, tempDir } from "./harness.ts";
 import { outcomes, passingChange, queue, runner, setup, tasksAxi, today, workerChanges } from "./runner-setup.ts";
 
 test("a Ticket left in flight by a stopped Runner is Blocked with that reason, and its outcome is written", async () => {
@@ -89,7 +87,7 @@ test("a Ticket queued while the Runner works another is picked up, and both end 
 test("guild today does not count a pid that is alive but is not a guild process", async () => {
   const t = setup();
   mkdirSync(t.state, { recursive: true });
-  const sleeper = spawn("sleep", ["30"]);
+  const sleeper = startProcess("sleep", ["30"]);
   try {
     writeFileSync(join(t.state, "runner.json"), JSON.stringify({ pid: sleeper.pid, startedAt: "2026-11-25T00:00:00.000Z", inFlight: ["H-02"] }));
     const r = await runGuild(["today"], { env: t.env });

@@ -2,11 +2,10 @@
  * PreToolUse Rail (ticket 07): `guild hook pre-tool-use` reads agy's hook JSON
  * on stdin and answers allow or deny on stdout, always exiting 0.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
-import { createFixtureProject, HOME_ROOT, runGuild } from "./harness.ts";
+import { test, createFixtureProject, HOME_ROOT, runGuild } from "./harness.ts";
 
 const project = createFixtureProject({ files: { "src/app.ts": "export {};\n" } });
 

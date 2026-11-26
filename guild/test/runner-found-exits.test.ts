@@ -1,8 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { startGuild, tempDir } from "./harness.ts";
+import { test, startGuild, tempDir } from "./harness.ts";
 import { endedWithin, finalMessage, killRecorded, queue, runner, setup, smallBudget, today, until } from "./runner-setup.ts";
 
 /** The FOUND item every test here puts in its final message, and how the Project section shows it once filed. */

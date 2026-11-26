@@ -1,8 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { runGuild, tempDir } from "./harness.ts";
+import { test, runGuild, tempDir } from "./harness.ts";
 import { notified, oneAtATime, outcomes, passingChange, queue, runner, setup, today, workerChanges, type Run } from "./runner-setup.ts";
 
 /** The fingerprint alarm's notifications only (every run also ends with ticket 09's "run finished" one). */

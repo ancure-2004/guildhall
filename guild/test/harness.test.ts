@@ -1,13 +1,11 @@
 /** Contract tests for the shared fixtures later tickets build on. */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFixtureProject, makeDiff, runGuild, stubAdapterWork } from "./harness.ts";
+import { runSync, test, createFixtureProject, makeDiff, runGuild, stubAdapterWork } from "./harness.ts";
 
 function runVerifier(dir: string): number | null {
-  return spawnSync(join(dir, "verify"), { cwd: dir }).status;
+  return runSync(join(dir, "verify"), [], { cwd: dir }).status;
 }
 
 test("a fixture Project is a fresh git repo with one clean base commit", () => {

@@ -1,9 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runGuild, startGuild, tempDir, type GuildResult } from "./harness.ts";
+import { runSync, test, runGuild, startGuild, tempDir, type GuildResult } from "./harness.ts";
 import { outcomes, passingChange, queue, runner, setup, workerChanges, type Run } from "./runner-setup.ts";
 
 /** A ./verify that appends "start <ticket>" and "end <ticket>" to $STUB_VERIFY_LOG around a 0.3 s sleep. */
@@ -142,7 +140,7 @@ test("a Verifier lock left by a killed Runner (its pid is dead) does not block t
   await queue(t);
   workerChanges(t, passingChange);
   mkdirSync(t.state, { recursive: true });
-  const dead = spawnSync("true").pid;
+  const dead = runSync("true", []).pid;
   writeFileSync(join(t.state, "verifier-queue.json"), JSON.stringify({ pid: dead, ticket: "H-09", since: "2026-11-25T00:00:00.000Z" }));
 
   const r = await runner(t);

@@ -1,0 +1,30 @@
+# 10: PR delivery
+
+**What to build:** a reviewed Ticket becomes an open PR, opened by a script at zero tokens (no `no-mistakes`). The Runner pushes the Ticket's branch, uploads the Verifier's screenshots for the touched journeys to the private Evidence repo (named in the Home's private config, never in a committed file), and opens the PR with `gh` against the Project's main branch. The PR body is filled from a fixed template shaped once by Matt's `pr` skill, in this order:
+1. **Summary:** the Builder's PR summary.
+2. **Evidence:** the red-on-base tests as before (fails on base) and after (passes on the branch), the screenshots, the Verifier result.
+3. **Merge Danger:** the door (from the Ticket header, made stricter by the Reviewer if it said so), blast radius, what could break, the one fact it is safe because of.
+4. **Acceptance criteria** with pass/fail.
+5. **Reviewer suggestions** as notes.
+6. **The local Evidence path.**
+
+Before anything leaves the machine, the privacy check runs over the diff and the PR body; a private word Blocks the Ticket and nothing is pushed. Then the Ticket is Ready with the PR link in the Backlog and the outcome log, and the Runner deletes the worktree (the branch is on GitHub). The Ticket header gains `door: one-way | two-way` (required) and `visual: yes | no` (default no). The Runner never merges.
+
+**Blocked by:** 09
+
+**Status:** ready-for-agent
+
+**Model hint:** sonnet (pushes to public repos; the privacy check is security work), checked by the Chief, plus a security review
+
+**Copy-from:** `guild/src/commands/privacy-check.ts` (the privacy check), `guild/src/ticket.ts` (the Ticket header), `guild/src/runner-ticket.ts` (how a Ticket ends), and the `pr` skill (`mattpocock-skills`) for the template only.
+
+**Seam:** `guild run` against a fixture Project with a local bare repo as its remote and a stub in place of `gh` and the image upload, recording what they were asked to do. Catches: a push before the privacy check, a private word in the diff or body that still gets pushed, a body section missing or out of order, a Ticket marked Ready with no PR, a worktree kept after Ready or deleted after a failed push, a header without `door`. Misses: GitHub's real rendering of the images (ticket 13).
+
+- [ ] A reviewed Ticket's branch is pushed and one PR opened, with the body sections in the order above
+- [ ] A private word in the diff or the body Blocks the Ticket and nothing is pushed or opened
+- [ ] Screenshots go to the Evidence repo and the body links them; none are committed to the Project
+- [ ] The Ticket is Ready with its PR link in the Backlog and the outcome line
+- [ ] After Ready the worktree is gone and the branch is kept; a failed push or PR keeps the worktree and Blocks with the reason
+- [ ] `guild ticket add` refuses a Ticket without `door`; `visual` defaults to no
+- [ ] Nothing in the Runner can merge a PR
+- [ ] `npm test` passes

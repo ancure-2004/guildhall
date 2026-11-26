@@ -5,9 +5,9 @@
  * Real bwrap and the Runner, against a fixture Project.
  */
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { endedWithin, passingChange, queue, setup, type Run } from "./runner-setup.ts";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { endedWithin, passingChange, queue, runner, setup, type Run } from "./runner-setup.ts";
 import { makeDiff, startGuild, tempDir, test } from "./harness.ts";
 
 /** How long a leftover process sleeps before it would write its file; the test waits longer than this. */
@@ -119,4 +119,68 @@ test("a made-up worktree entry in the Project's git folder, whose commondir is a
   assert.ok(r !== undefined, "guild run ended");
   assert.equal(existsSync(marker), false, "git outside the Box did not run the planted command");
   assert.match(r.stdout, /H-02: blocked - .*\.git/);
+});
+
+/** Files and folders in a HOME that hold credentials: the Box hides each one that exists. */
+const SECRET_FILES = [".npmrc", ".pypirc", ".cargo/credentials", ".cargo/credentials.toml", ".docker/config.json", ".git-credentials"];
+const SECRET_DIRS = [".config/gcloud", ".aws", ".azure", ".config/gh", ".config/antigravity", ".gemini"];
+
+/** The planted HOME lives under /var/tmp: the Box's /tmp is a fresh tmpfs, which would hide a HOME there for no reason of ours. */
+test("planted credentials in the user's HOME are not readable in the Box", async () => {
+  const t = setup();
+  oneAttempt(t);
+  const home = mkdtempSync("/var/tmp/guild-escape-home-");
+  try {
+    for (const file of SECRET_FILES) {
+      mkdirSync(dirname(join(home, file)), { recursive: true });
+      writeFileSync(join(home, file), "SECRET\n");
+    }
+    for (const dir of SECRET_DIRS) {
+      mkdirSync(join(home, dir), { recursive: true });
+      writeFileSync(join(home, dir, "token"), "SECRET\n");
+    }
+    t.env.HOME = home;
+    const seamTests = [
+      ...SECRET_FILES.map((file) => `test ! -s "$HOME/${file}"`),
+      ...SECRET_DIRS.map((dir) => `test ! -e "$HOME/${dir}/token"`),
+    ];
+    await queue(t, "H-02", "builder", { seamTests });
+    passingWorker(t);
+    const r = await runBounded(t);
+    assert.ok(r !== undefined, "guild run ended");
+    assert.match(r.stdout, /H-02: held/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("variables named like *_KEY, *_DSN, DATABASE_URL, *_PASSWORD and *_SECRET do not reach a Seam test", async () => {
+  const t = setup();
+  oneAttempt(t);
+  const names = ["STRIPE_KEY", "SENTRY_DSN", "DATABASE_URL", "DB_PASSWORD", "SIGNING_SECRET"];
+  for (const name of names) t.env[name] = "SECRET";
+  await queue(t, "H-02", "builder", { seamTests: [`test -z "$(env | grep -E '^(${names.join("|")})=')"`, 'test -n "$PATH" && test -n "$HOME"'] });
+  passingWorker(t);
+  const r = await runBounded(t);
+  assert.ok(r !== undefined, "guild run ended");
+  assert.match(r.stdout, /H-02: held/);
+});
+
+test("the private fallback setup command runs in the Box: a write to $HOME fails it, and no file reaches HOME", async () => {
+  const t = setup();
+  oneAttempt(t);
+  const home = mkdtempSync("/var/tmp/guild-escape-home-");
+  try {
+    t.env.HOME = home;
+    mkdirSync(join(t.state, "projects"), { recursive: true });
+    writeFileSync(join(t.state, "projects", "herald.json"), JSON.stringify({ setup: ["sh", "-c", 'echo x > "$HOME/escaped"'] }));
+    await queue(t);
+    passingWorker(t);
+    const r = await runner(t);
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stdout, /H-02: blocked - project setup failed/);
+    assert.equal(existsSync(join(home, "escaped")), false, "the write never reached HOME");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });

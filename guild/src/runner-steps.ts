@@ -204,29 +204,29 @@ function ownSetup(worktree: string): "absent" | "refused" | "present" {
 }
 
 /**
- * The Project's ./setup, run inside the box (ADR 0008) with the same binds as the Gate's Project-code steps (projectBinds), in its
- * own group with the Gate step timeout; that group is stopped when setup exits, so nothing it left running survives. Returns why
- * it failed (its exit or signal, or the timeout, then its last output lines), or undefined when it passed.
+ * A Project setup command (its own ./setup, or the private fallback), run inside the box (ADR 0008) with the same binds as the
+ * Gate's Project-code steps (projectBinds), in its own group with the Gate step timeout; that group is stopped when setup exits,
+ * so nothing it left running survives. Returns why it failed (`label`, its exit or signal, or the timeout, then its last output
+ * lines), or undefined when it passed.
  */
-async function runOwnSetup(worktree: string): Promise<string | undefined> {
+async function runBoxedSetup(argv: string[], label: string, worktree: string): Promise<string | undefined> {
   if (bwrapBinary() === undefined) return BWRAP_MISSING;
-  const boxed = boxedCommand([join(worktree, "setup")], projectBinds(worktree), worktree, inheritedEnv());
+  const boxed = boxedCommand(argv, projectBinds(worktree), worktree, inheritedEnv());
   const e = await exec(boxed.file, boxed.args, worktree, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs(), stopGroupOnExit: true });
   if (e.status === 0 && e.error === undefined) return undefined;
-  return `./setup ${howItEnded(e)}: ${reasonTail(e.output)}`;
+  return `${label} ${howItEnded(e)}: ${reasonTail(e.output)}`;
 }
 
 /**
- * Run the Project's setup in the worktree: its own ./setup when it has one (boxed), else the private setup command from
- * state/projects (unboxed, as before), else nothing. Returns why it failed, or undefined when it passed (or there is none).
+ * Run the Project's setup in the worktree: its own ./setup when it has one, else the private setup command from
+ * state/projects, either one boxed the same way, else nothing. Returns why it failed, or undefined when it passed (or there is none).
  */
 export async function runSetup(project: string, worktree: string): Promise<string | undefined> {
   const own = ownSetup(worktree);
   if (own === "refused") return "./setup is not a regular file, so it does not run";
-  if (own === "present") return runOwnSetup(worktree);
+  if (own === "present") return runBoxedSetup([join(worktree, "setup")], "./setup", worktree);
   const argv = projectSetup(project);
   if (typeof argv === "string") return argv;
   if (argv.length === 0) return undefined;
-  const r = await exec(argv[0], argv.slice(1), worktree, inheritedEnv());
-  return r.status === 0 && r.error === undefined ? undefined : howItEnded(r);
+  return runBoxedSetup(argv, "private setup command", worktree);
 }

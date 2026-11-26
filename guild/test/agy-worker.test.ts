@@ -191,6 +191,20 @@ test("the box hides the private paths: ~/.ssh and ~/.netrc, and the Home's state
   }
 });
 
+test("the Worker's box hides package-manager credentials but keeps agy's login folder, which the Gate's boxes hide", () => {
+  const f = fixture();
+  mkdirSync(join(f.home, ".config", "antigravity"), { recursive: true });
+  mkdirSync(join(f.home, ".config", "gcloud"), { recursive: true });
+  writeFileSync(join(f.home, ".npmrc"), "//registry/:_authToken=x\n");
+  const r = runWorker(f);
+  assert.equal(r.status, 0, r.stderr);
+  const args = bwrapArgs(f);
+  const hidden = (path: string) => args.some((a, i) => a === "--tmpfs" && args[i + 1] === path);
+  assert.equal(hidden(join(f.home, ".config", "antigravity")), false, "agy's login folder stays visible to the Worker");
+  assert.ok(hidden(join(f.home, ".config", "gcloud")), "cloud SDK config is hidden");
+  assert.ok(bindAt(args, "--ro-bind", "/dev/null", join(f.home, ".npmrc")) >= 0, "~/.npmrc is hidden");
+});
+
 test("the Ticket file and the Gate report are read-only in the box, after the writable binds", () => {
   const f = fixture();
   const report = join(f.attemptDir, "gate-report.md");

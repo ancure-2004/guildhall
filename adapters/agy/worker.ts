@@ -10,7 +10,7 @@
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { HOME_ROOT } from "../../guild/src/home-root.ts";
-import { boxedCommand, bwrapBinary, BWRAP_MISSING, gitCommonBind, gitCommonDir, onPath, type Bind } from "../../guild/src/sandbox.ts";
+import { boxedCommand, bwrapBinary, BWRAP_MISSING, gitCommonBind, gitCommonDir, onPath, WORKER_LOGIN_DIRS, type Bind } from "../../guild/src/sandbox.ts";
 import { makeAgyState, removeAgyState } from "./agy-state.ts";
 
 /** The signals the Adapter holds while agy ends, so it stays alive to remove the throwaway copy. */
@@ -94,7 +94,7 @@ async function main(): Promise<number> {
     if (process.env.GUILD_GATE_REPORT) binds.push({ source: process.env.GUILD_GATE_REPORT, readOnly: true });
     const prompt = promptFor(role ?? "", ticket ?? "", ticketFile ?? "", playbook ?? "", worktree ?? "", attempt);
     const agy = ["agy", "--new-project", "--agent", role ?? "", "--model", model ?? "", "--dangerously-skip-permissions", "-p", prompt];
-    const boxed = boxedCommand(agy, binds, worktree ?? "", process.env);
+    const boxed = boxedCommand(agy, binds, worktree ?? "", process.env, WORKER_LOGIN_DIRS);
     return await run(boxed.file, boxed.args, boxed.env);
   } finally {
     removeAgyState(copy);

@@ -4,9 +4,9 @@
  * Blocks the Ticket with its last output lines and no further Attempt. Real bwrap and the Runner, against a fixture Project.
  */
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { endedWithin, killRecorded, passingChange, queue, runner, setup, outcomes, type Run } from "./runner-setup.ts";
+import { endedWithin, killSleeper, passingChange, queue, runner, setup, outcomes, sleeperAlive, uniqueSleep, type Run } from "./runner-setup.ts";
 import { makeDiff, startGuild, tempDir, test, type GuildResult } from "./harness.ts";
 
 /** A guild.config.json with one Worker and the given Attempts (GUILD_CONFIG reaches the Runner). */
@@ -173,20 +173,6 @@ test("red-on-base without a ./setup or fallback: a Seam test the branch passes a
   assert.match(r.stdout, /H-02: held - /);
 });
 
-/** Whether a pid is a live process (a zombie or a missing one is not). */
-function running(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-  try {
-    return !/\) Z /.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
-  } catch {
-    return false;
-  }
-}
-
 test("./setup can use git in the box: it reads and writes the common dir's refs, and cannot write its hooks or config", async () => {
   const t = setup();
   attempts(t, 1);
@@ -213,18 +199,18 @@ test("a ./setup that leaves a background process behind and exits 0 does not lea
   const t = setup();
   attempts(t, 1);
   passingWorker(t);
-  commitSetup(t, "#!/bin/sh\nsleep 1000 &\necho $! > setup-bg.pid\n");
+  const sleeper = uniqueSleep(1000);
+  commitSetup(t, `#!/bin/sh\nsleep ${sleeper} &\ntouch setup-bg.started\n`);
   await queue(t, "H-02");
-  const pidFile = join(t.projects, "herald--H-02", "setup-bg.pid");
+  const started = join(t.projects, "herald--H-02", "setup-bg.started");
 
   try {
     const r = await runner(t);
     assert.equal(r.code, 0, r.stderr);
-    assert.ok(existsSync(pidFile), "the setup wrote its background pid");
-    const pid = Number(readFileSync(pidFile, "utf8"));
-    assert.equal(running(pid), false, `sleep ${pid} is still running after setup returned`);
+    assert.ok(existsSync(started), "the setup started its background process");
+    assert.equal(sleeperAlive(sleeper), false, `sleep ${sleeper} is still running after setup returned`);
   } finally {
-    if (existsSync(pidFile)) killRecorded(pidFile);
+    killSleeper(sleeper);
   }
 });
 

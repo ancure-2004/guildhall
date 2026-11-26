@@ -154,12 +154,29 @@ export function finalMessage(t: Run, text: string, id = "H-02", attempt?: number
   writeFileSync(join(t.diffs, name), text);
 }
 
-/** The Project's ./verify sleeps for `seconds` and first writes its pid to the Attempt's Evidence folder (verify.pid); committed to main, so the worktrees have it. */
-export function sleepyVerifier(t: Run, seconds: number): void {
-  t.fixture.write("verify", `#!/bin/sh\necho $$ > "$VERIFY_EVIDENCE_DIR/verify.pid"\nsleep ${seconds}\n`);
+/** A `sleep` duration no other process uses, so a test can find that one sleeper from outside the Box (its pids are the Box's own, not the host's). */
+export function uniqueSleep(seconds: number): string {
+  return `${seconds}.${Math.floor(100000 + Math.random() * 899999)}`;
+}
+
+/** Whether a `sleep <duration>` process is running on the host. */
+export function sleeperAlive(duration: string): boolean {
+  return runSync("pgrep", ["-f", `sleep ${duration}`]).status === 0;
+}
+
+/** Kill any `sleep <duration>` process on the host, so a failing test leaves nothing behind. */
+export function killSleeper(duration: string): void {
+  runSync("pkill", ["-f", `sleep ${duration}`]);
+}
+
+/** The Project's ./verify first writes verify.started to the Attempt's Evidence folder, then sleeps for the returned unique duration (sleeperAlive); committed to main, so the worktrees have it. */
+export function sleepyVerifier(t: Run, seconds: number): string {
+  const duration = uniqueSleep(seconds);
+  t.fixture.write("verify", `#!/bin/sh\ntouch "$VERIFY_EVIDENCE_DIR/verify.started"\nsleep ${duration}\n`);
   chmodSync(join(t.fixture.dir, "verify"), 0o755);
   t.fixture.git("add", "-A");
   t.fixture.git("commit", "-q", "-m", "sleepy verifier");
+  return duration;
 }
 
 /** The Verifier queue's lock file in a test's state folder. */

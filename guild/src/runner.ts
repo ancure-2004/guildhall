@@ -16,12 +16,12 @@ import type { Command } from "./cli.ts";
 import { readConfig } from "./config.ts";
 import { errorMessage } from "./errors.ts";
 import { HOME_ROOT } from "./home-root.ts";
-import { interrupted, stopAllGroups } from "./process-group.ts";
+import { interrupted, STOPPED_REASON, stopAllGroups } from "./process-group.ts";
 import { claimRunner, removeRunnerLive, type RunnerLive } from "./runner-state.ts";
 import { clock } from "./runner-status.ts";
 import { runPool } from "./runner-pool.ts";
 import { newTicketsHalt, startAlarm } from "./runner-alarm.ts";
-import { blocked, recordEnd, STOPPED_REASON, type Seen } from "./runner-ticket.ts";
+import { blocked, recordEnd, type Seen } from "./runner-ticket.ts";
 import { newTally, notifyRunEnd } from "./found.ts";
 import { inFlightTickets, queuedTickets } from "./tickets.ts";
 import { readTicket } from "./ticket.ts";
@@ -41,7 +41,7 @@ function recoverStranded(): void {
  * The end-of-run notification is sent once, in the finally, and once more on an interrupt (before the exit) with
  * "interrupted" in its body; whichever comes first sends it, the other does nothing.
  */
-async function runClaimed(live: RunnerLive, options: { adapter: string; attempts: number; workers: number }, only: string | undefined): Promise<number> {
+async function runClaimed(live: RunnerLive, options: { adapter: string; attempts: number; workers: number; reviewerModel: string }, only: string | undefined): Promise<number> {
   const tally = newTally();
   const alarm = startAlarm();
   let announced = false;
@@ -66,7 +66,7 @@ async function runClaimed(live: RunnerLive, options: { adapter: string; attempts
       console.log("Nothing queued.");
       return 0;
     }
-    await runPool({ adapter: options.adapter, attempts: options.attempts, live, tally, alarm }, options.workers, only);
+    await runPool({ adapter: options.adapter, attempts: options.attempts, reviewerModel: options.reviewerModel, live, tally, alarm }, options.workers, only);
     const halt = newTicketsHalt(alarm);
     if (halt !== undefined) console.log(`guild run: ${halt}`);
     return 0;
@@ -100,7 +100,7 @@ async function runQueued(args: string[]): Promise<number> {
     console.error(`guild run: a Runner is already running since ${clock(held.startedAt)} (pid ${held.pid}); wait for it or stop it`);
     return 1;
   }
-  return runClaimed(live, { adapter, attempts: config.attempts, workers: config.workers }, only);
+  return runClaimed(live, { adapter, attempts: config.attempts, workers: config.workers, reviewerModel: config.reviewer.model }, only);
 }
 
 export const runCommand: Command = {

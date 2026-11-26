@@ -2,15 +2,20 @@
  * The Runner's records under the state folder, and their one writer (ADR 0006):
  * runner.json (live state while `guild run` works), outcomes.jsonl (one line per
  * finished Ticket), verifier-queue.json (the lock the Verifier queue holds, runner-queue.ts),
- * each Attempt's worker.log (streamed as the Worker writes) and gate-report.md under state/runs/, the copies
+ * each Attempt's worker.log (streamed as the Worker writes), gate-report.md and must-fix.md under state/runs/, each Reviewer round's
+ * `review-<n>/` (worker.log, diff.patch, pr-summary.md) and the Ticket's `review.json`, all written without following a link, the copies
  * a red-on-base checkout gets (`runs/<ticket>/base-attempt-<n>`), and its verify.log under evidence/. Status reads for `guild today` are in runner-status.ts.
  */
-import { appendFileSync, closeSync, copyFileSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { appendFileSync, closeSync, constants, copyFileSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { asObject } from "./json.ts";
+import { isLiveGuild } from "./live-guild.ts";
 import { reachableWithoutLinks } from "./regular-file.ts";
+import type { Outcome } from "./outcome-types.ts";
 import { stateDir } from "./state.ts";
+
+export type { AttemptRecord, Outcome } from "./outcome-types.ts";
 
 export type RunnerLive = {
   pid: number;
@@ -22,27 +27,6 @@ export type RunnerLive = {
 
 /** The Verifier queue's lock: the process (the Runner's pid), the Ticket holding the Verifier, and when it took it. */
 export type VerifierLock = { pid: number; ticket: string; since: string };
-
-/** One Attempt in an outcome line: its number, the tool calls its Worker made, how it ended (the Gate step that failed, "Verifier exit n", "held", "hard stop", "alarm", "interrupted", "adapter could not start", "gate blocked") and the seconds from its start to its end. */
-export type AttemptRecord = { attempt: number; turns: number; end: string; seconds: number };
-
-export type Outcome = {
-  at: string;
-  ticket: string;
-  project: string;
-  role: string;
-  model: string;
-  /** Attempts started (0 when none was). */
-  attempts: number;
-  /** One per Verifier run, re-runs included, in order; -1: ended by a signal. */
-  verifierExits: number[];
-  /** Tool calls the Workers made, summed over every Attempt (the turn budget). */
-  turns: number;
-  /** One entry per Attempt started, in order; the turns add up to `turns`. */
-  perAttempt: AttemptRecord[];
-  state: "held" | "blocked";
-  reason: string;
-};
 
 const runnerFile = () => join(stateDir(), "runner.json");
 const lockFile = () => join(stateDir(), "verifier-queue.json");
@@ -158,16 +142,49 @@ export function removeRunnerLive(): void {
 
 /** Open one Attempt's worker.log (new, truncated) for the Adapter's output, which goes in as it arrives. Returns its fd: appendLog, then closeLog. */
 export function openWorkerLog(ticket: string, attempt: number): number {
-  mkdirSync(attemptDir(ticket, attempt), { recursive: true });
-  return openSync(join(attemptDir(ticket, attempt), "worker.log"), "w");
+  return openLogIn(attemptDir(ticket, attempt));
+}
+
+/** `file` (under the state folder) when no part of its path below the state folder is a link and its last part is no folder or special file; otherwise it throws, so a planted link is never followed. */
+function noLinks(file: string): string {
+  const rel = relative(stateDir(), file);
+  if (rel.startsWith("..") || !reachableWithoutLinks(stateDir(), rel, false)) throw new Error(`refusing to write ${file}: a link or non-regular file is in the way`);
+  return file;
+}
+
+/** Make a folder under the state folder (a Reviewer round's, say), refusing a path that goes through a link. */
+export function makeRunDir(dir: string): void {
+  noLinks(join(dir, "x"));
+  mkdirSync(dir, { recursive: true });
+}
+
+/** Open a file under the state folder for writing, new and truncated, refusing a link (O_NOFOLLOW, and no link on the way). Returns its fd. */
+function openFresh(file: string): number {
+  noLinks(file);
+  mkdirSync(dirname(file), { recursive: true });
+  return openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o644);
+}
+
+/** Open a worker.log (new, truncated) in `dir`, made when it is missing: an Attempt's, or a Reviewer round's (runner-review.ts). Returns its fd. */
+export function openLogIn(dir: string): number {
+  return openFresh(join(dir, "worker.log"));
+}
+
+/** Write one file under `runs/<ticket>/` (the Reviewer's inputs and records, a must-fix list, a Gate report), replacing it and never following a link; returns its absolute path. */
+export function writeRunFile(ticket: string, rel: string, text: string): string {
+  const file = join(stateDir(), "runs", ticket, rel);
+  const fd = openFresh(file);
+  try {
+    writeSync(fd, text);
+  } finally {
+    closeSync(fd);
+  }
+  return file;
 }
 
 /** Save the Gate's failure report for the Attempt about to start (gate-report.md); returns its absolute path, which the Worker is given. */
 export function writeGateReport(ticket: string, attempt: number, text: string): string {
-  mkdirSync(attemptDir(ticket, attempt), { recursive: true });
-  const file = join(attemptDir(ticket, attempt), "gate-report.md");
-  writeFileSync(file, text);
-  return file;
+  return writeRunFile(ticket, `attempt-${attempt}/gate-report.md`, text);
 }
 
 /** Copy one regular file the branch changed into the red-on-base checkout (`runs/<ticket>/base-attempt-<n>`), at the same relative path; false, and nothing copied, when the path reaches a symlink or a non-regular file (regular-file.ts). */
@@ -247,33 +264,6 @@ export function breakStaleVerifierLock(): void {
 export function releaseVerifierLock(lock: VerifierLock): void {
   const held = readVerifierLock();
   if (held?.pid === lock.pid && held.ticket === lock.ticket) rmSync(lockFile(), { force: true });
-}
-
-/** Whether a process with this pid exists (a signal 0 probe; EPERM still means it exists). */
-function pidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
-/**
- * Whether the pid is still a guild process. Linux: /proc/<pid>/cmdline must name guild,
- * so a pid reused by another program does not count; without a readable /proc, the pid alone decides.
- */
-function isGuildProcess(pid: number): boolean {
-  try {
-    return readFileSync(`/proc/${pid}/cmdline`, "utf8").includes("guild");
-  } catch {
-    return true;
-  }
-}
-
-/** Whether the pid is a live guild process: the test for a Runner's or a Verifier lock's holder. */
-export function isLiveGuild(pid: number): boolean {
-  return pidAlive(pid) && isGuildProcess(pid);
 }
 
 /** The Runner that runner.json's text names, or undefined when it does not parse or names no pid. */

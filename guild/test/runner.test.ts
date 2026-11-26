@@ -14,13 +14,13 @@ test("a queued Ticket whose stub diff passes ends held with the note, its branch
   assert.match(r.stdout, /H-02: copy /);
   assert.match(r.stdout, /H-02: Worker exited 0/);
   assert.match(r.stdout, /H-02: Verifier exit 0/);
-  assert.match(r.stdout, /H-02: held - Gate passed; Reviewer and PR come on Day 4/);
+  assert.match(r.stdout, /H-02: held - Reviewed; PR comes with ticket 10/);
 
   assert.equal(t.fixture.git("-C", join(t.projects, "herald--H-02"), "show", "guild/H-02:src/new.ts"), "export const n = 2;");
 
   const board = await today(t.env, "herald");
   assert.match(board.section, /held +ticket +H-02 +H-02: Add a constant/);
-  assert.match(board.section, /^ {6}Gate passed; Reviewer and PR come on Day 4$/m);
+  assert.match(board.section, /^ {6}Reviewed; PR comes with ticket 10$/m);
 
   const lines = outcomes(t);
   assert.equal(lines.length, 1);
@@ -31,7 +31,7 @@ test("a queued Ticket whose stub diff passes ends held with the note, its branch
   assert.equal(lines[0].attempts, 1);
   assert.deepEqual(lines[0].verifierExits, [0]);
   assert.equal(lines[0].state, "held");
-  assert.equal(lines[0].reason, "Gate passed; Reviewer and PR come on Day 4");
+  assert.equal(lines[0].reason, "Reviewed; PR comes with ticket 10");
 });
 
 test("the Verifier sees VERIFY_BASE and VERIFY_EVIDENCE_DIR, and its Evidence lands in evidence/<ticket>/attempt-<n>/", async () => {

@@ -1,8 +1,8 @@
 /**
  * One Ticket's run (day-3 tickets 03, 04, 07): the Ticket's copy (a clone of the Master's copy, branch from origin/main or main; ticket 16), the
  * Project's setup (runner-steps.ts runSetup), the Worker hooks, then Attempts (up to config.attempts): a fresh Worker on the
- * same copy, then the Gate (runner-gate.ts). A Ticket that passes is held as Gate passed; a failed
- * Attempt starts the next with the Gate report; any other end is Blocked. Its outcome line and Backlog
+ * same copy, then the Gate (runner-gate.ts) and, once it passes, the Reviewer (runner-review.ts). A Ticket that passes both is held; a failed
+ * Attempt starts the next with the Gate report, a must-fix review starts one with the list; any other end is Blocked. Its outcome line and Backlog
  * hold are written at the end (recordEnd). Several of these run at once (runner-pool.ts). A Worker's output
  * streams to its worker.log as it arrives, and the Runner stops a Worker that ignores the hard stop (runner-workers.ts).
  * A change to the Home's machinery or the agy plugin while a Worker runs Blocks its Ticket (runner-alarm.ts).
@@ -20,7 +20,7 @@ import { appendLog, appendOutcome, attemptDir, closeLog, openWorkerLog, writeGat
 import { trustedGitDir } from "./git-safe.ts";
 import { hideHooks, writeHooks } from "./runner-hooks.ts";
 import { addCopy, baseOf, branchExists, inheritedEnv, runSetup } from "./runner-steps.ts";
-import { interrupted } from "./process-group.ts";
+import { interrupted, STOPPED_REASON } from "./process-group.ts";
 import { runWorker } from "./runner-workers.ts";
 import { baseLint } from "./runner-lint.ts";
 import { baseServers } from "./runner-servers.ts";
@@ -30,24 +30,22 @@ import { readTicket, type TicketHeader } from "./ticket.ts";
 import { configFile } from "./config.ts";
 import { readTurns, turnBudget } from "./turn-budget.ts";
 import { fileFound, foundContext, tallyEnd, type FoundContext, type RunTally } from "./found.ts";
+import { newReview, reviewAttempt, writeMustFix, type ReviewLog, type ReviewState } from "./runner-review.ts";
 
-/** The note a Ticket that passed the Gate is held with, until the Reviewer and PRs exist (Day 4). */
-const PASSED_NOTE = "Gate passed; Reviewer and PR come on Day 4";
-
-/** The reason a Ticket left in flight by a stopped Runner is Blocked with. */
-export const STOPPED_REASON = "the Runner stopped while this Ticket was in flight; its copy and branch are kept";
+/** The note a Ticket that passed the Gate and the Reviewer is held with, until PRs exist (ticket 10). */
+const PASSED_NOTE = "Reviewed; PR comes with ticket 10";
 
 /** Added to a Blocked reason when every Attempt was a planning miss (red-on-base, or the Verifier after the Seam tests passed). */
 const PLANNING_FLAG = "; likely a planning mistake: check the Seam";
 
 /** How one Ticket ended: its state, the reason, every Verifier exit code in order, the Attempts started, the turns its Workers used, and each Attempt's record (perAttempt). */
-export type Finish = { state: "held" | "blocked"; reason: string; verifierExits: number[]; attempts: number; turns: number; perAttempt: AttemptRecord[] };
+export type Finish = { state: "held" | "blocked"; reason: string; verifierExits: number[]; attempts: number; turns: number; perAttempt: AttemptRecord[]; review?: ReviewLog };
 
 /** The Ticket's role and model, once its file is read (empty when it never was). */
 export type Seen = { role: string; model: string };
 
 /** What one Ticket's run needs from the Runner: the Adapter, the Attempts per Ticket, the live state the Verifier queue lists waiting Tickets in, the run's tally and its fingerprint alarm. */
-export type RunOptions = { adapter: string; attempts: number; live: RunnerLive; tally: RunTally; alarm: Alarm };
+export type RunOptions = { adapter: string; attempts: number; reviewerModel: string; live: RunnerLive; tally: RunTally; alarm: Alarm };
 
 export const blocked = (reason: string, verifierExits: number[] = [], attempts = 0, turns = 0, perAttempt: AttemptRecord[] = []): Finish => ({ state: "blocked", reason, verifierExits, attempts, turns, perAttempt });
 
@@ -78,16 +76,17 @@ function evidenceDir(): string {
   return resolve(process.env.GUILD_EVIDENCE || join(HOME_ROOT, "evidence"));
 }
 
-/** One Ticket from start to finish: its Attempts, then the FOUND items of its last Attempt are filed (found.ts). */
+/** One Ticket from start to finish: its Attempts and reviews, then the FOUND items of its last Attempt are filed (found.ts). */
 async function work(item: Item, header: TicketHeader, options: RunOptions, say: (line: string) => void): Promise<Finish> {
   const found = foundContext(item.id, header.project, options.tally);
-  const finish = await workTicket(item, header, options, say, found);
+  const review = newReview(item.id, options.reviewerModel);
+  const finish = await workTicket(item, header, options, say, found, review);
   fileFound(found, say);
-  return finish;
+  return { ...finish, review: review.log };
 }
 
 /** One Ticket's copy, then its Attempts (a Worker, then the Gate each). Says each step as it goes. */
-async function workTicket(item: Item, header: TicketHeader, options: RunOptions, say: (line: string) => void, found: FoundContext): Promise<Finish> {
+async function workTicket(item: Item, header: TicketHeader, options: RunOptions, say: (line: string) => void, found: FoundContext, review: ReviewState): Promise<Finish> {
   const id = item.id;
   const ticketFile = resolve(HOME_ROOT, item.body);
   const projectDir = join(projectsDir(), header.project);
@@ -113,6 +112,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
   const verifierExits: number[] = [];
   let failure: Failure | undefined;
   const planningMisses: boolean[] = [];
+  let mustFix: string[] | undefined;
   let turns = 0;
   const perAttempt: AttemptRecord[] = [];
   for (let attempt = 1; ; attempt++) {
@@ -140,6 +140,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     };
     if (servers.env !== undefined) env.GUILD_SERVERS = servers.env;
     if (lint.env !== undefined) env.GUILD_LINT = lint.env;
+    if (mustFix) env.GUILD_MUST_FIX = writeMustFix(id, attempt, mustFix);
     if (failure) env.GUILD_GATE_REPORT = writeGateReport(id, attempt, gateReport(id, attempt - 1, failure));
     mkdirSync(join(dir, "state"), { recursive: true });
 
@@ -184,8 +185,21 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
       return blocked(STOPPED_REASON, verifierExits, attempt, turns, perAttempt);
     }
     if (gate.kind === "passed") {
-      closeAttempt(record, started, "held");
-      return { state: "held", reason: PASSED_NOTE, verifierExits, attempts: attempt, turns, perAttempt };
+      const verdict = await reviewAttempt(review, { adapter: options.adapter, ticket: id, ticketFile, projectDir, copy, base, attempt, builderLog: found.lastLog, alarm: options.alarm, say });
+      if (verdict.kind === "passed") {
+        closeAttempt(record, started, "held");
+        return { state: "held", reason: PASSED_NOTE, verifierExits, attempts: attempt, turns, perAttempt };
+      }
+      if (verdict.kind === "blocked") {
+        closeAttempt(record, started, verdict.end);
+        return blocked(verdict.reason, verifierExits, attempt, turns, perAttempt);
+      }
+      closeAttempt(record, started, "must-fix");
+      mustFix = verdict.findings;
+      failure = undefined;
+      say(`attempt ${attempt} passed the Gate; the Reviewer asks for changes`);
+      if (attempt === options.attempts) return blocked(`the Reviewer asks for changes and no Attempt left to make them: ${mustFix.join("; ")}`, verifierExits, attempt, turns, perAttempt);
+      continue;
     }
     if (gate.kind === "blocked") {
       closeAttempt(record, started, "gate blocked");
@@ -226,6 +240,8 @@ export function recordEnd(item: Item, finish: Finish, seen: Seen): void {
       verifierExits: finish.verifierExits,
       turns: finish.turns,
       perAttempt: finish.perAttempt,
+      reviewer: finish.review?.model ?? "",
+      reviewMustFix: finish.review?.mustFix ?? [],
       state: finish.state,
       reason: finish.reason + failure,
     });
@@ -267,7 +283,7 @@ export async function runTicket(item: Item, options: RunOptions): Promise<void> 
   if (alarm !== undefined && finish.state === "held") {
     const last = finish.perAttempt[finish.perAttempt.length - 1];
     if (last !== undefined) last.end = "alarm";
-    finish = blocked(alarm, finish.verifierExits, finish.attempts, finish.turns, finish.perAttempt);
+    finish = { ...blocked(alarm, finish.verifierExits, finish.attempts, finish.turns, finish.perAttempt), review: finish.review };
   }
   tallyEnd(options.tally, finish.state);
   try {

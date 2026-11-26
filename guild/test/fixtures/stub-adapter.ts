@@ -25,16 +25,65 @@
  * STUB_BOXED_CMD is a shell script it runs last, after committing, inside the Worker's Box (the copy bound alone, as
  * adapters/agy/worker.ts binds it), for the Ticket named by STUB_BOXED_FOR or for every Ticket when that is unset:
  * a Worker's forgery attempts. Its exit status is ignored.
+ * Reviewer mode (GUILD_ROLE=reviewer): it ignores every knob above except STUB_ENV_DIR, which gets <ticket>.review-<round>.json (its env),
+ * .diff and .pr.md (copies of the diff and the Builder's PR summary it was given). STUB_REVIEW chooses its canned message: pass (the
+ * default), fix-then-pass, fix-twice, garbage, or fail (exit 3, no message); STUB_REVIEW_FILE names a file printed as the message instead. STUB_REVIEW_BOXED_CMD is a shell script it runs first
+ * inside the read-only Box (readOnlyBinds, as adapters/agy/worker.ts binds a Reviewer's copy).
  */
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import { boxedCommand, projectBinds, WORKER_LOGIN_DIRS } from "../../src/sandbox.ts";
+import { boxedCommand, projectBinds, readOnlyBinds, WORKER_LOGIN_DIRS } from "../../src/sandbox.ts";
 
 const [argDiff] = process.argv.slice(2);
 const ticket = process.env.GUILD_TICKET ?? "";
 const attempt = process.env.GUILD_ATTEMPT ?? "1";
 const GUILD_BIN = join(import.meta.dirname, "../../bin/guild.ts");
+/** The Reviewer's canned message: a pass, or one must-fix named by `mustFix` (so a test can tell which round's finding reached whom). */
+function reviewMessage(mustFix: string): string {
+  return [
+    "MUST-FIX",
+    mustFix === "" ? "- none" : `- [standards] src/new.ts:1 | ${mustFix} | fix it`,
+    "SUGGESTIONS",
+    "- [standards] src/new.ts:1 | name the constant clearly",
+    "MERGE DANGER",
+    "door: two-way",
+    "blast radius: low",
+    "could break: nothing outside src/new.ts",
+    "safe because: the change adds one file",
+    "CHECK IDEAS",
+    "- a Check that no file exports an unused constant",
+    "",
+  ].join("\n");
+}
+
+/** Reviewer mode: see the header. Never returns. */
+function reviewer(): never {
+  const round = Number(process.env.GUILD_REVIEW_ROUND ?? "1");
+  const dir = process.env.STUB_ENV_DIR;
+  const inputs = process.env.GUILD_REVIEW_DIR ?? "";
+  if (dir) {
+    writeFileSync(join(dir, `${ticket}.review-${round}.json`), JSON.stringify(process.env));
+    for (const [from, to] of [["diff.patch", "diff"], ["pr-summary.md", "pr.md"]]) {
+      if (existsSync(join(inputs, from))) copyFileSync(join(inputs, from), join(dir, `${ticket}.review-${round}.${to}`));
+    }
+  }
+  if (process.env.STUB_REVIEW_BOXED_CMD) {
+    const cwd = process.cwd();
+    const boxed = boxedCommand(["sh", "-c", process.env.STUB_REVIEW_BOXED_CMD], readOnlyBinds(cwd), cwd, { ...process.env, GUILD_IN_BOX: "1" }, { keep: WORKER_LOGIN_DIRS });
+    spawnSync(boxed.file, boxed.args, { cwd, env: boxed.env, stdio: ["ignore", "inherit", "inherit"] });
+  }
+  const mode = process.env.STUB_REVIEW ?? "pass";
+  if (mode === "fail") process.exit(3);
+  if (process.env.STUB_REVIEW_FILE) writeSync(1, readFileSync(process.env.STUB_REVIEW_FILE, "utf8"));
+  else if (mode === "garbage") writeSync(1, "I looked at the diff and it seems fine to me.\n");
+  else if (mode === "pass") writeSync(1, reviewMessage(""));
+  else if (mode === "fix-then-pass") writeSync(1, reviewMessage(round === 1 ? "magic number" : ""));
+  else writeSync(1, reviewMessage(round === 1 ? "magic number" : "second-round issue"));
+  process.exit(0);
+}
+if (process.env.GUILD_ROLE === "reviewer") reviewer();
+
 if (process.env.STUB_PRINT) writeSync(1, `${process.env.STUB_PRINT}\n`);
 
 const waitFile = process.env.STUB_WAIT_FILE;
@@ -60,6 +109,9 @@ if (process.env.STUB_ENV_DIR) {
   if (existsSync(hooks)) copyFileSync(hooks, join(process.env.STUB_ENV_DIR, `${ticket}.attempt-${attempt}.hooks.json`));
   if (process.env.GUILD_GATE_REPORT) {
     copyFileSync(process.env.GUILD_GATE_REPORT, join(process.env.STUB_ENV_DIR, `${ticket}.attempt-${attempt}.report.md`));
+  }
+  if (process.env.GUILD_MUST_FIX) {
+    copyFileSync(process.env.GUILD_MUST_FIX, join(process.env.STUB_ENV_DIR, `${ticket}.attempt-${attempt}.mustfix.md`));
   }
 }
 

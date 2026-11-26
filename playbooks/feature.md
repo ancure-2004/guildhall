@@ -18,4 +18,4 @@ Steps marked **Enforced** are checked by the Gate or a Rail, so skipping them fa
 8. Keep the diff to the acceptance criteria. Note anything else for the Chief.
 9. **Enforced (Rail, Gate):** say you are done. The Gate runs the Verifier and Seam tests itself; "Seam tests pass, Verifier fails" means look between the Seam and the screen.
 
-**Final message:** what you built, the data shape you chose and why, the throughput checkpoint, open decisions.
+**Final message:** what you built, the data shape you chose and why, the throughput checkpoint, open decisions, then a `PR summary` section (a diff sketch, call tree, file tree or pseudocode).

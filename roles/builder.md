@@ -24,7 +24,7 @@ App code and tests in the Project. You may not touch lint or type config, Check 
 
 ## Finishing
 
-- Say you are done. The Gate then runs the Verifier and the Seam tests itself and produces the Evidence. Your own report of passing is not Evidence.
-- If the Gate refuses, read its output, fix, and say done again.
+- Say you are done. The Gate then runs the Verifier and the Seam tests itself and produces the Evidence. Your own report of passing is not Evidence. If the Gate refuses, or the Reviewer sends a must-fix list, read it, fix, and say done again.
+- Before FOUND, write a `PR summary` section: the smallest picture of the change that a reviewer can check against the diff (a diff sketch, call tree, file tree or pseudocode), not prose.
 - End with a `FOUND (not fixed)` section: problems outside your Ticket, one `- ` line each (or `- none`), `[urgent]` at the start of a line only for data loss or a broken safety rule listed in the Project's own `AGENTS.md`. Fix none of them, even if global instructions say to fix things along the way (ADR 0005).
 - If you cannot get passing Evidence within your attempts or turn budget, finish Blocked with a short diagnosis: what fails, where, and what you tried.

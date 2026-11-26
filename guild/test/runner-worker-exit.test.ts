@@ -25,7 +25,7 @@ test("a background process a Worker leaves behind is gone once the Worker exits,
     const r = await runner(t);
     assert.equal(r.code, 0, r.stderr);
     assert.match(r.stdout, /H-02: Worker exited 0/);
-    assert.match(r.stdout, /H-02: held - Gate passed/);
+    assert.match(r.stdout, /H-02: held - Reviewed/);
 
     const pid = Number(readFileSync(pidFile, "utf8"));
     assert.ok(await until(() => !alive(pid), 5_000), "the background sleep the Worker left is gone");

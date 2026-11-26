@@ -69,6 +69,8 @@ Sources: docs under `~/.gemini/antigravity-cli/builtin/skills/`: **[hooks]** `ag
 
 ## Unconfirmed
 
+- The Reviewer's verdict (ticket 09) is read from its agy `-p` output in `worker.log`, with every code fence ignored. Whether agy echoes tool output or the review itself there (and whether it wraps a final message in a fence) is to be confirmed in the Chief's manual agy run (rule 3).
+
 - Whether agy runs a Worker's hooks inside the Worker's box (the hooks are its child processes): guild assumes so, and `GUILD_IN_BOX` (set by `adapters/agy/worker.ts`) lets the lint Rails skip a second box on that assumption. To confirm in the Chief's manual agy run.
 - Whether agy still runs under `--unshare-pid`, with `/run/user/<uid>` hidden (no keyring or session bus) and the extra hidden home folders (day-4 ticket 14): untested until the Chief's manual agy run.
 - Whether PreToolUse `ask` keeps the normal permission prompt under a preset stricter than TURBO, or acts like `allow`. The Chief's Backlog Rail answers `ask`; retest it when the preset changes.

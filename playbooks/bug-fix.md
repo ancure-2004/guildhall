@@ -15,4 +15,4 @@ Steps marked **Enforced** are checked by the Gate or a Rail, so skipping them fa
 9. Commit the fix on top of the failing test, so history shows red then green.
 10. **Enforced (Rail, Gate):** say you are done. The Gate reruns the Verifier and Seam tests itself; your own run is not Evidence.
 
-**Final message:** what was broken, the cause, the fix, and the failing-then-passing repro output, pasted as it printed.
+**Final message:** what was broken, the cause, the fix, and the failing-then-passing repro output, pasted as it printed, then a `PR summary` section (a diff sketch, call tree, file tree or pseudocode).

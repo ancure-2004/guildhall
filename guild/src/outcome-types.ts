@@ -1,0 +1,23 @@
+/** One Attempt in an outcome line of state/outcomes.jsonl (written by runner-state.ts): its number, the tool calls its Worker made, how it ended (the Gate step that failed, "Verifier exit n", "held", "must-fix" (the Reviewer asked for changes), "hard stop", "alarm", "interrupted", "adapter could not start", "gate blocked") and the seconds from its start to its end. */
+export type AttemptRecord = { attempt: number; turns: number; end: string; seconds: number };
+
+export type Outcome = {
+  at: string;
+  ticket: string;
+  project: string;
+  role: string;
+  model: string;
+  /** Attempts started (0 when none was). */
+  attempts: number;
+  /** One per Verifier run, re-runs included, in order; -1: ended by a signal. */
+  verifierExits: number[];
+  /** Tool calls the Workers made, summed over every Attempt (the turn budget). */
+  turns: number;
+  /** One entry per Attempt started, in order; the turns add up to `turns`. */
+  perAttempt: AttemptRecord[];
+  /** The model the Reviewer ran on ("" when no Reviewer was started), and its must-fix count in each review round it read, in order (day-4 ticket 09). */
+  reviewer: string;
+  reviewMustFix: number[];
+  state: "held" | "blocked";
+  reason: string;
+};

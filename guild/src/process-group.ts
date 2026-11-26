@@ -33,6 +33,9 @@ export function untrackGroup(child: ChildProcess): void {
   running.delete(child);
 }
 
+/** The reason a Ticket is Blocked with when the Runner stopped while it was in flight (an interrupt, or a Runner that died). */
+export const STOPPED_REASON = "the Runner stopped while this Ticket was in flight; its copy and branch are kept";
+
 /** Whether `guild run` was interrupted (stopAllGroups has begun). */
 export function interrupted(): boolean {
   return stopping;

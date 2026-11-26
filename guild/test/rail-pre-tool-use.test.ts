@@ -243,7 +243,6 @@ test("other shell commands are allowed", async () => {
   assert.deepEqual(await run("builder", "git commit -m 'wire the agents page'"), { decision: "allow" });
   assert.deepEqual(await run("builder", "ls src/agents/"), { decision: "allow" });
   assert.deepEqual(await run("builder", "npm test"), { decision: "allow" });
-  assert.deepEqual(await preToolUse("reviewer", "run_command", { CommandLine: "git log --oneline" }), { decision: "allow" });
 });
 
 test("an unknown hook event exits 1 and names the known ones", async () => {

@@ -137,3 +137,15 @@ _Avoid_: rule (when meaning written prose), guideline
 **Rail**:
 A restriction enforced by a hook or script rather than by written instructions.
 _Avoid_: rule, guideline
+
+**Base standards**:
+The Home's short list of judgement rules every Project's Reviewer reads before the Project's own coding standards (`standards/base.md`).
+_Avoid_: style guide, rules (when meaning a Check)
+
+**Door**:
+Whether a Ticket's change can be walked back cheaply (two-way) or not (one-way: deleting, migrating, sending to the outside world); set in the Ticket, made only stricter by the Reviewer.
+_Avoid_: risk level, severity
+
+**Blast radius**:
+How far the damage could spread if a change is wrong, written by the Reviewer in one word with what could break.
+_Avoid_: impact, scope

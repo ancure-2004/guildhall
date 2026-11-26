@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-human
+**Status:** done
 
 **Model hint:** none: the Chief writes it, the Master approves it
 
@@ -12,9 +12,13 @@
 
 **Seam:** `checks/size-caps.test.ts`. Catches: a base standards file or Reviewer Role over its cap. Misses: whether the rules are good (the Master's approval, then the retro).
 
-- [ ] The base standards file exists in the Home, about 30 lines, under a new size cap in `checks/size-caps.test.ts`
-- [ ] `roles/reviewer.md` asks for Spec and Standards verdicts in one pass, tags each finding, checks the PR summary, and outputs Merge Danger, within its 30-line cap
-- [ ] The Reviewer's output format is fixed and written in the Role, so ticket 09 can parse it
-- [ ] `GLOSSARY.md` has the new terms the texts introduce (base standards, door, blast radius) if they are new
-- [ ] The Master has approved both texts (noted in the Comments with the date)
-- [ ] `npm test` passes
+- [x] The base standards file exists in the Home, about 30 lines, under a new size cap in `checks/size-caps.test.ts`
+- [x] `roles/reviewer.md` asks for Spec and Standards verdicts in one pass, tags each finding, checks the PR summary, and outputs Merge Danger, within its 30-line cap
+- [x] The Reviewer's output format is fixed and written in the Role, so ticket 09 can parse it
+- [x] `GLOSSARY.md` has the new terms the texts introduce (base standards, door, blast radius) if they are new
+- [x] The Master has approved both texts (noted in the Comments with the date)
+- [x] `npm test` passes
+
+## Comments
+
+**Done 2026-11-26** (the Chief wrote both texts; the Master approved them the same day). `standards/base.md` (27 lines, capped at 30 by `checks/size-caps.test.ts`): eleven judgement rules in four groups (the change, tests, reading it, safety) plus Fowler's smells as listed in Matt Pocock's `code-review`, and pstack's principles. `roles/reviewer.md` (30 lines): Spec and Standards verdicts in one pass, the PR summary checked against the diff, and a fixed final message (MUST-FIX, SUGGESTIONS, MERGE DANGER with door, blast radius, could break, safe because, and CHECK IDEAS) for ticket 09 to parse. Glossary: Base standards, Door, Blast radius.

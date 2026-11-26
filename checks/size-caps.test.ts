@@ -1,6 +1,7 @@
 /**
  * Size caps (ADR 0006, ADR 0004, spec story 29): AGENTS.md at most 150 lines, each
- * Role (roles/*.md) at most 30, each Playbook (playbooks/*.md) at most 22 (about 20).
+ * Role (roles/*.md) at most 30, each Playbook (playbooks/*.md) at most 22 (about 20), and
+ * the base standards (standards/base.md) at most 30 (day-4 ticket 08).
  * Lines are newline-terminated, as `wc -l` counts them. The README.md index files are
  * not Roles or Playbooks and are skipped. Files are found by readdirSync, so a new
  * Role or Playbook is covered without editing this test.
@@ -55,4 +56,11 @@ test("every Playbook (playbooks/*.md) has at most 22 lines", () => {
     return finding ? [finding] : [];
   });
   assert.deepEqual(findings, []);
+});
+
+test("the base standards (standards/base.md) have at most 30 lines", () => {
+  const finding = overCap("standards/base.md", 30, (lines) =>
+    `standards/base.md has ${lines} lines; the base standards are capped at 30 (day-4 ticket 08), because every Reviewer reads them. Move a mechanical rule into a Check instead (spec story 68).`,
+  );
+  assert.equal(finding, null);
 });

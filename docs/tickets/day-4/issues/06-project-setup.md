@@ -22,3 +22,5 @@
 ## Comments
 
 Done 2026-11-26 (Haiku builder): the Project's own `./setup` runs boxed (bwrap, worktree as the only writable path, Gate step timeout) in each new worktree before the Worker and in the red-on-base checkout before the Seam tests; the private setup command stays the unboxed fallback. A failing, hung or symlinked `./setup` Blocks the Ticket (`project setup failed: ./setup <exit|signal|timed out after N>: <last lines>`), no Worker and no further Attempt. 9 new tests in `guild/test/runner-project-setup.test.ts`. Full `npm test`: 322 pass, 0 fail, 376 s.
+
+Review fixes 2026-11-26: ./setup now gets the Gate's binds (projectBinds: git works, hooks and config stay read-only) in the worktree and the base checkout; its process group is stopped when setup exits, so background leftovers end; red-on-base tests added for the fallback and for a failing or hung setup in the base checkout; reasonTail is one helper; stale setup comments fixed. Full `npm test` after the fixes: 327 pass, 0 fail, 421 s.

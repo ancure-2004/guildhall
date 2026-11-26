@@ -1,6 +1,6 @@
 /**
  * A Project file as the Runner reads it at a Ticket's base commit (day-4 tickets 07 and 15): from git, never from the
- * worktree, so a Worker cannot change what the Runner passes on (the server list, the lint command). Absent at base: no
+ * Ticket's copy, so a Worker cannot change what the Runner passes on (the server list, the lint command). Absent at base: no
  * text. A file that is not a regular file of at most `maxBytes` is an error that Blocks the Ticket before its Worker starts.
  */
 import { trustedGitDir } from "./git-safe.ts";

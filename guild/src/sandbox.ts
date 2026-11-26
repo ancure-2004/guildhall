@@ -6,15 +6,13 @@
  * paths (the user's ~/.ssh, ~/.gnupg, credentials, other agents' state and shell histories as empty tmpfs folders or
  * /dev/null; the Home's backlog, cards, state, evidence and projects as tmpfs, its ABOUT_ME.md, .env and .private-words as
  * /dev/null); for a Gate step the whole real $HOME is a tmpfs and HOME is a throwaway folder on disk (`home`); then the
- * binds in the order given, each writable unless marked read-only. A Project's git common dir is bound read-only, and
- * only what one checkout's commits need is writable again: objects, refs, logs and its own worktree entry (projectBinds).
+ * binds in the order given, each writable unless marked read-only. Of a Project only the Ticket's own copy, a full clone
+ * that shares no file with the Master's copy, is bound (projectBinds), so a box cannot write anything else of it.
  * The Home is $GUILD_BOX_HOME when set (the tests' temp Home), else HOME_ROOT. The box's environment drops secrets
  * (boxEnv). The network stays on. The binary is $GUILD_BWRAP, else `bwrap` on PATH. This module writes nothing itself.
  */
 import { accessSync, constants, existsSync, realpathSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { checkoutProblem, worktreeEntry } from "./git-safe.ts";
-import { ensureGitBoxFiles } from "./git-guard.ts";
 import { HOME_ROOT } from "./home-root.ts";
 
 /** A folder or file bound inside the box at the same path, or at `target` when it is given, writable unless `readOnly`. Binds are applied in the order given, so a later one wins over an earlier one beneath it. */
@@ -153,37 +151,18 @@ export function boxEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(env).filter(([key]) => !(SECRET_NAME.test(key) || SECRET_PREFIX.test(key) || SECRET_EXACT.has(key))));
 }
 
-/** The binds for a box or a refusal: the reason git must not be trusted in the checkout. */
-export type ProjectBinds = { binds: Bind[] } | { refused: string };
-
 /**
- * The binds Project code runs with in one linked checkout (a worktree or the base checkout): the checkout, and the Project's git
- * common dir `trusted` (never the checkout's own answer, git-safe.ts) read-only with only what this checkout's commits need
- * writable again: objects, refs, logs, packed-refs when present, and its own worktree entry, whose config.worktree, gitdir and
- * commondir stay read-only. Refused when the checkout's .git is not the one git wrote (checkoutProblem) or is not a linked worktree.
+ * The binds Project code runs with in one Ticket's copy (or a red-on-base checkout): that folder alone, writable. A Ticket's copy
+ * is a full clone that shares no file with the Master's copy or another Ticket's (ticket 16), so nothing else of the Project is
+ * bound: the box can write its copy and nothing more.
  */
-export function projectBinds(checkout: string, trusted: string): ProjectBinds {
-  const problem = checkoutProblem(checkout, trusted);
-  if (problem !== undefined) return { refused: problem };
-  const entry = worktreeEntry(checkout);
-  if (entry === undefined) return { refused: `${checkout}/.git is not a linked worktree, so it is not boxed` };
-  ensureGitBoxFiles(trusted, entry);
-  const writable = ["objects", "refs", "logs", "packed-refs"].map((name) => join(trusted, name)).filter((path) => existsSync(path));
-  const guarded = ["config.worktree", "gitdir", "commondir"].map((name) => join(entry, name)).filter((path) => existsSync(path));
-  return {
-    binds: [
-      { source: checkout },
-      { source: trusted, readOnly: true },
-      ...[...writable, entry].map((source) => ({ source })),
-      ...guarded.map((source) => ({ source, readOnly: true })),
-    ],
-  };
+export function projectBinds(copy: string): Bind[] {
+  return [{ source: copy }];
 }
 
-/** The writable binds a Gate run gets, computed once per Gate run: projectBinds of its worktree (or base checkout, under records), then the Attempt's records folder. */
-export function gateBinds(worktree: string, records: string, trusted: string): ProjectBinds {
-  const project = projectBinds(worktree, trusted);
-  return "refused" in project ? project : { binds: [...project.binds, { source: records }] };
+/** The writable binds a Gate run gets, computed once per Gate run: the Ticket's copy, then the Attempt's records folder. */
+export function gateBinds(copy: string, records: string): Bind[] {
+  return [...projectBinds(copy), { source: records }];
 }
 
 /** The program, arguments and environment that run `argv` inside the box: bwrap with its options, then the command, with `env` minus its secrets (boxEnv), and HOME the throwaway home when `opts.home` is set (no XDG_* then: they would name the real one). Callers check bwrapBinary() first. */

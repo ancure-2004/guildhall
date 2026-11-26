@@ -31,7 +31,7 @@ function inside(root: string, path: string): string | undefined {
 }
 
 /**
- * The Project root: GUILD_PROJECT_DIR, the Worker's own folder (its worktree),
+ * The Project root: GUILD_PROJECT_DIR, the Worker's own folder (its copy of the Project),
  * set at launch. Never taken from the harness: agy's `cwd` can be another
  * folder (ticket 12). Undefined when unset, relative, or not an existing folder.
  */

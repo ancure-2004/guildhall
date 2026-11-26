@@ -11,7 +11,7 @@ test("a Ticket left in flight by a stopped Runner is Blocked with that reason, a
 
   const r = await runGuild(["run"], { env: t.env });
   assert.equal(r.code, 0, r.stderr);
-  const reason = "the Runner stopped while this Ticket was in flight; its worktree and branch are kept";
+  const reason = "the Runner stopped while this Ticket was in flight; its copy and branch are kept";
   assert.match(r.stdout, new RegExp(`H-02: blocked - ${reason}`));
   const board = await today(t.env, "herald");
   assert.match(board.section, /blocked +ticket +H-02/);

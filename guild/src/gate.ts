@@ -14,20 +14,19 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { stateDir } from "./state.ts";
-import { checkoutProblem, gitSync } from "./git-safe.ts";
+import { gitSync } from "./git-safe.ts";
+import { RUNNER_FILES } from "./copy-changes.ts";
 import { judgeWrite, NO_PROJECT_DIR, projectRoot } from "./hook/allowed-files.ts";
 import { capFindings, hookLintBox, lintCommandFromEnv, lintFile, type LintBox } from "./hook/lint.ts";
 
 export type GateRequest = {
   ticket: string;
   role: string | undefined;
-  /** The Worker's folder, its worktree (GUILD_PROJECT_DIR); undefined when unset. */
+  /** The Worker's folder, its copy of the Project (GUILD_PROJECT_DIR); undefined when unset. */
   projectDir: string | undefined;
   /** The commit the Worker's branch started from (GUILD_BASE); undefined when unset. */
   base: string | undefined;
   conversationId?: string;
-  /** The Project's real git folder (git-safe.ts trustedGitDir): when set, the checkout's .git must lead back to it before git runs there (the Runner sets it; the Worker's own Stop hook, inside the box, does not). */
-  trustedGitDir?: string;
   /** The lint command and the box it runs in, when the Runner judges (it read the command at the base commit, runner-lint.ts); absent for the Worker's own Stop hook, which uses GUILD_LINT inside the Worker's box. */
   lint?: { command: string[]; box: Exclude<LintBox, "inside"> } | "none";
 };
@@ -42,35 +41,39 @@ export type GateVerdict =
   | { status: "refused"; reason: string }
   | { status: "not checked"; reason: string };
 
-function git(cwd: string, args: string[], trusted: string | undefined): { ok: boolean; out: string } {
-  const r = gitSync(cwd, trusted, args);
+function git(cwd: string, args: string[]): { ok: boolean; out: string } {
+  const r = gitSync(cwd, undefined, args);
   return { ok: r.status === 0, out: r.stdout };
 }
 
 const nulList = (s: string) => s.split("\0").filter(Boolean);
 
 /**
- * Files changed in the checkout since `base`: committed, staged, unstaged,
- * deleted, both sides of a rename, and untracked (not gitignored) files.
- * Paths are relative to `root`. Undefined when `base` is not a commit.
+ * Files changed in the checkout since `base`, by the checkout's own git: committed, staged, unstaged, deleted, both sides of a
+ * rename, and untracked (not gitignored) files. Paths are relative to `root`. Undefined when `base` is not a commit. This trusts
+ * the checkout's git, so only code inside the Worker's own box may use it (its Stop hook); the Runner decides with copyChanges
+ * (copy-changes.ts), which never runs git in the Ticket's copy.
  */
-export function changedFiles(root: string, base: string, trusted?: string): string[] | undefined {
-  if (!git(root, ["rev-parse", "--verify", "--quiet", `${base}^{commit}`], trusted).ok) return undefined;
-  const diff = git(root, ["diff", "--no-ext-diff", "--no-textconv", "--name-only", "--no-renames", "-z", base, "--"], trusted);
-  const untracked = git(root, ["ls-files", "--others", "--exclude-standard", "-z"], trusted);
+export function changedFiles(root: string, base: string): string[] | undefined {
+  if (!git(root, ["rev-parse", "--verify", "--quiet", `${base}^{commit}`]).ok) return undefined;
+  const diff = git(root, ["diff", "--no-ext-diff", "--no-textconv", "--name-only", "--no-renames", "-z", base, "--"]);
+  const untracked = git(root, ["ls-files", "--others", "--exclude-standard", "-z"]);
   if (!diff.ok || !untracked.ok) return undefined;
-  return [...new Set([...nulList(diff.out), ...nulList(untracked.out)])].sort();
+  return [...new Set([...nulList(diff.out), ...nulList(untracked.out)])].filter((f) => !RUNNER_FILES.includes(f)).sort();
 }
 
-/** Judge what the checkout holds, without recording it: the Runner's Gate step after a Worker exits. */
+/** Judge what the checkout holds by its own git, without recording it: the Worker's own Stop hook, inside its box. */
 export function judgeCheckout(req: GateRequest): GateVerdict {
   const root = projectRoot(req.projectDir);
   if (!root) return { status: "not checked", reason: `${NO_PROJECT_DIR}, so the Gate can't see what the Worker changed; nothing passes` };
   if (!req.base) return { status: "not checked", reason: "GUILD_BASE is not set, so the Gate can't see what the Worker changed; nothing passes" };
-  const problem = req.trustedGitDir === undefined ? undefined : checkoutProblem(root, req.trustedGitDir);
-  if (problem !== undefined) return { status: "not checked", reason: `${problem}; nothing passes` };
-  const files = changedFiles(root, req.base, req.trustedGitDir);
+  const files = changedFiles(root, req.base);
   if (!files) return { status: "not checked", reason: `GUILD_BASE (${req.base}) is not a commit in ${root}, so the Gate can't see what the Worker changed; nothing passes` };
+  return judgeChangedFiles(req, root, files);
+}
+
+/** Judge a list of changed files (relative to `root`): each inside the Role's allowed files, then clean under the Project's lint. The Runner's Gate step after a Worker exits, with the list copyChanges made. */
+export function judgeChangedFiles(req: GateRequest, root: string, files: string[]): GateVerdict {
   const outside = files.filter((f) => !judgeWrite(req.role, join(root, f), root).allowed);
   if (outside.length > 0) {
     const who = req.role ? `the ${req.role} Role's allowed files` : "any Role's allowed files (GUILD_ROLE is empty)";

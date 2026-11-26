@@ -35,7 +35,7 @@ function verifierRan(t: Run): boolean {
   return [1, 2, 3].some((n) => existsSync(join(t.evidence, "H-02", `attempt-${n}`, "verify.log")));
 }
 
-/** The fixture's worktrees, one line each (git worktree list). */
+/** The Master's copy's linked worktrees, one line each (git worktree list): none are made now, so only its own line is there. */
 function worktreeLines(t: Run): string[] {
   return t.fixture.git("worktree", "list").split("\n");
 }
@@ -95,7 +95,7 @@ test("with red-on-base no, step 3 is skipped: a Seam test that also passes on th
   assert.deepEqual(lines[0].verifierExits, [0]);
 });
 
-test("three Attempts failing at red-on-base Block with the planning-mistake flag; each base checkout is removed and the worktree untouched", async () => {
+test("three Attempts failing at red-on-base Block with the planning-mistake flag; each base checkout is removed and the Ticket's copy untouched", async () => {
   const t = setup();
   appOnBase(t);
   await queue(t, "H-02", "builder", { redOnBase: true, seamTests: [CHECK_CMD] });
@@ -114,8 +114,8 @@ test("three Attempts failing at red-on-base Block with the planning-mistake flag
   for (const n of [1, 2, 3]) {
     assert.equal(existsSync(join(t.state, "runs", "H-02", `attempt-${n}`, "base-checkout")), false, `Attempt ${n} base checkout`);
   }
-  assert.deepEqual(worktreeLines(t).length, 2, worktreeLines(t).join("\n"));
-  assert.ok(existsSync(join(t.projects, "herald--H-02", "tests", "check.sh")), "the Worker's worktree is kept");
+  assert.deepEqual(worktreeLines(t).length, 1, worktreeLines(t).join("\n"));
+  assert.ok(existsSync(join(t.projects, "herald--H-02", "tests", "check.sh")), "the Worker's copy is kept");
 });
 
 test("happy path: a test the Worker adds fails on the base and passes on the branch, the Verifier passes, and the Ticket is held", async () => {
@@ -136,9 +136,9 @@ test("happy path: a test the Worker adds fails on the base and passes on the bra
   assert.deepEqual(lines[0].verifierExits, [0]);
 
   assert.equal(existsSync(join(t.state, "runs", "H-02", "attempt-1", "base-checkout")), false);
-  assert.deepEqual(worktreeLines(t).length, 2, worktreeLines(t).join("\n"));
+  assert.deepEqual(worktreeLines(t).length, 1, worktreeLines(t).join("\n"));
   const status = runSync("git", ["-C", join(t.projects, "herald--H-02"), "status", "--porcelain"], { encoding: "utf8" });
-  assert.equal(status.stdout, "", "the Worker's worktree is clean");
+  assert.equal(status.stdout, "", "the Worker's copy is clean");
 });
 
 test("a Verifier failure after the Seam tests passed says the bug is between the Seam and the screen, and three of them Block with the planning flag", async () => {

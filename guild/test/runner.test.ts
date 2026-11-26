@@ -11,12 +11,12 @@ test("a queued Ticket whose stub diff passes ends held with the note, its branch
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /H-02: worktree /);
+  assert.match(r.stdout, /H-02: copy /);
   assert.match(r.stdout, /H-02: Worker exited 0/);
   assert.match(r.stdout, /H-02: Verifier exit 0/);
   assert.match(r.stdout, /H-02: held - Gate passed; Reviewer and PR come on Day 4/);
 
-  assert.equal(t.fixture.git("show", "guild/H-02:src/new.ts"), "export const n = 2;");
+  assert.equal(t.fixture.git("-C", join(t.projects, "herald--H-02"), "show", "guild/H-02:src/new.ts"), "export const n = 2;");
 
   const board = await today(t.env, "herald");
   assert.match(board.section, /held +ticket +H-02 +H-02: Add a constant/);
@@ -47,7 +47,7 @@ test("the Verifier sees VERIFY_BASE and VERIFY_EVIDENCE_DIR, and its Evidence la
   assert.ok(env.includes(`VERIFY_EVIDENCE_DIR=${dir}/\n`), env);
 });
 
-test("the worktree has the Worker hooks file, git status there is clean, and the worktree is kept after the run", async () => {
+test("the Ticket's copy has the Worker hooks file, git status there is clean, and the copy is kept after the run", async () => {
   const t = setup();
   await queue(t);
   workerChanges(t, passingChange);
@@ -101,7 +101,7 @@ test("guild today reads a planted runner.json: a live pid is running, a dead pid
   assert.match(stale.stdout, /^Runner: not running$/m);
 });
 
-test("a Verifier exit 1 on every Attempt ends the Ticket blocked after three, its worktree kept", async () => {
+test("a Verifier exit 1 on every Attempt ends the Ticket blocked after three, its copy kept", async () => {
   const t = setup();
   await queue(t);
   workerChanges(t, passingChange);

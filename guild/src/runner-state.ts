@@ -171,14 +171,14 @@ export function writeGateReport(ticket: string, attempt: number, text: string): 
 }
 
 /** Copy one regular file the branch changed into the red-on-base checkout (base-checkout), at the same relative path; false, and nothing copied, when the path reaches a symlink or a non-regular file (regular-file.ts). */
-export function copyIntoBaseCheckout(worktree: string, checkout: string, rel: string): boolean {
-  if (!reachableWithoutLinks(worktree, rel, true) || !reachableWithoutLinks(checkout, rel, false)) return false;
+export function copyIntoBaseCheckout(copy: string, checkout: string, rel: string): boolean {
+  if (!reachableWithoutLinks(copy, rel, true) || !reachableWithoutLinks(checkout, rel, false)) return false;
   mkdirSync(dirname(join(checkout, rel)), { recursive: true });
-  copyFileSync(join(worktree, rel), join(checkout, rel));
+  copyFileSync(join(copy, rel), join(checkout, rel));
   return true;
 }
 
-/** Remove what is left of a red-on-base checkout's folder after git has removed its worktree. */
+/** Remove a red-on-base checkout's folder (a clone of its own, so nothing else refers to it). */
 export function removeBaseFolder(checkout: string): void {
   rmSync(checkout, { recursive: true, force: true });
 }

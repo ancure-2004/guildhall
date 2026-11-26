@@ -2,7 +2,7 @@
  * `guild run [<ticket-id>]` (ADR 0002, ADR 0007; docs/tickets/day-3 tickets 03, 04 and 07): the Runner.
  * One Runner runs on the machine at a time: it claims runner.json exclusively before anything else, and
  * refuses when a live one holds it. It keeps up to config.workers queued Tickets in flight (runner-pool.ts),
- * each on its own worktree and branch from the Project's main (runner-ticket.ts): the setup command, the
+ * each in its own copy of the Project (a clone) on its own branch from origin/main or main (runner-ticket.ts): the setup command, the
  * Worker hooks, then Attempts, each a fresh Worker and the Gate (runner-gate.ts). The Gate's Project-code
  * steps wait in the Verifier queue (runner-queue.ts). Only after the claim, a Ticket left in flight by a
  * Runner that stopped is Blocked. The run's fingerprint alarm (runner-alarm.ts) takes one baseline after the claim;
@@ -106,7 +106,7 @@ async function runQueued(args: string[]): Promise<number> {
 export const runCommand: Command = {
   name: "run",
   usage: "run [<ticket-id>]",
-  summary: "Work the queued Tickets (or one), up to config.workers at once, in worktrees: Worker, Gate, Verifier",
+  summary: "Work the queued Tickets (or one), up to config.workers at once, in Ticket copies: Worker, Gate, Verifier",
   async run(args) {
     try {
       return await runQueued(args);

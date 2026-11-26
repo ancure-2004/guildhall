@@ -1,9 +1,9 @@
 /**
- * The Worker tests' shared fixture (adapters/agy/worker.ts; ADR 0008): a temp Home, a worktree, fake agy and fake
+ * The Worker tests' shared fixture (adapters/agy/worker.ts; ADR 0008): a temp Home, a Ticket's copy (a clone), fake agy and fake
  * bwrap that record their argv and env, and the Attempt's folders. Every HOME here is a temp folder, and the real
  * agy and bwrap never run.
  */
-import { chmodSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runSync, createFixtureProject, HOME_ROOT, tempDir, type FixtureProject } from "./harness.ts";
 
@@ -39,8 +39,7 @@ export type Fixture = {
   home: string;
   record: string;
   bin: string;
-  worktree: string;
-  common: string;
+  copy: string;
   project: FixtureProject;
   state: string;
   attemptDir: string;
@@ -48,7 +47,7 @@ export type Fixture = {
   env: NodeJS.ProcessEnv;
 };
 
-/** A temp Home (HOME with a small fake ~/.gemini), a worktree, fake agy and bwrap on a bin folder, and the Attempt's GUILD_STATE. */
+/** A temp Home (HOME with a small fake ~/.gemini), a Ticket's copy (a clone), fake agy and bwrap on a bin folder, and the Attempt's GUILD_STATE. */
 export function fixture(attempt = 1, extra: NodeJS.ProcessEnv = {}): Fixture {
   const root = tempDir("agy-worker-");
   const home = join(root, "home");
@@ -66,9 +65,9 @@ export function fixture(attempt = 1, extra: NodeJS.ProcessEnv = {}): Fixture {
   fakeProgram(bin, "agy", FAKE_AGY_BODY);
   fakeProgram(bin, "bwrap", FAKE_BWRAP_BODY);
   const project = createFixtureProject({ files: { "src/a.ts": "export const a = 1;\n" } });
-  const worktree = join(root, "projects", "herald--H-02");
-  project.git("worktree", "add", "-q", "-b", "guild/H-02", worktree, "main");
-  const common = join(project.dir, ".git");
+  const copy = join(root, "projects", "herald--H-02");
+  project.git("clone", "-q", "--no-hardlinks", project.dir, copy);
+  project.git("-C", copy, "checkout", "-q", "-b", "guild/H-02");
   const attemptDir = join(root, "runs", "H-02", `attempt-${attempt}`);
   const state = join(attemptDir, "state");
   mkdirSync(state, { recursive: true });
@@ -83,8 +82,7 @@ export function fixture(attempt = 1, extra: NodeJS.ProcessEnv = {}): Fixture {
     GUILD_ROLE: "builder",
     GUILD_TICKET: "H-02",
     GUILD_BASE: "abc123",
-    GUILD_PROJECT_DIR: worktree,
-    GUILD_GIT_DIR: realpathSync(common),
+    GUILD_PROJECT_DIR: copy,
     GUILD_TICKET_FILE: ticketFile,
     GUILD_MODEL: "gemini-3.8-flash-low",
     GUILD_PLAYBOOK: "feature",
@@ -95,12 +93,12 @@ export function fixture(attempt = 1, extra: NodeJS.ProcessEnv = {}): Fixture {
     GUILD_CONFIG: join(root, "guild.config.json"),
     ...extra,
   };
-  return { root, home, record, bin, worktree, common, project, state, attemptDir, ticketFile, env };
+  return { root, home, record, bin, copy, project, state, attemptDir, ticketFile, env };
 }
 
-/** The worker run as its own process, the way the Runner starts an Adapter (no arguments, cwd the worktree). */
+/** The worker run as its own process, the way the Runner starts an Adapter (no arguments, cwd the Ticket's copy). */
 export function runWorker(f: Fixture, env: NodeJS.ProcessEnv = f.env) {
-  return runSync(process.execPath, [WORKER], { cwd: f.worktree, env, encoding: "utf8" });
+  return runSync(process.execPath, [WORKER], { cwd: f.copy, env, encoding: "utf8" });
 }
 
 /** A recorded fake call's argv, from its NUL-separated record. */

@@ -1,6 +1,6 @@
 /**
  * The Project's server list as the Runner reads it at a Ticket's base commit (day-4 ticket 07, reviewed): from git,
- * never from the worktree, so a Worker cannot change it. Absent at base: no list. A list that is not a regular
+ * never from the Ticket's copy, so a Worker cannot change it. Absent at base: no list. A list that is not a regular
  * file of at most SERVERS_MAX_BYTES, or not valid (hook/servers.ts), is an error that Blocks the Ticket before its
  * Worker starts. A valid list comes back as one line of JSON, for the Worker's GUILD_SERVERS.
  */

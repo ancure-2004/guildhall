@@ -67,7 +67,7 @@ const SERVER_REASON = "the Verifier starts the app; run the tests instead";
 
 /**
  * The server-list rule (servers.ts): the list is GUILD_SERVERS, which the Runner read at the Ticket's base commit;
- * the worktree's checks/servers.json is never opened, so a Worker cannot change the answer. A command that starts
+ * the Ticket's copy's checks/servers.json is never opened, so a Worker cannot change the answer. A command that starts
  * one of the servers is denied. No GUILD_SERVERS means no list; a GUILD_SERVERS that is not valid denies every
  * shell command (fail closed). Undefined = no denial.
  */

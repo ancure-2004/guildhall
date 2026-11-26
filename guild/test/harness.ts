@@ -10,7 +10,7 @@ import { HOME_ROOT } from "../src/home-root.ts";
 import { runSync, startProcess } from "./processes.ts";
 export { HOME_ROOT };
 export const GUILD_BIN = join(HOME_ROOT, "guild/bin/guild.ts");
-/** Stand-in for a real Adapter's Worker: `stub-adapter.ts <diff-file>` in a worktree. */
+/** Stand-in for a real Adapter's Worker: `stub-adapter.ts <diff-file>` in a Ticket's copy. */
 export const STUB_ADAPTER_BIN = join(import.meta.dirname, "fixtures/stub-adapter.ts");
 
 export { alive, beforeEach, runSync, startProcess, test, until } from "./processes.ts";
@@ -99,17 +99,21 @@ function runGit(cwd: string, args: string[], env: Record<string, string> = {}) {
 }
 
 /**
- * Fake Verifier: exits with the next queued code (see setVerifierExits), else 0.
- * The queue lives in the git common dir (its logs folder, the part a box may write), so it is shared by worktrees and never dirties the tree.
+ * Fake Verifier: exits with the next code of its committed list (see setVerifierExits), the last one repeating, else 0.
+ * Each Ticket's copy is a clone of its own, so the count of runs lives in that copy's own git folder (a box may write it, and
+ * it never dirties the tree): every Ticket gets the list from its first run.
  */
 const FAKE_VERIFIER = `#!/bin/sh
 cd "$(dirname "$0")" || exit 2
 [ -n "$VERIFY_EVIDENCE_DIR" ] && env > "$VERIFY_EVIDENCE_DIR/env.txt"
-q="$(git rev-parse --path-format=absolute --git-common-dir)/logs/fixture-verifier-exits"
-[ -s "$q" ] || exit 0
-code=$(head -n 1 "$q")
-if [ "$(wc -l < "$q")" -gt 1 ]; then tail -n +2 "$q" > "$q.tmp" && mv "$q.tmp" "$q"; fi
-exit "$code"
+[ -s .fixture-verifier-exits ] || exit 0
+count="$(git rev-parse --git-dir)/fixture-verifier-count"
+n=$(cat "$count" 2>/dev/null || echo 0)
+n=$((n + 1))
+echo "$n" > "$count"
+total=$(wc -l < .fixture-verifier-exits)
+[ "$n" -gt "$total" ] && n=$total
+exit "$(sed -n "\${n}p" .fixture-verifier-exits)"
 `;
 
 export type FixtureProject = {
@@ -122,7 +126,7 @@ export type FixtureProject = {
   tryGit(args: string[], env?: Record<string, string>): { code: number | null; stdout: string; stderr: string };
   /** Write a file (relative path), creating folders. Does not commit. */
   write(path: string, content: string): void;
-  /** Queue the fake Verifier's (`./verify`) exit codes; the last one repeats. */
+  /** Set the fake Verifier's (`./verify`) exit codes, in turn, the last one repeating, by committing them to main (each Ticket's copy then counts its own runs). */
   setVerifierExits(...codes: Array<0 | 1 | 2>): void;
 };
 
@@ -149,15 +153,18 @@ export function createFixtureProject(opts: { files?: Record<string, string> } = 
   for (const [path, content] of Object.entries(opts.files ?? {})) write(path, content);
   git("add", "-A");
   git("commit", "-q", "-m", "fixture base");
-  const commonDir = git("rev-parse", "--path-format=absolute", "--git-common-dir");
   return {
     dir,
     baseSha: git("rev-parse", "HEAD"),
     git,
     tryGit,
     write,
-    setVerifierExits: (...codes) =>
-      writeFileSync(join(commonDir, "logs", "fixture-verifier-exits"), codes.map((c) => `${c}\n`).join("")),
+    setVerifierExits: (...codes) => {
+      write(".fixture-verifier-exits", codes.map((c) => `${c}\n`).join(""));
+      git("add", ".fixture-verifier-exits");
+      git("commit", "-q", "-m", "fixture Verifier exit codes");
+      rmSync(join(dir, ".git", "fixture-verifier-count"), { force: true });
+    },
   };
 }
 
@@ -188,12 +195,12 @@ function shellQuote(s: string): string {
   return `'${s.replaceAll("'", `'\\''`)}'`;
 }
 
-/** Have the stub Adapter "work" a Ticket in `worktreeDir` by applying `diff` and committing. */
-export function stubAdapterWork(worktreeDir: string, diff: string): { code: number | null; stderr: string } {
+/** Have the stub Adapter "work" a Ticket in `copyDir` by applying `diff` and committing. */
+export function stubAdapterWork(copyDir: string, diff: string): { code: number | null; stderr: string } {
   const diffFile = join(tempDir("guild-diff-"), "ticket.diff");
   writeFileSync(diffFile, diff);
   const r = runSync(process.execPath, [STUB_ADAPTER_BIN, diffFile], {
-    cwd: worktreeDir,
+    cwd: copyDir,
     env: FIXTURE_ENV,
     encoding: "utf8",
   });

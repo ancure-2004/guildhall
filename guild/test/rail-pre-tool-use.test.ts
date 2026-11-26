@@ -122,6 +122,14 @@ test("a Builder may not edit the Verifier", async () => {
   assertDenied(await edit("builder", join(project.dir, "verifier/run.ts")), /Verifier/);
 });
 
+test("a Builder and a Check-maker may not edit the Project's root ./verify or ./setup, though a nested file of that name is fine", async () => {
+  for (const role of ["builder", "check-maker"]) {
+    for (const file of ["verify", "setup"]) assertDenied(await edit(role, join(project.dir, file)), /Verifier|setup|Master/);
+  }
+  assert.equal((await edit("builder", join(project.dir, "src/setup"))).decision, "allow");
+  assert.equal((await edit("verifier-keeper", join(project.dir, "verify"))).decision, "allow");
+});
+
 test("a Reviewer is read-only", async () => {
   assertDenied(await edit("reviewer", join(project.dir, "src/app.ts")), /read-only/);
 });

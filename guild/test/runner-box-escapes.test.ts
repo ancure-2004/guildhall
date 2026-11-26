@@ -184,3 +184,15 @@ test("the private fallback setup command runs in the Box: a write to $HOME fails
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("the Gate's scope check refuses a Builder's edit to the Project's root ./verify and ./setup", async () => {
+  for (const file of ["verify", "setup"]) {
+    const t = setup();
+    oneAttempt(t);
+    await queue(t);
+    writeFileSync(join(t.diffs, "H-02.attempt-1.diff"), makeDiff(t.fixture, { [file]: "#!/bin/sh\nexit 0\n" }));
+    const r = await runBounded(t);
+    assert.ok(r !== undefined, "guild run ended");
+    assert.match(r.stdout, new RegExp(`H-02: attempt 1 failed at allowed files and lint: .*${file}`));
+  }
+});

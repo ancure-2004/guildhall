@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Model hint:** haiku, checked by the Chief
 
@@ -12,9 +12,13 @@
 
 **Seam:** `guild run` against a fixture Project whose `./setup` writes a marker file, fails, or hangs. Catches: setup not run before the Worker, not run in the red-on-base checkout, run outside the Box, a failure or hang not Blocking with its reason, the fallback ignored. Misses: herald's real setup time and size (proved in ticket 13).
 
-- [ ] A Project with `./setup` gets it run once in each new worktree, before the Worker starts
-- [ ] The red-on-base checkout also runs `./setup` (the base commit's own, when it has one; else the fallback)
-- [ ] A Project without `./setup` uses the private setup command as today, and with neither, nothing runs
-- [ ] A failing or hung `./setup` Blocks the Ticket with its last output lines, no further Attempt
-- [ ] `./setup` runs inside the Box: it cannot write outside the worktree
-- [ ] `npm test` passes
+- [x] A Project with `./setup` gets it run once in each new worktree, before the Worker starts
+- [x] The red-on-base checkout also runs `./setup` (the base commit's own, when it has one; else the fallback)
+- [x] A Project without `./setup` uses the private setup command as today, and with neither, nothing runs
+- [x] A failing or hung `./setup` Blocks the Ticket with its last output lines, no further Attempt
+- [x] `./setup` runs inside the Box: it cannot write outside the worktree
+- [x] `npm test` passes
+
+## Comments
+
+Done 2026-11-26 (Haiku builder): the Project's own `./setup` runs boxed (bwrap, worktree as the only writable path, Gate step timeout) in each new worktree before the Worker and in the red-on-base checkout before the Seam tests; the private setup command stays the unboxed fallback. A failing, hung or symlinked `./setup` Blocks the Ticket (`project setup failed: ./setup <exit|signal|timed out after N>: <last lines>`), no Worker and no further Attempt. 9 new tests in `guild/test/runner-project-setup.test.ts`. Full `npm test`: 322 pass, 0 fail, 376 s.

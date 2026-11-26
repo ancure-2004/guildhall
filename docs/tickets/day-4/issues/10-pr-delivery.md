@@ -8,7 +8,7 @@
 5. **Reviewer suggestions** as notes.
 6. **The local Evidence path.**
 
-Before anything leaves the machine, the privacy check runs over the diff and the PR body; a private word Blocks the Ticket and nothing is pushed. Then the Ticket is Ready with the PR link in the Backlog and the outcome log, and the Runner deletes the worktree (the branch is on GitHub). The Ticket header gains `door: one-way | two-way` (required) and `visual: yes | no` (default no). The Runner never merges. The push never trusts the Ticket's copy's own git config: the URL, refspec and settings that could run commands are given on the command line (ticket 16).
+Before anything leaves the machine, the privacy check runs over the diff and the PR body; a private word Blocks the Ticket and nothing is pushed. Then the Ticket is Ready with the PR link in the Backlog and the outcome log, and the Runner deletes the worktree (the branch is on GitHub). The Ticket header gains `door: one-way | two-way` (required) and `visual: yes | no` (default no). The Runner never merges. The push never trusts the Ticket's copy's own git config: the URL, refspec and settings that could run commands are given on the command line (ticket 16). Two rules from ticket 16: (1) the GitHub login for the push comes from the Home (for example `gh`'s credential helper named on the command line), never from the copy; a public `origin` fetches without one. (2) What is pushed is exactly what the Gate checked: the pushed tree is re-checked against the base the same way the Gate's changed-files list is made (a file the Worker force-added past the base's `.gitignore` is refused), or the push is built from that list.
 
 **Blocked by:** 09
 
@@ -27,4 +27,5 @@ Before anything leaves the machine, the privacy check runs over the diff and the
 - [ ] After Ready the worktree is gone and the branch is kept; a failed push or PR keeps the worktree and Blocks with the reason
 - [ ] `guild ticket add` refuses a Ticket without `door`; `visual` defaults to no
 - [ ] Nothing in the Runner can merge a PR
+- [ ] A force-added file the Gate never checked is refused before the push, and the push uses no login or setting from the Ticket's copy
 - [ ] `npm test` passes

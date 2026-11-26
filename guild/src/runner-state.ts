@@ -10,7 +10,10 @@ import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { asObject } from "./json.ts";
 import { reachableWithoutLinks } from "./regular-file.ts";
+import type { Outcome } from "./outcome-types.ts";
 import { stateDir } from "./state.ts";
+
+export type { AttemptRecord, Outcome } from "./outcome-types.ts";
 
 export type RunnerLive = {
   pid: number;
@@ -22,27 +25,6 @@ export type RunnerLive = {
 
 /** The Verifier queue's lock: the process (the Runner's pid), the Ticket holding the Verifier, and when it took it. */
 export type VerifierLock = { pid: number; ticket: string; since: string };
-
-/** One Attempt in an outcome line: its number, the tool calls its Worker made, how it ended (the Gate step that failed, "Verifier exit n", "held", "hard stop", "alarm", "interrupted", "adapter could not start", "gate blocked") and the seconds from its start to its end. */
-export type AttemptRecord = { attempt: number; turns: number; end: string; seconds: number };
-
-export type Outcome = {
-  at: string;
-  ticket: string;
-  project: string;
-  role: string;
-  model: string;
-  /** Attempts started (0 when none was). */
-  attempts: number;
-  /** One per Verifier run, re-runs included, in order; -1: ended by a signal. */
-  verifierExits: number[];
-  /** Tool calls the Workers made, summed over every Attempt (the turn budget). */
-  turns: number;
-  /** One entry per Attempt started, in order; the turns add up to `turns`. */
-  perAttempt: AttemptRecord[];
-  state: "held" | "blocked";
-  reason: string;
-};
 
 const runnerFile = () => join(stateDir(), "runner.json");
 const lockFile = () => join(stateDir(), "verifier-queue.json");
@@ -158,8 +140,21 @@ export function removeRunnerLive(): void {
 
 /** Open one Attempt's worker.log (new, truncated) for the Adapter's output, which goes in as it arrives. Returns its fd: appendLog, then closeLog. */
 export function openWorkerLog(ticket: string, attempt: number): number {
-  mkdirSync(attemptDir(ticket, attempt), { recursive: true });
-  return openSync(join(attemptDir(ticket, attempt), "worker.log"), "w");
+  return openLogIn(attemptDir(ticket, attempt));
+}
+
+/** Open a worker.log (new, truncated) in `dir`, made when it is missing: an Attempt's, or a Reviewer round's (runner-review.ts). Returns its fd. */
+export function openLogIn(dir: string): number {
+  mkdirSync(dir, { recursive: true });
+  return openSync(join(dir, "worker.log"), "w");
+}
+
+/** Write one file under `runs/<ticket>/` (the Reviewer's inputs and records, a must-fix list), replacing it; returns its absolute path. */
+export function writeRunFile(ticket: string, rel: string, text: string): string {
+  const file = join(stateDir(), "runs", ticket, rel);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text);
+  return file;
 }
 
 /** Save the Gate's failure report for the Attempt about to start (gate-report.md); returns its absolute path, which the Worker is given. */

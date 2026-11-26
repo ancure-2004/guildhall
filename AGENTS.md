@@ -68,9 +68,11 @@ Built (Day 4, ticket 15): the Project's lint command is read from `checks/lint.j
 
 Built (Day 4, ticket 16): one git copy per Ticket. The Runner fetches the Master's copy's `origin` (when it has one), takes the base from `origin/main` (else `main`), and makes the Ticket's copy: a full clone (no hard links, no alternates) on `guild/<ticket>`, the only Project folder its Box binds. What the copy changed is decided without trusting its git: the base tree comes from the Master's copy, each file is hashed by content (`git hash-object --no-filters`, run in the Master's copy), and the base's own `.gitignore` files decide what is ignored (`guild/src/copy-changes.ts`). Red-on-base clones the base from the Master's copy.
 
+Built (Day 4, ticket 09): the Reviewer step. After the Gate passes, one read-only Reviewer Worker (config `reviewer.model`, in the Box, off the Verifier queue) reads the Ticket, the standards, the diff from the base and the Builder's PR summary. Must-fix sends a fresh Builder back on the same copy, then the Gate and one last review; a second must-fix, or a review that cannot be read, Blocks. Findings are saved in `state/runs/<ticket>/review.json`. Details: `guild/README.md`.
+
 Not built yet (Day 4+). Tell the Master plainly when a plan depends on one:
 
-- **Reviewer and delivery:** the Reviewer Role file exists; no review step runs and no PR is opened, so a Ticket that passes the Gate stays held.
+- **Delivery:** no PR is opened, so a Ticket that passes the Gate and the Reviewer stays held.
 - **`guild board`, `guild peek`, `guild stats`:** not commands yet.
 
 Build order and what's next: the spec's "Build order" and `docs/tickets/<day>/README.md`.

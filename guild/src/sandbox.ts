@@ -160,6 +160,11 @@ export function projectBinds(copy: string): Bind[] {
   return [{ source: copy }];
 }
 
+/** The binds a Reviewer runs with (day-4 ticket 09): the Ticket's copy, read-only, so nothing it runs can write the Project. */
+export function readOnlyBinds(copy: string): Bind[] {
+  return [{ source: copy, readOnly: true }];
+}
+
 /** The writable binds a Gate run gets, computed once per Gate run: the Ticket's copy, then the Attempt's records folder. */
 export function gateBinds(copy: string, records: string): Bind[] {
   return [...projectBinds(copy), { source: records }];

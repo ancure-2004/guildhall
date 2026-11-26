@@ -214,7 +214,7 @@ async function runBoxedSetup(argv: string[], label: string, worktree: string): P
   const boxed = boxedCommand(argv, projectBinds(worktree), worktree, inheritedEnv());
   const e = await exec(boxed.file, boxed.args, worktree, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs(), stopGroupOnExit: true });
   if (e.status === 0 && e.error === undefined) return undefined;
-  return `${label} ${howItEnded(e)}: ${reasonTail(e.output)}`;
+  return `${label}${howItEnded(e)}: ${reasonTail(e.output)}`;
 }
 
 /**
@@ -224,9 +224,9 @@ async function runBoxedSetup(argv: string[], label: string, worktree: string): P
 export async function runSetup(project: string, worktree: string): Promise<string | undefined> {
   const own = ownSetup(worktree);
   if (own === "refused") return "./setup is not a regular file, so it does not run";
-  if (own === "present") return runBoxedSetup([join(worktree, "setup")], "./setup", worktree);
+  if (own === "present") return runBoxedSetup([join(worktree, "setup")], "./setup ", worktree);
   const argv = projectSetup(project);
   if (typeof argv === "string") return argv;
   if (argv.length === 0) return undefined;
-  return runBoxedSetup(argv, "private setup command", worktree);
+  return runBoxedSetup(argv, "", worktree);
 }

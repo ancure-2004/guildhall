@@ -63,9 +63,10 @@ function withConfig(t: Run, config: Record<string, number>): void {
   t.env.GUILD_CONFIG = file;
 }
 
-/** Wait (up to ~30 s) for `check` to pass. */
+/** Wait (up to 30 s on the clock, not a count of polls: each poll runs guild today and gets slower under load) for `check` to pass. */
 async function waitUntil(check: () => Promise<boolean>): Promise<void> {
-  for (let i = 0; i < 300; i++) {
+  const end = Date.now() + 30_000;
+  while (Date.now() < end) {
     if (await check()) return;
     await new Promise((done) => setTimeout(done, 100));
   }
@@ -157,11 +158,14 @@ test("guild today shows which Ticket holds the Verifier and which Tickets wait f
   workerChanges(t, { "src/three.ts": "export const three = 3;\n" }, "H-03");
 
   const r = await whileVerifierHeld(t, async () => {
-    await waitUntil(async () => /^waiting: H-03$/m.test(await todayOutput(t)));
+    /** Which Ticket reaches the Verifier first depends on which Worker finishes first, so the holder is read from the output. */
+    await waitUntil(async () => /^waiting: H-0[23]$/m.test(await todayOutput(t)));
     const during = await todayOutput(t);
     assert.match(during, /^Runner: running since \d\d:\d\d \(pid \d+\), in flight: H-02, H-03$/m);
-    assert.match(during, /^Verifier: H-02 since \d\d:\d\d$/m);
-    assert.match(during, /^waiting: H-03$/m);
+    const holder = /^Verifier: (H-0[23]) since \d\d:\d\d$/m.exec(during)?.[1];
+    assert.ok(holder, "one of the Tickets holds the Verifier");
+    const waiter = holder === "H-02" ? "H-03" : "H-02";
+    assert.match(during, new RegExp(`^waiting: ${waiter}$`, "m"));
   });
   assert.equal(r.code, 0, r.stderr);
   const after = await todayOutput(t);

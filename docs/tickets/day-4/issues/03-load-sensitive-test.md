@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Model hint:** haiku, checked by the Chief
 
@@ -12,8 +12,12 @@
 
 **Seam:** the test itself, run while the machine is busy. Load comes from running the `runner-parallel` file in 2 or 3 copies at once. Catches: a wait that depends on time or speed rather than on the Runner's state. Misses: other tests that might be load-sensitive but were not seen failing (the Chief runs the full suite once under load to look for them).
 
-- [ ] The test passes 5 times in a row while 2 other copies of the `runner-parallel` file run at the same time
-- [ ] It still checks everything it checks today: the Runner line, the Verifier holder, the waiting Ticket, and the state after the run
-- [ ] The 60 s per-test limit is unchanged
-- [ ] No other test is weakened or skipped
-- [ ] `npm test` passes
+- [x] The test passes 5 times in a row while 2 other copies of the `runner-parallel` file run at the same time
+- [x] It still checks everything it checks today: the Runner line, the Verifier holder, the waiting Ticket, and the state after the run
+- [x] The 60 s per-test limit is unchanged
+- [x] No other test is weakened or skipped
+- [x] `npm test` passes
+
+## Comments
+
+Done 2026-11-26 (Haiku builder). The load-sensitive part was a race inside the test, not a fixed wait. Which Worker reaches the Gate first (and so the Verifier) is not fixed. Under load H-03 won it in all three copies I ran first, while the test waited for `waiting: H-03` and asserted `Verifier: H-02`, so it waited out its 60 s limit. The `waitUntil` helper also counted 300 polls instead of time, and each poll runs `guild today`, so under load it stretched past the limit. Fix in `guild/test/runner-parallel.test.ts`: the test reads the holder from `guild today` (H-02 or H-03) and checks that the other Ticket waits, so the Runner's own state decides the order; `waitUntil` now bounds its wait by the clock (30 s). The checks are unchanged: the Runner line with both Tickets in flight, the holder, the waiting Ticket, and the state after the run. Proof: 3 copies of `runner-parallel.test.ts` at once, 5 rounds in a row, 15 of 15 runs passed all 6 tests (before the fix, 1 of 3 copies timed out at 60 s on this test). The 60 s limit is unchanged.

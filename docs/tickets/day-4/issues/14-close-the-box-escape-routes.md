@@ -16,6 +16,7 @@
 **Seam:** `guild run` and the Gate against a fixture Project whose boxed code tries each escape: a `setsid` background loop that writes a file after its step ends, a rewritten `.git` with a fake config that names a command, reads of planted credential files in a temp HOME, a secret-named variable, and a Builder edit to `./verify` and `./setup`. Catches: each escape still working. Misses: escapes nobody has thought of (the security review looks for them; new ones become Checks).
 
 - [ ] A process a boxed step starts in its own session is gone when the step ends, and the file it would write later never appears
+- [ ] A process that leaves its group without a new session (`bash -m`, `setpgid`) is gone too when the step ends (ticket 07's security review)
 - [ ] A rewritten `.git` pointing at a fake config never runs its command: the Runner refuses the worktree (the Ticket is Blocked, naming the file) or runs git with command-running settings switched off
 - [ ] Planted `~/.npmrc`, `~/.pypirc`, cargo credentials and cloud SDK config are not readable in the Box
 - [ ] Variables named like `*_KEY`, `*_DSN` and `DATABASE_URL` do not reach boxed code

@@ -18,9 +18,9 @@ Source: `docs/specs/0001-guildhall-pilot.md` (build order Day 4) and the open it
 
 ## Tickets
 
-01 faster commit loop · 02 no stray test processes · 03 a load-sensitive test · 04 FOUND once per Ticket · 05 tool calls per Attempt · 06 Project setup · 07 Workers never start servers · 08 base standards and the Reviewer Role (Chief writes, Master approves) · 09 the Reviewer step · 10 PR delivery · 11 Landed and follow-ups · 12 before and after screenshots · 13 proved end to end · 14 close the Box's escape routes (added after ticket 06's security review) · H herald setup (herald repo, the Chief with the Master watching).
+01 faster commit loop · 02 no stray test processes · 03 a load-sensitive test · 04 FOUND once per Ticket · 05 tool calls per Attempt · 06 Project setup · 07 Workers never start servers · 08 base standards and the Reviewer Role (Chief writes, Master approves) · 09 the Reviewer step · 10 PR delivery · 11 Landed and follow-ups · 12 before and after screenshots · 13 proved end to end · 14 close the Box's escape routes (added after ticket 06's security review) · 15 lint runs inside the Box (found by ticket 14) · H herald setup (herald repo, the Chief with the Master watching).
 
-Blocking: 05 after 04; 07 after 06; 09 after 05 and 08; 10 after 09; 11 and 12 after 10; 13 after 07, 11, 12, 14 and H; 14 after 06 and 07. Models: Haiku, except 09, 10 and 14 on Sonnet (10 and 14 also get a security review). One builder at a time (ADR 0009); 08 and H are the Chief's own work and may overlap. After 13: herald's five safety Checks and eslint as the first unattended Backlog Tickets, written with their Seams once 13 passes.
+Blocking: 05 after 04; 07 after 06; 09 after 05 and 08; 10 after 09; 11 and 12 after 10; 13 after 07, 11, 12, 14, 15 and H; 14 after 06 and 07; 15 after 14. Models: Haiku, except 09, 10, 14 and 15 on Sonnet (10, 14 and 15 also get a security review). One builder at a time (ADR 0009); 08 and H are the Chief's own work and may overlap. After 13: herald's five safety Checks and eslint as the first unattended Backlog Tickets, written with their Seams once 13 passes.
 
 01 and 02 touch different files, so they may be built in parallel.
 

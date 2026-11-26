@@ -1,6 +1,6 @@
 /**
  * One Ticket's run (day-3 tickets 03, 04, 07): the worktree and branch from the Project's main, the
- * Project's setup command, the Worker hooks, then Attempts (up to config.attempts): a fresh Worker on the
+ * Project's setup (runner-steps.ts runSetup), the Worker hooks, then Attempts (up to config.attempts): a fresh Worker on the
  * same worktree, then the Gate (runner-gate.ts). A Ticket that passes is held as Gate passed; a failed
  * Attempt starts the next with the Gate report; any other end is Blocked. Its outcome line and Backlog
  * hold are written at the end (recordEnd). Several of these run at once (runner-pool.ts). A Worker's output

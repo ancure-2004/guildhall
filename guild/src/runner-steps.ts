@@ -7,12 +7,12 @@
  * Ticket's state. This module writes no guild records: those go through runner-state.ts.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, lstatSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { errorMessage } from "./errors.ts";
 import { asObject, readJson } from "./json.ts";
 import { reachableWithoutLinks } from "./regular-file.ts";
-import { bwrapBinary, BWRAP_MISSING, boxedCommand } from "./sandbox.ts";
+import { bwrapBinary, BWRAP_MISSING, boxedCommand, projectBinds } from "./sandbox.ts";
 import { interrupted, stopGroup, trackGroup, untrackGroup } from "./process-group.ts";
 import { stateDir } from "./state.ts";
 
@@ -34,7 +34,14 @@ export function gateStepTimeoutMs(): number {
  * `timeoutMs` implies that (the timeout stops the group). `log` receives every piece of its output as it
  * arrives (a file, for a Worker or a Verifier run); `onSpawn` gets its child once it has started.
  */
-export type ExecOptions = { detached?: boolean; timeoutMs?: number; log?: (text: string) => void; onSpawn?: (child: ChildProcess) => void };
+export type ExecOptions = {
+  detached?: boolean;
+  timeoutMs?: number;
+  log?: (text: string) => void;
+  onSpawn?: (child: ChildProcess) => void;
+  /** Stop the group when the program's own process exits, so what it left running ends too (the pipes then close). */
+  stopGroupOnExit?: boolean;
+};
 
 /** Characters of each output stream kept in memory (the last ones): what a Gate report quotes, 1 MB at most. */
 export const KEEP_OUTPUT = 1024 * 1024;
@@ -87,6 +94,9 @@ export function exec(file: string, args: string[], cwd: string, env: NodeJS.Proc
       stderr = keepTail(stderr, d);
       opts.log?.(d);
     });
+    child.on("exit", () => {
+      if (opts.stopGroupOnExit === true && child.pid !== undefined) void stopGroup(child.pid);
+    });
     child.on("error", (err) => finish({ status: null, signal: null, output: stdout + stderr, error: err.message }));
     child.on("close", (status, signal) => finish({ status, signal, output: stdout + stderr }));
   });
@@ -119,6 +129,11 @@ export function lastLines(text: string, count: number): string {
   const lines = text.split("\n").map((l) => l.trim()).filter((l) => l !== "");
   if (lines.length === 0) return "no output";
   return lines.slice(-count).join(" / ");
+}
+
+/** The tail of a program's output that a Blocked reason quotes: its last REASON_LINES lines, at most REASON_CHARS characters. */
+export function reasonTail(output: string): string {
+  return lastLines(output, REASON_LINES).slice(0, REASON_CHARS);
 }
 
 /** Git in `cwd`: stdout trimmed, or undefined when git fails. */
@@ -168,26 +183,21 @@ export function projectSetup(project: string): string[] | string {
  * path exists but is a symlink or other non-regular file (never followed, regular-file.ts), else "present".
  */
 function ownSetup(worktree: string): "absent" | "refused" | "present" {
-  try {
-    lstatSync(join(worktree, "setup"));
-  } catch {
-    return "absent";
-  }
-  return reachableWithoutLinks(worktree, "setup", true) ? "present" : "refused";
+  if (!reachableWithoutLinks(worktree, "setup", false)) return "refused";
+  return existsSync(join(worktree, "setup")) ? "present" : "absent";
 }
 
 /**
- * The Project's ./setup, run inside the box (ADR 0008) with the worktree as its only writable path, in its own group
- * with the Gate step timeout. Returns why it failed (its exit or signal, or the timeout, then its last output lines), or
- * undefined when it passed.
+ * The Project's ./setup, run inside the box (ADR 0008) with the same binds as the Gate's Project-code steps (projectBinds), in its
+ * own group with the Gate step timeout; that group is stopped when setup exits, so nothing it left running survives. Returns why
+ * it failed (its exit or signal, or the timeout, then its last output lines), or undefined when it passed.
  */
 async function runOwnSetup(worktree: string): Promise<string | undefined> {
   if (bwrapBinary() === undefined) return BWRAP_MISSING;
-  const boxed = boxedCommand([join(worktree, "setup")], [{ source: worktree }], worktree, inheritedEnv());
-  const e = await exec(boxed.file, boxed.args, worktree, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs() });
+  const boxed = boxedCommand([join(worktree, "setup")], projectBinds(worktree), worktree, inheritedEnv());
+  const e = await exec(boxed.file, boxed.args, worktree, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs(), stopGroupOnExit: true });
   if (e.status === 0 && e.error === undefined) return undefined;
-  const tail = lastLines(e.output, REASON_LINES).slice(0, REASON_CHARS);
-  return `./setup ${howItEnded(e)}: ${tail}`;
+  return `./setup ${howItEnded(e)}: ${reasonTail(e.output)}`;
 }
 
 /**

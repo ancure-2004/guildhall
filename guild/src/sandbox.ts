@@ -132,13 +132,17 @@ export function boxEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(env).filter(([key]) => !(SECRET_NAME.test(key) || SECRET_PREFIX.test(key) || SECRET_EXACT.has(key))));
 }
 
-/** The writable binds a Gate run gets, computed once per Gate run: its worktree (or base checkout, under records), the Project's git common dir, and the Attempt's records folder. */
-export function gateBinds(worktree: string, records: string): Bind[] {
-  const common = gitCommonDir(worktree);
-  const binds: Bind[] = [{ source: worktree }];
+/** The binds Project code runs with in one checkout (a worktree or the base checkout): the checkout, and its Project's git common dir (guarded, gitCommonBind). The Gate's steps and ./setup both use them. */
+export function projectBinds(checkout: string): Bind[] {
+  const common = gitCommonDir(checkout);
+  const binds: Bind[] = [{ source: checkout }];
   if (common !== undefined) binds.push(gitCommonBind(common));
-  binds.push({ source: records });
   return binds;
+}
+
+/** The writable binds a Gate run gets, computed once per Gate run: projectBinds of its worktree (or base checkout, under records), then the Attempt's records folder. */
+export function gateBinds(worktree: string, records: string): Bind[] {
+  return [...projectBinds(worktree), { source: records }];
 }
 
 /** The program, arguments and environment that run `argv` inside the box: bwrap with its options, then the command, with `env` minus its secrets (boxEnv). Callers check bwrapBinary() first. */

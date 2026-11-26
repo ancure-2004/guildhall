@@ -15,7 +15,7 @@ import { findSwitchedOffChecks } from "./gate-switched-off.ts";
 import { judgeSeams, RED_STEP, type SeamStep } from "./gate-seams.ts";
 import { bwrapBinary, BWRAP_MISSING, boxedCommand, gateBinds, type Bind } from "./sandbox.ts";
 import { appendLog, closeLog, openVerifyLog } from "./runner-state.ts";
-import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, lastLines, REASON_CHARS, REASON_LINES, type Exec } from "./runner-steps.ts";
+import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, reasonTail, type Exec } from "./runner-steps.ts";
 
 /** The step a scope or lint refusal fails an Attempt at. */
 export const SCOPE_STEP = "allowed files and lint";
@@ -107,7 +107,7 @@ async function projectSteps(input: GateInput, exits: number[], say: (line: strin
     result = await verify(input, binds, exits, 2);
     say(`Verifier ${howItEnded(result)}`);
     if (couldNotRun(result)) {
-      return { kind: "blocked", reason: `the Verifier could not run twice [${howItEnded(result)}]: ${lastLines(result.output, REASON_LINES).slice(0, REASON_CHARS)}` };
+      return { kind: "blocked", reason: `the Verifier could not run twice [${howItEnded(result)}]: ${reasonTail(result.output)}` };
     }
   }
   if (result.status === 0) return { kind: "passed" };

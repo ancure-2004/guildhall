@@ -70,6 +70,7 @@ _Avoid_: attempt log, step record
 
 **Project setup**:
 The setup a new worktree gets before its Worker starts, and the red-on-base checkout before its Seam tests: the Project's own `./setup` at its root, run inside the Box (ADR 0008); with none, the private setup command in `state/projects` (the fallback); with neither, nothing. A failing or hung setup Blocks the Ticket.
+_Avoid_: setup command (that is the private fallback), install step
 
 **Turn budget**:
 How many tool calls one Worker may make in an Attempt: a warning at the soft limit, and at the hard stop every further call is refused and the Ticket is Blocked as too big, to be split into smaller Tickets.

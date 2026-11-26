@@ -4,9 +4,9 @@
  * Blocks the Ticket with its last output lines and no further Attempt. Real bwrap and the Runner, against a fixture Project.
  */
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { endedWithin, passingChange, queue, runner, setup, outcomes, type Run } from "./runner-setup.ts";
+import { endedWithin, killRecorded, passingChange, queue, runner, setup, outcomes, type Run } from "./runner-setup.ts";
 import { makeDiff, startGuild, tempDir, test, type GuildResult } from "./harness.ts";
 
 /** A guild.config.json with one Worker and the given Attempts (GUILD_CONFIG reaches the Runner). */
@@ -171,4 +171,109 @@ test("red-on-base without a ./setup or fallback: a Seam test the branch passes a
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /H-02: held - /);
+});
+
+/** Whether a pid is a live process (a zombie or a missing one is not). */
+function running(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+  try {
+    return !/\) Z /.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
+  } catch {
+    return false;
+  }
+}
+
+test("./setup can use git in the box: it reads and writes the common dir's refs, and cannot write its hooks or config", async () => {
+  const t = setup();
+  attempts(t, 1);
+  passingWorker(t);
+  commitSetup(t, [
+    "#!/bin/sh",
+    "git rev-parse --git-dir >/dev/null || exit 7",
+    "git status --porcelain >/dev/null || exit 8",
+    'common=$(git rev-parse --git-common-dir) || exit 9',
+    "git update-ref refs/guild/setup-probe HEAD || exit 10",
+    'touch "$common/hooks/evil" 2>/dev/null && exit 11',
+    'echo x >> "$common/config" 2>/dev/null && exit 12',
+    "echo ran > setup-marker",
+    "",
+  ].join("\n"));
+  await queue(t, "H-02", "builder", { seamTests: ["test -f setup-marker"] });
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: held - /, r.stdout);
+});
+
+test("a ./setup that leaves a background process behind and exits 0 does not leave it running", async () => {
+  const t = setup();
+  attempts(t, 1);
+  passingWorker(t);
+  commitSetup(t, "#!/bin/sh\nsleep 1000 &\necho $! > setup-bg.pid\n");
+  await queue(t, "H-02");
+  const pidFile = join(t.projects, "herald--H-02", "setup-bg.pid");
+
+  try {
+    const r = await runner(t);
+    assert.equal(r.code, 0, r.stderr);
+    assert.ok(existsSync(pidFile), "the setup wrote its background pid");
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    assert.equal(running(pid), false, `sleep ${pid} is still running after setup returned`);
+  } finally {
+    if (existsSync(pidFile)) killRecorded(pidFile);
+  }
+});
+
+test("red-on-base: with no ./setup in the base, the private fallback runs in the base checkout", async () => {
+  const t = setup();
+  attempts(t, 1);
+  passingWorker(t);
+  mkdirSync(join(t.state, "projects"), { recursive: true });
+  writeFileSync(join(t.state, "projects", "herald.json"), JSON.stringify({ setup: ["sh", "-c", "echo ran > fallback-marker"] }));
+  await queue(t, "H-02", "builder", { redOnBase: true, seamTests: ["test -f fallback-marker"] });
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /red-on-base/, "the fallback made the Seam test pass on the base");
+  assert.match(r.stdout, /passes on the old code/);
+});
+
+test("red-on-base: a ./setup that fails in the base checkout ends the Gate with its reason", async () => {
+  const t = setup();
+  attempts(t, 1);
+  passingWorker(t);
+  commitSetup(t, [
+    "#!/bin/sh",
+    'case "$(pwd -P)" in */base-checkout) echo "base setup broke" >&2; exit 6;; esac',
+    "echo ran > setup-marker",
+    "",
+  ].join("\n"));
+  await queue(t, "H-02", "builder", { redOnBase: true, seamTests: ["test -f setup-marker"] });
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: blocked - the base checkout for red-on-base could not be made: project setup failed: \.\/setup exit 6: base setup broke/);
+});
+
+test("red-on-base: a ./setup that hangs in the base checkout is stopped at the Gate timeout and Blocks the Ticket", async () => {
+  const t = setup();
+  attempts(t, 1);
+  passingWorker(t);
+  commitSetup(t, [
+    "#!/bin/sh",
+    'case "$(pwd -P)" in */base-checkout) echo "base setup hangs"; sleep 30;; esac',
+    "echo ran > setup-marker",
+    "",
+  ].join("\n"));
+  t.env.GUILD_GATE_STEP_TIMEOUT_MS = "500";
+  await queue(t, "H-02", "builder", { redOnBase: true, seamTests: ["test -f setup-marker"] });
+
+  const r = await runBounded(t);
+  assert.ok(r !== undefined, "the run ended");
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: blocked - the base checkout for red-on-base could not be made: project setup failed: \.\/setup timed out after 500 ms: base setup hangs/);
 });

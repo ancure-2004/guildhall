@@ -2,7 +2,7 @@
  * The Gate's Seam steps (ADR 0007; docs/tickets/day-3 ticket 06). Step 2 runs each Seam test
  * command on the branch in the worktree; each must exit 0. Step 3, only when red-on-base is yes,
  * makes a temporary checkout of the base commit under the Attempt's records folder, runs the
- * Project's setup command there, copies in the branch's test files, and runs the same commands:
+ * Project's setup there (runner-steps.ts runSetup: its own ./setup, boxed, else the private fallback), copies in the branch's test files, and runs the same commands:
  * each must fail. The checkout is removed afterwards, pass or fail. It is a temporary folder in
  * the Attempt's records rather than the system temp dir, so it sits on the Home's disk beside the
  * Attempt's other records and is never left behind by a shared temp folder. File copies and the
@@ -72,7 +72,7 @@ async function seamsOnBranch(input: SeamInput): Promise<SeamStep> {
 
 /**
  * Make the red-on-base checkout: a detached worktree at the base commit, the Project's setup
- * command run in it, and the branch's test files copied in (files the branch added or changed
+ * run in it (runSetup), and the branch's test files copied in (files the branch added or changed
  * since base, that exist in the worktree). Returns why it could not be made, or undefined.
  */
 async function makeBaseCheckout(input: SeamInput, checkout: string): Promise<string | undefined> {

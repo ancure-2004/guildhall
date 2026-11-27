@@ -6,6 +6,7 @@
 import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
+import { doorRules, GH_ALLOWED, GH_DOORS, GIT_ALLOWED, GIT_DOORS, PROCESS_ALLOWED, PROCESS_DOORS } from "./eslint-doors.js";
 
 /**
  * The seam (spec, Testing Decisions): tests drive `guild` only through guild/test/harness.ts,
@@ -137,7 +138,7 @@ export default defineConfig(
   { linterOptions: { noInlineConfig: true } },
   {
     files: ["**/*.ts", "**/*.js"],
-    plugins: { guild: { rules: { "doc-comments-only": docCommentsOnly } } },
+    plugins: { guild: { rules: { "doc-comments-only": docCommentsOnly, ...doorRules } } },
     rules: {
       "guild/doc-comments-only": "error",
       /** An agent reads a file whole; past 300 lines, split it (checks/file-length-rule.test.ts). */
@@ -159,6 +160,15 @@ export default defineConfig(
     ignores: Object.keys(FILE_OWNERS),
     rules: { "no-restricted-imports": oneWriterRule, "no-restricted-syntax": oneWriterDynamicRule },
   },
+  ...[
+    ["guild/git-door", GIT_DOORS, GIT_ALLOWED],
+    ["guild/gh-door", GH_DOORS, GH_ALLOWED],
+    ["guild/process-door", PROCESS_DOORS, PROCESS_ALLOWED],
+  ].map(([rule, doors, allowed]) => ({
+    files: ["guild/src/**/*.ts", "adapters/**/*.ts"],
+    ignores: [...doors, ...allowed],
+    rules: { [rule]: "error" },
+  })),
   {
     files: ["guild/test/**/*.ts"],
     ignores: ["guild/test/harness.ts", "guild/test/processes.ts", "guild/test/fixtures/**"],

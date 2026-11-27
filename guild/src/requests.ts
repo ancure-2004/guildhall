@@ -13,13 +13,33 @@ function titleFor(text: string): string {
   return first.length > 80 ? first.slice(0, 79) + "…" : first;
 }
 
-const REQUEST_USAGE = "request add <text> --project <name|home> | request done <id> [--note <what was done>]";
+const REQUEST_USAGE = "request add <text> --project <name|home> | request done <id> [--note <what was done>] | request show <id>";
 
 function request(args: string[]): number {
   if (args[0] === "add") return addRequest(args);
   if (args[0] === "done") return doneRequest(args);
+  if (args[0] === "show") return showRequest(args);
   console.error(`guild request: usage: guild ${REQUEST_USAGE}`);
   return 1;
+}
+/** Print one Request: its full saved text, then its Project, state and notes. */
+function showRequest(args: string[]): number {
+  const usage = "usage: guild request show <id>";
+  if (args.length !== 2) {
+    console.error(`guild request show: give exactly one Request id (see guild today)\n${usage}`);
+    return 1;
+  }
+  const item = listItems().find((it) => it.id === args[1]);
+  if (!item) {
+    console.error(`guild request show: no Request ${args[1]} in the Backlog (see guild today)`);
+    return 1;
+  }
+  if (item.kind !== "request") {
+    console.error(`guild request show: ${args[1]} is a ${item.kind}, not a Request`);
+    return 1;
+  }
+  console.log(`${item.id}\nProject: ${item.project}\nState: ${item.state}${item.reason ? `\nNotes: ${item.reason}` : ""}\n\n${item.body}`);
+  return 0;
 }
 /** Mark a Request done; the note says what was done about it. */
 function doneRequest(args: string[]): number {

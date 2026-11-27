@@ -27,7 +27,7 @@ The Runner starts Cloud Workers like local ones. Each Ticket gets a GitHub Issue
 10. As the Master, I want a Cloud Worker to push after every small working step and end with `GUILD-DONE`, so that the Runner sees progress and knows when it is done.
 11. As the Master, I want the Runner to check a Cloud Worker every 10 minutes at zero tokens and stop it on a bad signal (files outside its Role, another branch, idle waiting for a human, one command repeated, no new commit for two checks), Blocked with the reason and the last screen, so that a stuck Worker stops early.
 12. As the Master, I want 30 minutes as the ceiling for every Cloud Worker Attempt, so that silent tokens are never spent for long.
-13. As the Master, I want a failed Gate's report typed into the Cloud Worker's open conversation for the next Attempt, and a fresh Cloud Worker on the same branch only if that conversation died, so that retries keep the Worker's setup and memory.
+13. As the Master, I want a failed Gate's report given to the next Attempt on the same branch (first a fresh Cloud Worker; later typed into the open conversation), so that retries keep the pushed work.
 14. As the Master, I want the Gate to fetch the pushed branch into a fresh copy and run exactly the local Gate on it, so that cloud and local work are judged the same.
 15. As the Master, I want delivery to open the PR from the pushed branch only when its commits are the ones the Gate checked, so that nothing slips in after the Gate.
 16. As the Master, I want the PR to say `Closes #N` and the merged PR to close the Issue, so that GitHub and `guild today` agree on Landed.

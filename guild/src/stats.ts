@@ -6,12 +6,19 @@ const DAY_MS = 24 * 3600 * 1000;
 const USAGE = "guild stats: usage: guild stats [--since <days> | --all]";
 const REVERT_NOTE = "Revert rate: not recorded yet (reverts are not in the log)";
 
+/** The outcome states the report reads: Landed, and the three ways a Ticket can end (the latest of them counts). */
+const STATE = { landed: "landed", ready: "ready", blocked: "blocked", held: "held" };
+const END_STATES = new Set([STATE.ready, STATE.blocked, STATE.held]);
+
 type Line = Record<string, unknown>;
 
-/** The period's numbers for one Project (or the total). Landed Tickets' turns and attempts come from their last Ready line. */
-type Summary = { landed: number; measured: number; turns: number; attempts: number; ended: number; blocked: number; mustFix: number };
+/** One row of the report: a Project, or every Project for the total. */
+type Row = { name: string; s: Summary };
 
-const EMPTY: Summary = { landed: 0, measured: 0, turns: 0, attempts: 0, ended: 0, blocked: 0, mustFix: 0 };
+/** The period's numbers for one group. Landed Tickets' turns and attempts come from their latest Ready line; the rates count Tickets, not lines. */
+type Summary = { landed: number; measured: number; turns: number; attempts: number; withEnd: number; blocked: number; mustFix: number };
+
+const EMPTY: Summary = { landed: 0, measured: 0, turns: 0, attempts: 0, withEnd: 0, blocked: 0, mustFix: 0 };
 
 function str(o: Line, key: string): string {
   const v = o[key];
@@ -28,63 +35,69 @@ function sumOf(o: Line, key: string): number {
   return Array.isArray(v) ? v.reduce((a: number, n: unknown) => a + (typeof n === "number" ? n : 0), 0) : 0;
 }
 
-/** Lines whose `at` is within `days` days before `now`; every line when `days` is undefined (all time). */
-function inPeriod(lines: Line[], now: number, days: number | undefined): Line[] {
-  if (days === undefined) return lines;
-  return lines.filter((o) => now - Date.parse(str(o, "at")) <= days * DAY_MS);
+function at(o: Line): number {
+  return Date.parse(str(o, "at"));
 }
 
-/** Each Ticket's last line that ended it Ready (the Ready line whose turns and attempts a Landed Ticket is measured by). */
-function lastReady(lines: Line[]): Map<string, Line> {
+/** A Ticket's identity in the log: its Project and id (ids are only unique inside a Project). */
+function ticketKey(o: Line): string {
+  return `${str(o, "project")}\n${str(o, "ticket")}`;
+}
+
+/** The later of a Ticket's line so far and `o` (a line at the same time as the one before it is the later, as written). */
+function later(prev: Line | undefined, o: Line): Line {
+  return prev === undefined || at(o) >= at(prev) ? o : prev;
+}
+
+/** Lines whose own `at` is within `days` days before `now`; every line when `days` is undefined (all time). */
+function inPeriod(lines: Line[], now: number, days: number | undefined): Line[] {
+  if (days === undefined) return lines;
+  return lines.filter((o) => now - at(o) <= days * DAY_MS);
+}
+
+/** Each Ticket's latest Ready line in the whole log: the turns and attempts a Landed Ticket is measured by. */
+function latestReady(lines: Line[]): Map<string, Line> {
   const ready = new Map<string, Line>();
-  for (const o of lines) if (str(o, "state") === "ready") ready.set(str(o, "ticket"), o);
+  for (const o of lines) if (str(o, "state") === STATE.ready) ready.set(ticketKey(o), later(ready.get(ticketKey(o)), o));
   return ready;
 }
 
-/** The period's lines of one group (a Project, or every Project): Landed Tickets counted once each, ends Ready or Blocked. */
+/**
+ * The period's numbers for a group of its lines. A Ticket counts once: its latest end (ready, blocked or held) in the period
+ * decides its Blocked state and its must-fix count; a Ticket whose latest end is held has no end and is not in the rates.
+ */
 function summarise(lines: Line[], ready: Map<string, Line>): Summary {
   const s = { ...EMPTY };
-  const landedTickets = new Set<string>();
+  const landed = new Set<string>();
+  const latestEnd = new Map<string, Line>();
   for (const o of lines) {
     const state = str(o, "state");
-    if (state === "landed" && !landedTickets.has(str(o, "ticket"))) {
-      const ticket = str(o, "ticket");
-      landedTickets.add(ticket);
-      s.landed++;
-      const r = ready.get(ticket);
-      if (r !== undefined) {
-        s.measured++;
-        s.turns += num(r, "turns");
-        s.attempts += num(r, "attempts");
-      }
+    if (state === STATE.landed) landed.add(ticketKey(o));
+    else if (END_STATES.has(state)) latestEnd.set(ticketKey(o), later(latestEnd.get(ticketKey(o)), o));
+  }
+  for (const key of landed) {
+    s.landed++;
+    const r = ready.get(key);
+    if (r !== undefined) {
+      s.measured++;
+      s.turns += num(r, "turns");
+      s.attempts += num(r, "attempts");
     }
-    if (state === "ready" || state === "blocked") {
-      s.ended++;
-      if (state === "blocked") s.blocked++;
-      s.mustFix += sumOf(o, "reviewMustFix");
-    }
+  }
+  for (const o of latestEnd.values()) {
+    const state = str(o, "state");
+    if (state === STATE.held) continue;
+    s.withEnd++;
+    if (state === STATE.blocked) s.blocked++;
+    s.mustFix += sumOf(o, "reviewMustFix");
   }
   return s;
 }
 
-function total(rows: Summary[]): Summary {
-  const t = { ...EMPTY };
-  for (const r of rows) {
-    t.landed += r.landed;
-    t.measured += r.measured;
-    t.turns += r.turns;
-    t.attempts += r.attempts;
-    t.ended += r.ended;
-    t.blocked += r.blocked;
-    t.mustFix += r.mustFix;
-  }
-  return t;
-}
-
 /** The cells of one row: Project, Landed, average turns, average attempts, Blocked rate, Reviewer must-fix. */
-function cells(name: string, s: Summary): string[] {
+function cells({ name, s }: Row): string[] {
   const avg = (sum: number): string => (s.measured === 0 ? "-" : (sum / s.measured).toFixed(1));
-  const blocked = s.ended === 0 ? "-" : `${Math.round((100 * s.blocked) / s.ended)}% (${s.blocked}/${s.ended})`;
+  const blocked = s.withEnd === 0 ? "-" : `${Math.round((100 * s.blocked) / s.withEnd)}% (${s.blocked}/${s.withEnd})`;
   return [name, String(s.landed), avg(s.turns), avg(s.attempts), blocked, String(s.mustFix)];
 }
 
@@ -104,12 +117,12 @@ export function statsReport(log: { outcomes: Line[]; malformed: number }, now: n
     lines.push(`guild stats: ${label}`);
     if (period.length === 0) lines.push(`no outcomes in the ${label}`);
     else {
-      const ready = lastReady(log.outcomes);
+      const ready = latestReady(log.outcomes);
       const groups = [...Map.groupBy(period, (o) => str(o, "project"))];
       groups.sort(([a], [b]) => (a === "home" ? -1 : b === "home" ? 1 : a.localeCompare(b)));
-      const rows = groups.map(([name, group]) => ({ name, s: summarise(group, ready) }));
-      const all = total(rows.map((r) => r.s));
-      lines.push(...table([["Project", "Landed", "Avg turns", "Avg attempts", "Blocked", "Must-fix"], ...rows.map((r) => cells(r.name, r.s)), cells("Total", all)]));
+      const rows: Row[] = groups.map(([name, group]) => ({ name, s: summarise(group, ready) }));
+      const total: Row = { name: "Total", s: summarise(period, ready) };
+      lines.push(...table([["Project", "Landed", "Avg turns", "Avg attempts", "Blocked", "Must-fix"], ...[...rows, total].map(cells)]));
       lines.push(REVERT_NOTE);
     }
   }
@@ -138,6 +151,6 @@ function stats(args: string[]): number {
 export const statsCommand: Command = {
   name: "stats",
   usage: "stats [--since <days> | --all]",
-  summary: "Summarise the outcome log: Landed, turns, attempts, Blocked rate (default 7 days)",
+  summary: "Landed, turns, attempts, Blocked rate and must-fix per Project (default 7 days; each line counts by its own time)",
   run: stats,
 };

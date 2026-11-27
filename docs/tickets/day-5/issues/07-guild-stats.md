@@ -25,3 +25,10 @@
 - Measures: Landed counts each Ticket's Landed line once; its turns and attempts come from its last Ready line (`lastReady`). Blocked rate = Blocked over Ready plus Blocked lines in the period. Must-fix sums `reviewMustFix` over those end lines.
 - Command: `guild/src/commands/stats.ts` re-exports `statsCommand` from `guild/src/stats.ts`; `guild/test/cli.test.ts` help list updated. Bad arguments exit 1 with the usage line (test: "a bad period is refused").
 - `AGENTS.md` still lists `guild stats` under "Not built yet"; left for the Chief to move with the board's line.
+
+### Review fixes
+
+1. Tickets, not end lines: `summarise` collapses each Ticket (keyed by Project and id) to its latest end line in the period (ready, blocked or held, by `at`). Blocked rate = Tickets whose latest end is blocked over Tickets whose latest end is ready or blocked; a Ticket whose latest end is held is left out of the rates. Must-fix comes from that same latest line. Test: the default-period and `--since 30`/`--all` numbers (herald's H-13A has two blocked lines, counted once), and "a Ticket counts once, by its latest end" (blocked then Ready; blocked twice).
+2. `--since` counts each line by its own `at`: `inPeriod` filters lines by their own time before the collapse. Test: "a line counts by its own time" (a Blocked line 10 days old is out of 7 days and in 30); the help line says "each line counts by its own time" (test: "the help line says ...").
+3. Smells: the total is `summarise` over every period line (no field-by-field sums; `total()` removed); `ended` is now `withEnd`, the Tickets with an end; one `STATE` map and the `END_STATES` set are the only place the state strings live; rows are `{name, s}` records.
+4. README: a paragraph on `guild stats` in `guild/README.md` (the `--since` rule and the collapse).

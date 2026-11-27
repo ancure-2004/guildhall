@@ -71,11 +71,11 @@ Order: C1 and C2 side by side, then C3 and C4, then C5 and C6, with H-21 in a fr
 
 ## Morning start (2026-11-28, a fresh session)
 
-Done the night before: this branch pushed (guildhall PR for `feat/day-6`); herald PR #21 (the pre-commit hook and `./setup`) opened; `main` of herald protected; `projects/guildhall` cloned; C1 and C2 queued (`guild today`). Nothing was run.
+Done the night before: guildhall PR #4 (this plan) and herald PR #21 (the pre-commit hook and `./setup`) merged, the Home, `projects/guildhall` and herald's Master's copy pulled to `main` (herald's copy keeps the Master's own uncommitted engine and database files); herald's `main` protected; C1, C2 and H-21 queued (`guild today`). Nothing was run.
 
-1. The Master merges the `feat/day-6` PR and herald PR #21; then `git checkout main && git pull` in the Home, and pull herald's Master's copy (`projects/herald-agent`, behind since #16).
+1. Start here: brief the Master from `guild today` and this file.
 2. `guild run` (C1 and C2 side by side); watch with `guild board`.
 3. Each Ready PR: the Master merges it before the Tickets built on it start (C3 and C4 need C2; C5 needs C1 and C4; C6 needs C4).
 4. After C4 merges: add `"cloud": { "workers": 2, "minutes": 30 }` to `guild.config.json` (the Chief), and give every Ticket queued from then a `where:` line; C5 may also add `request:`.
-5. After #21 merges: queue H-21 (`where: local`). After C5 merges: queue H-20 and H-22 (`where: cloud`), the proof.
+5. H-21 is queued (it waits for a free local slot). After C5 merges: queue H-20 and H-22 (`where: cloud`), the proof.
 6. Before 2026-11-29 17:00: the agy-Chief handover (one agy session in the Home: `guild today`, one Request, one Ticket add).

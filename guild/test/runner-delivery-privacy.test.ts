@@ -26,7 +26,7 @@ test("a private word in a changed file Blocks the Ticket with the file and line;
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /H-02: blocked - a word from the private list is in src\/new\.ts:2; nothing pushed, nothing opened/);
+  assert.match(r.stdout, /H-02: blocked - a private word or a local folder path is in src\/new\.ts:2 \(commit [0-9a-f]{8}\); nothing pushed, nothing opened/);
   assertNothingLeft(t, bare, log, "bluebird", r);
 });
 
@@ -38,7 +38,7 @@ test("a private word in a file name Blocks the Ticket and the name is not printe
   workerChanges(t, { "src/bluebird.ts": "export const a = 1;\n" });
 
   const r = await runner(t);
-  assert.match(r.stdout, /H-02: blocked - a word from the private list is in the name of file #1 in the diff/);
+  assert.match(r.stdout, /H-02: blocked - a private word or a local folder path is in the name of file #1 in commit/);
   assertNothingLeft(t, bare, log, "bluebird", r);
 });
 
@@ -51,7 +51,7 @@ test("a private word in the Builder's PR summary (the body) Blocks the Ticket", 
   finalMessage(t, "Done.\n\n## PR summary\n\nadds n for the Bluebird client\n\nFOUND (not fixed)\n- none\n");
 
   const r = await runner(t);
-  assert.match(r.stdout, /H-02: blocked - a word from the private list is in the PR body, line 3/);
+  assert.match(r.stdout, /H-02: blocked - a private word or a local folder path is in the Builder's PR summary, line 1/);
   assertNothingLeft(t, bare, log, "bluebird", r);
 });
 

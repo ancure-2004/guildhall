@@ -2,7 +2,7 @@
  * The PR body (day-4 ticket 10), filled into a fixed template whose sections come in this order: Summary, Evidence, Merge Danger,
  * Acceptance criteria, Reviewer suggestions, Local Evidence (the shape of Matt's `pr` skill). Text a Worker wrote (the Builder's PR
  * summary, the Reviewer's findings) enters only through `slot`: absolute paths stripped, every line quoted and every character that
- * could make a heading, a link, an image, an HTML tag, a code fence or a mention escaped, so it can never become structure or a command.
+ * could make a heading, a link, an image, an HTML tag, a code fence or a mention escaped, so it can never become structure, a command, a mention, an auto-link or an issue-closing reference.
  */
 import { HOME_ROOT } from "./home-root.ts";
 import type { Door, MergeDanger } from "./review-output.ts";
@@ -13,16 +13,21 @@ const SLOT_LIMIT = 4000;
 /** An absolute path of two or more parts (`/home/x/y`), not part of a longer word or relative path. */
 const ABSOLUTE_PATH = /(?<![\w.~:/-])\/(?:[\w.@+=,-]+\/)+[\w.@+=,-]*/g;
 
+/** A GitHub closing keyword followed by an issue reference or an issue link: it would close that issue when the PR merges. */
+const CLOSING = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?=:?\s+(?:[\w.-]+\/[\w.-]+)?#|:?\s+https?:\/\/)/gi;
+
 /** Worker text made safe for the body: paths stripped (the Home's and any `extra` folder too), then quoted line by line with markdown structure escaped. */
 export function slot(text: string, extra: string[] = []): string {
   let clean = [...text.replace(/\r/g, "")].filter((c) => c === "\n" || c === "\t" || (c.charCodeAt(0) >= 32 && c.charCodeAt(0) !== 127)).join("");
   for (const folder of [HOME_ROOT, ...extra]) if (folder.length > 1) clean = clean.split(folder).join("(path removed)");
-  clean = clean.replace(ABSOLUTE_PATH, "(path removed)");
+  clean = clean.replace(/file:\/\/\S*/gi, "(path removed)").replace(ABSOLUTE_PATH, "(path removed)");
   if (clean.length > SLOT_LIMIT) clean = `${clean.slice(0, SLOT_LIMIT)} ... (cut)`;
   const lines = clean.split("\n").map((line) =>
     line
       .replace(/[\\<>[\]`]/g, (c) => `\\${c}`)
-      .replace(/@/g, "@​")
+      .replace(/@/g, "@\u200b")
+      .replace(CLOSING, (word) => `${word[0]}\u200b${word.slice(1)}`)
+      .replace(/#(?=\d)/g, "#\u200b")
       .replace(/^(\s*)([#=~-]|\d+[.)]|\*|\+)/, "$1\\$2"),
   );
   return lines.map((line) => `> ${line}`.trimEnd()).join("\n");
@@ -44,9 +49,12 @@ export type BodyInput = {
   /** Screenshot name and link, one each; `more` is how many were left out. */
   screenshots: Array<{ name: string; url: string }>;
   moreScreenshots: number;
+  /** False for a Ticket that is not `visual: yes`: its screenshots are not uploaded at all. */
+  screenshotsOn: boolean;
   door: Door;
   mergeDanger: MergeDanger | undefined;
   criteria: string[];
+  moreCriteria: number;
   suggestions: string[];
   /** Folders to strip from Worker text besides the Home (the Ticket's copy, the Master's copy). */
   strip: string[];
@@ -58,7 +66,9 @@ function evidenceLines(i: BodyInput): string[] {
     ? [`- **Red on base:** before, the Seam tests fail on the base; after, they pass on the branch (${i.seamTests.length} ${i.seamTests.length === 1 ? "test" : "tests"}).`]
     : ["- **Red on base:** not asked for by this Ticket."];
   const shots =
-    i.screenshots.length === 0
+    !i.screenshotsOn
+      ? ["- **Screenshots:** off for this Ticket (it is not `visual: yes`)."]
+      : i.screenshots.length === 0
       ? ["- **Screenshots:** none."]
       : ["- **Screenshots:**", ...i.screenshots.map((s) => `  - [${s.name.replace(/[[\]\\]/g, "_")}](${s.url})`), ...(i.moreScreenshots > 0 ? [`  - and ${i.moreScreenshots} more in the local Evidence`] : [])];
   const verifier = i.verifierExit === 0 ? "passed (exit 0)" : `exit ${i.verifierExit ?? "unknown"}`;
@@ -74,7 +84,7 @@ function dangerLines(i: BodyInput): string[] {
 
 /** The whole body, sections in the fixed order. */
 export function prBody(i: BodyInput): string {
-  const criteria = i.criteria.length === 0 ? ["The Ticket lists no acceptance criteria."] : ["Each passed: the Gate and the Reviewer passed this Ticket.", "", ...i.criteria.map((c) => `- pass: ${inline(c, i.strip)}`)];
+  const criteria = i.criteria.length === 0 ? ["The Ticket lists no acceptance criteria."] : ["The Gate (Seam tests, red-on-base, `./verify`) and the Reviewer passed this Ticket as a whole; its criteria are not judged one by one.", "", ...i.criteria.map((c) => `- ${inline(c, i.strip)}`), ...(i.moreCriteria > 0 ? [`- and ${i.moreCriteria} more in the Ticket`] : [])];
   const suggestions = i.suggestions.length === 0 ? ["None."] : i.suggestions.map((s) => `- ${inline(s, i.strip)}`);
   return [
     "## Summary",

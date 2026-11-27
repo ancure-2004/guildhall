@@ -183,7 +183,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     if (gate.kind === "passed") {
       const verdict = await reviewAttempt(review, { adapter: options.adapter, ticket: id, ticketFile, projectDir, copy, base, attempt, builderLog: found.lastLog, alarm: options.alarm, say });
       if (verdict.kind === "passed") {
-        const handed = await handOver({ ticket: id, header, ticketFile, projectDir, copy, base, attempt, checked: gate.changes, verifierExit: verifierExits[verifierExits.length - 1], review: review.records, evidence, say }, options.alarm);
+        const handed = await handOver({ ticket: id, header, ticketFile, projectDir, copy, base, attempt, checked: gate.changes, verifierExit: verifierExits[verifierExits.length - 1], review: review.records, evidence, records: dir, homes, say }, options.alarm);
         closeAttempt(record, started, handed.kind === "blocked" ? handed.end : handed.kind);
         if (handed.kind === "blocked") return blocked(handed.reason, verifierExits, attempt, turns, perAttempt);
         const ended = { verifierExits, attempts: attempt, turns, perAttempt };

@@ -12,6 +12,19 @@ import { asObject, readJson } from "./json.ts";
 import { exec, howItEnded, reasonTail } from "./runner-steps.ts";
 import { stateDir } from "./state.ts";
 
+/** How long one screenshot upload may take: 2 minutes. */
+const UPLOAD_TIMEOUT_MS = 120_000;
+
+/** Whether a file's first bytes are the image kind its extension says (PNG, JPEG, GIF or WebP): a text file named .png is not a screenshot. */
+function hasMagic(head: Buffer, name: string): boolean {
+  const ext = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+  if (ext === "png") return head.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"));
+  if (ext === "jpg" || ext === "jpeg") return head.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex"));
+  if (ext === "gif") return /^GIF8[79]a$/.test(head.subarray(0, 6).toString("latin1"));
+  if (ext === "webp") return head.subarray(0, 4).toString("latin1") === "RIFF" && head.subarray(8, 12).toString("latin1") === "WEBP";
+  return false;
+}
+
 const IMAGE = /\.(png|jpe?g|gif|webp)$/i;
 /** The most screenshots one PR links, and the biggest one that is uploaded (10 MB). */
 export const MAX_SHOTS = 30;
@@ -39,7 +52,7 @@ export function deliverySettings(): DeliverySettings | string {
 /** The one line that says how to turn screenshots on. */
 export const EVIDENCE_REPO_HELP = 'the Verifier left screenshots but no Evidence repo is set: put {"evidenceRepo": "owner/name"} (a private repo) in state/delivery.json';
 
-/** The image files under `dir` (relative paths, sorted), never following a link; the Verifier's own folders are walked. */
+/** The screenshots under `dir` (relative paths, sorted): regular image files whose first bytes match their extension, never following a link; the Verifier's own folders are walked. */
 export function screenshotsIn(dir: string): string[] {
   const found: string[] = [];
   const walk = (rel: string): void => {
@@ -52,7 +65,7 @@ export function screenshotsIn(dir: string): string[] {
     for (const n of names) {
       const path = rel === "" ? n.name : `${rel}/${n.name}`;
       if (n.isDirectory()) walk(path);
-      else if (n.isFile() && IMAGE.test(n.name) && lstatSync(join(dir, path)).size <= MAX_SHOT_BYTES) found.push(path);
+      else if (n.isFile() && IMAGE.test(n.name) && lstatSync(join(dir, path)).size <= MAX_SHOT_BYTES && hasMagic(readFileSync(join(dir, path)).subarray(0, 12), n.name)) found.push(path);
     }
   };
   walk("");
@@ -74,6 +87,6 @@ export function shotTarget(repo: string, project: string, ticket: string, attemp
 /** Upload one screenshot with `gh api` (the file as base64 on stdin); the reason it failed, or undefined. */
 export async function uploadShot(repo: string, path: string, file: string, ticket: string): Promise<string | undefined> {
   const body = JSON.stringify({ message: `Evidence for ${ticket}`, content: readFileSync(file).toString("base64") });
-  const r = await exec("gh", ["api", "--method", "PUT", `repos/${repo}/contents/${path}`, "--input", "-"], tmpdir(), { ...process.env, GH_PROMPT_DISABLED: "1" }, { timeoutMs: 120_000, input: body });
+  const r = await exec("gh", ["api", "--method", "PUT", `repos/${repo}/contents/${path}`, "--input", "-"], tmpdir(), { ...process.env, GH_PROMPT_DISABLED: "1" }, { timeoutMs: UPLOAD_TIMEOUT_MS, input: body });
   return r.status === 0 && r.error === undefined ? undefined : `uploading a screenshot failed: ${reasonTail(r.output || howItEnded(r))}`;
 }

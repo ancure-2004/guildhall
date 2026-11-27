@@ -48,9 +48,9 @@ export function remoteBranches(t: Run, bare: string): string[] {
   return t.fixture.git("-C", bare, "for-each-ref", "--format=%(refname:short)", "refs/heads").split("\n").filter(Boolean).sort();
 }
 
-/** A Verifier that leaves a screenshot in the Evidence folder (committed to main, so each copy has it). */
-export function screenshotVerifier(t: Run, names: string[]): void {
-  const lines = names.map((n) => `mkdir -p "$VERIFY_EVIDENCE_DIR/$(dirname '${n}')"; printf 'PNGDATA' > "$VERIFY_EVIDENCE_DIR/${n}"`).join("\n");
+/** A Verifier that leaves a screenshot in the Evidence folder (committed to main, so each copy has it): a real PNG header unless `content` (a printf format) says otherwise. */
+export function screenshotVerifier(t: Run, names: string[], content = "\\211PNG\\r\\n\\032\\nDATA"): void {
+  const lines = names.map((n) => `mkdir -p "$VERIFY_EVIDENCE_DIR/$(dirname '${n}')"; printf '${content}' > "$VERIFY_EVIDENCE_DIR/${n}"`).join("\n");
   t.fixture.write("verify", `#!/bin/sh\n${lines}\nexit 0\n`);
   chmodSync(join(t.fixture.dir, "verify"), 0o755);
   t.fixture.git("add", "-A");

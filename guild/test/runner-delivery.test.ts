@@ -93,5 +93,5 @@ test("acceptance criteria from the Ticket file are listed with pass", async () =
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(bodyOf(log), /- pass: the constant is exported\n- pass: lint is clean/);
+  assert.match(bodyOf(log), /not judged one by one[\s\S]*- the constant is exported\n- lint is clean/);
 });

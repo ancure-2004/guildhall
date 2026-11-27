@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "./harness.ts";
-import { deliverySettings, ghCalls, prCreates, remoteBranches, screenshotVerifier, withDelivery } from "./delivery-setup.ts";
+import { deliverySettings, ghCalls, prCreates, privateWords, remoteBranches, screenshotVerifier, withDelivery } from "./delivery-setup.ts";
 import { passingChange, queue, runner, setup, workerChanges } from "./runner-setup.ts";
 
 test("the Verifier's screenshots go to the Evidence repo with gh api and the body links them; none is committed to the Project", async () => {
@@ -24,7 +24,7 @@ test("the Verifier's screenshots go to the Evidence repo with gh api and the bod
     ["--method", "PUT", "repos/evidence-owner/evidence-store/contents/herald/H-02/attempt-1/journeys/lead_page.png"],
   ]);
   const sent = JSON.parse(uploads[0].stdin) as { content: string };
-  assert.equal(Buffer.from(sent.content, "base64").toString(), "PNGDATA");
+  assert.equal(Buffer.from(sent.content, "base64").subarray(1, 4).toString(), "PNG");
   const body = prCreates(log)[0].bodyFile ?? "";
   assert.match(body, /\(https:\/\/github\.com\/evidence-owner\/evidence-store\/blob\/main\/herald\/H-02\/attempt-1\/home\.png\?raw=true\)/);
   assert.match(body, /\[journeys\/lead_page\.png\]/);
@@ -36,7 +36,7 @@ test("no screenshots: nothing is uploaded and the Evidence section says none", a
   const t = setup();
   const { log } = withDelivery(t);
   deliverySettings(t, { evidenceRepo: "evidence-owner/evidence-store" });
-  await queue(t);
+  await queue(t, "H-02", "builder", { visual: true });
   workerChanges(t, passingChange);
 
   const r = await runner(t);
@@ -49,7 +49,7 @@ test("screenshots but no Evidence repo configured Block before any push, with on
   const t = setup();
   const { bare, log } = withDelivery(t);
   screenshotVerifier(t, ["home.png"]);
-  await queue(t);
+  await queue(t, "H-02", "builder", { visual: true });
   workerChanges(t, passingChange);
 
   const r = await runner(t);
@@ -64,10 +64,52 @@ test("a screenshot upload that fails Blocks and keeps the copy", async () => {
   deliverySettings(t, { evidenceRepo: "evidence-owner/evidence-store" });
   screenshotVerifier(t, ["home.png"]);
   t.env.STUB_GH_FAIL = "api";
-  await queue(t);
+  await queue(t, "H-02", "builder", { visual: true });
   workerChanges(t, passingChange);
 
   const r = await runner(t);
   assert.match(r.stdout, /H-02: blocked - uploading a screenshot failed: .*api refused/);
   assert.equal(existsSync(join(t.projects, "herald--H-02")), true);
+});
+
+test("a Ticket that is not visual uploads nothing, even when the Verifier left screenshots, and the Evidence section says screenshots are off", async () => {
+  const t = setup();
+  const { log } = withDelivery(t);
+  deliverySettings(t, { evidenceRepo: "evidence-owner/evidence-store" });
+  screenshotVerifier(t, ["home.png"]);
+  await queue(t);
+  workerChanges(t, passingChange);
+
+  const r = await runner(t);
+  assert.match(r.stdout, /H-02: ready - /);
+  assert.equal(ghCalls(log).filter((c) => c.argv[0] === "api").length, 0);
+  assert.match(prCreates(log)[0].bodyFile ?? "", /Screenshots:\*\* off for this Ticket/);
+});
+
+test("a file named .png whose bytes are not an image is not uploaded", async () => {
+  const t = setup();
+  const { log } = withDelivery(t);
+  deliverySettings(t, { evidenceRepo: "evidence-owner/evidence-store" });
+  screenshotVerifier(t, ["real.png"], "not an image");
+  await queue(t, "H-02", "builder", { visual: true });
+  workerChanges(t, passingChange);
+
+  const r = await runner(t);
+  assert.match(r.stdout, /H-02: ready - /);
+  assert.equal(ghCalls(log).filter((c) => c.argv[0] === "api").length, 0);
+});
+
+test("a screenshot whose bytes hold a private word Blocks the Ticket before anything is pushed", async () => {
+  const t = setup();
+  const { bare, log } = withDelivery(t);
+  privateWords(t, "bluebird");
+  deliverySettings(t, { evidenceRepo: "evidence-owner/evidence-store" });
+  screenshotVerifier(t, ["home.png"], "\\211PNG\\r\\n\\032\\nBluebird dashboard");
+  await queue(t, "H-02", "builder", { visual: true });
+  workerChanges(t, passingChange);
+
+  const r = await runner(t);
+  assert.match(r.stdout, /H-02: blocked - .*screenshot #1/);
+  assert.deepEqual(remoteBranches(t, bare), ["main"]);
+  assert.equal(ghCalls(log).length, 0);
 });

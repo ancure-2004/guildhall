@@ -6,7 +6,7 @@
  * `review-<n>/` (worker.log, diff.patch, pr-summary.md) and the Ticket's `review.json`, all written without following a link, the copies
  * a red-on-base checkout gets (`runs/<ticket>/base-attempt-<n>`), and its verify.log under evidence/. Status reads for `guild today` are in runner-status.ts.
  */
-import { appendFileSync, closeSync, constants, copyFileSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { appendFileSync, closeSync, constants, copyFileSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname, join, relative } from "node:path";
 import { asObject } from "./json.ts";
@@ -195,14 +195,15 @@ export function copyIntoBaseCheckout(copy: string, checkout: string, rel: string
   return true;
 }
 
-/** Remove a red-on-base checkout's folder (a clone of its own, so nothing else refers to it). */
+/** Remove a folder the Runner made and nothing else refers to: a red-on-base checkout (a clone of its own), a delivery folder (makeDeliveryFolder) or a delivered Ticket's copy (day-4 ticket 10: its PR is open and its branch is on the remote). */
 export function removeBaseFolder(checkout: string): void {
   rmSync(checkout, { recursive: true, force: true });
 }
 
-/** Remove a delivered Ticket's copy (day-4 ticket 10: its PR is open and its branch is on the remote); nothing else refers to it. */
-export function removeTicketCopy(copy: string): void {
-  rmSync(copy, { recursive: true, force: true });
+/** A fresh, empty folder under an Attempt's records for the one file a boxed delivery step writes (the bundle of the Ticket's branch); its name is unpredictable, so a link planted earlier in `records` cannot stand in for it. */
+export function makeDeliveryFolder(records: string): string {
+  mkdirSync(records, { recursive: true });
+  return mkdtempSync(join(records, "delivery-"));
 }
 
 /**

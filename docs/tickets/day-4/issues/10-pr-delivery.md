@@ -12,7 +12,7 @@ Before anything leaves the machine, the privacy check runs over the diff and the
 
 **Blocked by:** 09, 18
 
-**Status:** ready-for-human (built, reviewed, security re-reviewed; `npm test` runs with the push after 11)
+**Status:** done
 
 **Model hint:** sonnet (pushes to public repos; the privacy check is security work), checked by the Chief, plus a security review
 
@@ -29,7 +29,7 @@ Before anything leaves the machine, the privacy check runs over the diff and the
 - [x] Nothing in the Runner can merge a PR
 - [x] Text from Workers (the PR summary, the Reviewer's findings) goes into the body only through the fixed template, with absolute paths stripped, and the privacy check runs over the finished body (ticket 09's security review)
 - [x] A force-added file the Gate never checked is refused before the push, and the push uses no login or setting from the Ticket's copy
-- [ ] `npm test` passes
+- [x] `npm test` passes (506 tests, 2026-11-27)
 
 ## Comments
 

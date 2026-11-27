@@ -29,7 +29,7 @@ export type BoardData = {
 };
 
 /** The highest Attempt number under a Ticket's run records (0 when it has none). */
-function lastAttempt(ticket: string): number {
+export function lastAttempt(ticket: string): number {
   const dir = join(stateDir(), "runs", ticket);
   if (!existsSync(dir)) return 0;
   return Math.max(0, ...readdirSync(dir).map((n) => Number(/^attempt-(\d+)$/.exec(n)?.[1] ?? 0)));

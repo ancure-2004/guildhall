@@ -24,7 +24,7 @@
 
 **Blocked by:** 10, 11 (delivery and copies). The Master chose to build it before 13; 13 then proves the whole path last.
 
-**Status:** ready-for-human (built; awaiting the Chief's review)
+**Status:** ready-for-human (built, reviewed; `npm test` runs with the next push)
 
 **Model hint:** sonnet for the Runner-side pieces (the Role, the Home-copy test); the Chief writes `./setup`, `./verify`, the Playbook and the Card.
 

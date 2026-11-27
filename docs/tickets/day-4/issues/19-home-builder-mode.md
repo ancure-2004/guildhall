@@ -22,9 +22,9 @@
 - **The Home's own protection:** the Home-wide denies (`roles/home.json`) apply only to the real Home folder, never to a Ticket's copy under `projects/`. Keep it that way, and prove it with a test.
   - The fingerprint alarm still watches the real Home's machinery while a Worker builds a copy.
 
-**Blocked by:** 10, 11 (delivery and copies); 13 proves the path on herald first.
+**Blocked by:** 10, 11 (delivery and copies). The Master chose to build it before 13; 13 then proves the whole path last.
 
-**Status:** ready-for-human (the Master approves this ticket)
+**Status:** ready-for-agent (approved by the Master 2026-11-27)
 
 **Model hint:** sonnet for the Runner-side pieces (the Role, the Home-copy test); the Chief writes `./setup`, `./verify`, the Playbook and the Card.
 

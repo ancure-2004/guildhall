@@ -50,6 +50,10 @@ _Avoid_: main clone, upstream, origin (that is the remote)
 The script that starts Workers on Tickets, enforces concurrency, and records each outcome; it is not an agent.
 _Avoid_: supervisor, watcher, orchestrator
 
+**Guild login**:
+The login folder `<state>/agy-login` (the Home's private state, never committed), laid out like a HOME, where the Master signs agy in once with `HOME=<state>/agy-login AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy`. Each Worker and the Reviewer gets a read-only copy of its login files, and a missing or expired Guild login Blocks the Ticket (adapters/agy/FACTS.md [FT]).
+_Avoid_: agy login, keyring login
+
 **Adapter**:
 The harness-specific wiring (hook registration, skill install paths, and the launcher that starts one Worker in that harness) that lets one harness run the Home.
 _Avoid_: plugin, integration

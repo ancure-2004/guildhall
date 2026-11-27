@@ -2,7 +2,8 @@
  * The throwaway agy state folder of one Worker (day-3 ticket 11; adapters/agy/FACTS.md [BW]): a copy of the parts of
  * ~/.gemini agy needs to start (config, and antigravity-cli's bin, settings.json and installation_id), bound writable
  * at ~/.gemini inside the box, so the project file --new-project writes lands in the copy. The old conversations stay
- * out. This module is the one writer of that copy (eslint.config.js FILE_OWNERS).
+ * out. The Guild login files (login.ts) are copied the same way into the Worker's own login copy. This module is the one
+ * writer of those copies (eslint.config.js FILE_OWNERS).
  */
 import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";

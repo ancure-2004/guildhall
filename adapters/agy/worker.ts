@@ -5,7 +5,8 @@
  * place, takes the same). It makes a throwaway agy state folder under GUILD_RECORDS (agy-state.ts), then starts agy
  * inside bwrap through sandbox.ts with the Ticket's copy (a clone of its own, nothing else of the Project), GUILD_STATE and the state copy
  * writable, the Ticket file and the Gate report read-only, and exits with agy's exit code. The launch is the one
- * adapters/agy/FACTS.md proves; the Role's own instructions come from --agent. Nothing here runs agy's shell outside the box.
+ * adapters/agy/FACTS.md proves; the Role's own instructions come from --agent. Before any of that it checks the Guild login (login.ts):
+ * a missing token exits LOGIN_MISSING_EXIT, and the Worker gets a read-only copy of the login files (day-4 ticket 17). Nothing here runs agy's shell outside the box.
  * A Reviewer (GUILD_ROLE=reviewer, day-4 ticket 09) gets the Ticket's copy read-only (readOnlyBinds) and the Runner's review folder (GUILD_REVIEW_DIR:
  * the diff and the Builder's PR summary) read-only, and a prompt naming the Ticket, the standards, the diff and the PR summary.
  */

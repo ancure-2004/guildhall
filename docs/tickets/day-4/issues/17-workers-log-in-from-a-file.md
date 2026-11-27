@@ -8,7 +8,7 @@ The desktop keyring and the session bus stay hidden. This is also how cloud Work
 
 **Blocked by:** 14
 
-**Status:** ready-for-agent
+**Status:** ready-for-human (built; awaiting the Chief's review and the Master's agy login)
 
 **Model hint:** haiku, checked by the Chief, plus a security review (it handles a login token)
 
@@ -16,10 +16,10 @@ The desktop keyring and the session bus stay hidden. This is also how cloud Work
 
 **Seam:** `guild run` with the real Adapter against a fake agy that succeeds only when the switch is set and a login file is present in its copy, and the Adapter's own tests for the copy's contents. Catches: the keyring or bus reached instead of the file, the login file missing from the copy or writable there, a missing login waiting instead of refusing, the login file leaking into Evidence, logs or the Ticket's copy. Misses: the real Google login (the Chief's agy check reruns PROOF-02).
 
-- [ ] With the Guild login present, a Worker and the Reviewer start inside the Box with the switch set and only the login file(s) copied in, read-only
-- [ ] With it missing, no Worker starts; the Ticket is Blocked with one line naming the login command
-- [ ] The session bus and keyring stay hidden from every Box (ticket 14's tests still pass)
-- [ ] The login file never appears in Evidence, logs, the Ticket's copy or anything committed
-- [ ] FACTS.md records where agy keeps a file login and how the switch behaves, with evidence
+- [x] With the Guild login present, a Worker and the Reviewer start inside the Box with the switch set and only the login file(s) copied in, read-only
+- [x] With it missing, no Worker starts; the Ticket is Blocked with one line naming the login command
+- [x] The session bus and keyring stay hidden from every Box (ticket 14's tests still pass)
+- [x] The login file never appears in Evidence, logs, the Ticket's copy or anything committed
+- [x] FACTS.md records where agy keeps a file login and how the switch behaves, with evidence
 - [ ] The Chief's rerun of PROOF-02 with real agy is held, with a readable review (noted in the Comments)
 - [ ] `npm test` passes

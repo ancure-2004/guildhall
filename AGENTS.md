@@ -70,6 +70,8 @@ Built (Day 4, ticket 16): one git copy per Ticket. The Runner fetches the Master
 
 Built (Day 4, ticket 09): the Reviewer step. After the Gate passes, one read-only Reviewer Worker (config `reviewer.model`, in the Box, off the Verifier queue) reads the Ticket, the standards, the diff from the base and the Builder's PR summary. Must-fix sends a fresh Builder back on the same copy, then the Gate and one last review; a second must-fix, or a review that cannot be read, Blocks. Findings are saved in `state/runs/<ticket>/review.json`. Details: `guild/README.md`.
 
+Built (Day 4, ticket 17): Workers and the Reviewer log in from a read-only copy of the Master's Guild login file (`<state>/agy-login`, made once by the Master; `guild/README.md`), with the keyring hidden; a missing or expired login Blocks the Ticket with the login command, no 60 s wait.
+
 Not built yet (Day 4+). Tell the Master plainly when a plan depends on one:
 
 - **Delivery:** no PR is opened, so a Ticket that passes the Gate and the Reviewer stays held.

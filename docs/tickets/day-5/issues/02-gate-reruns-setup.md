@@ -34,3 +34,14 @@
 **Files.** `guild/src/gate-reinstall.ts` (new owner of the removals, registered in `eslint.config.js` FILE_OWNERS), `guild/src/runner-gate.ts`, `guild/src/copy-changes.ts` (`ignored`), `guild/src/runner-steps.ts` (`ownSetup` exported), `guild/README.md`, test `guild/test/runner-gate-setup.test.ts`.
 
 **Risks for the security review.** (1) The shared package cache `<state>/runs/<ticket>/cache` is writable by Seam tests (Worker-authored code), so a poisoned cache could feed the re-run; npm checks lockfile integrity, pip does not unless the Project uses hashes. Not changed here; a fresh cache for the re-run would close it at the cost of a full download. (2) A setup that rewrites a tracked file now fails the Attempt at the end-of-Gate fingerprint check. (3) Setup network access is as before (the box has network on). (4) Tools installed outside the copy (the Home's PATH) are read-only in the box and not covered.
+
+### Review fixes
+
+1. **Order.** The Gate now does the cheap scope check, then waits for the Verifier queue, then clears and re-runs setup, then lint, then the Seam steps, then clears and re-runs setup again right before each `./verify` run. A tampered linter no longer passes lint (test: the ignored linter replaced by one that exits 0 still fails lint). Cost: lint now waits for the queue and a refused lint holds it for one setup.
+2. **Self-restoring scripts.** Before each re-run, any root `setup`, `verify` or `checks/` file that differs from the base and that the Role may not change (judged with the Role's own allowed files, so a Check-maker may still change `checks/`) Blocks the Ticket naming the file. Tests: a Seam test rewriting `./verify`, and one rewriting `./setup` to plant a tool.
+3. **Package cache.** `emptyCache` (in `runner-home.ts`, the cache's owner) empties `<state>/runs/<ticket>/cache` before each re-run. Cost: packages are downloaded again on every re-run (herald: its first setup also pays this once more, so expect roughly 2 minutes per setup, about 4 per Attempt). Test: a poisoned cache entry is gone before setup.
+4. **DoS.** More than 200000 ignored files Blocks with "too many ignored files to clear" (`GUILD_IGNORED_FILES_CAP` lowers it for tests).
+5. **Standards.** GLOSSARY "Project setup" says the Gate re-runs it; the runner-gate.ts header is rewritten; `reinstallOrBlock` replaces the duplicated block; `runner-steps.ts` now has `setupPlan` (the one place that picks own, fallback or none) used by `runSetup` and `reinstall`, so `hasSetup` is gone; the result variables are `blocked`/`rerunBlocked` (a later `failure` of the Verifier is in the same scope).
+6. **Visual before run.** It makes its own checkout and runs its own setup (`gate-before.ts`); the new test in `runner-gate-setup.test.ts` shows the base run's tools say `real` after a Worker tampered with the Ticket's copy.
+
+The setup-twice tests mark their second run in the copy's `.git` (the cache is now emptied each time).

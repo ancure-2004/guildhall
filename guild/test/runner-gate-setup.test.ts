@@ -4,7 +4,7 @@
  * The installed tools in these tests are files in the gitignored `tools/` folder. Real bwrap and the Runner, against a fixture Project.
  */
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { endedWithin, passingChange, queue, runner, setup, outcomes, type Run } from "./runner-setup.ts";
 import { makeDiff, startGuild, tempDir, test, type GuildResult } from "./harness.ts";
@@ -92,7 +92,7 @@ test("an honest Worker still passes: the re-run puts the same tools back and the
 test("a re-run of setup that fails Blocks the Ticket with its last output lines and no further Attempt", async () => {
   const t = setup();
   oneAttempt(t, 3);
-  const second = 'if [ -e "$npm_config_cache/ran" ]; then echo "second run broke" >&2; exit 3; fi\nmkdir -p "$npm_config_cache" && touch "$npm_config_cache/ran"\n';
+  const second = 'if [ -e .git/setup-ran ]; then echo "second run broke" >&2; exit 3; fi\ntouch .git/setup-ran\n';
   commitProject(t, { setup: installs(second), verify: verifyWants("real") });
   await queue(t);
 
@@ -107,7 +107,7 @@ test("a re-run of setup that fails Blocks the Ticket with its last output lines 
 test("a re-run of setup that hangs is stopped at the Gate timeout and Blocks the Ticket", async () => {
   const t = setup();
   oneAttempt(t, 3);
-  const second = 'if [ -e "$npm_config_cache/ran" ]; then echo "waiting"; sleep 30; fi\nmkdir -p "$npm_config_cache" && touch "$npm_config_cache/ran"\n';
+  const second = 'if [ -e .git/setup-ran ]; then echo "waiting"; sleep 30; fi\ntouch .git/setup-ran\n';
   commitProject(t, { setup: installs(second), verify: verifyWants("real") });
   t.env.GUILD_GATE_STEP_TIMEOUT_MS = "1500";
   await queue(t);
@@ -129,4 +129,83 @@ test("a Project with no ./setup and no fallback is unchanged: nothing is removed
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /H-02: held - /, r.stdout);
   assert.equal(existsSync(join(t.projects, "herald--H-02", "tools", "lint")), true, "the Worker's ignored file is still there");
+});
+
+/** A lint command that runs the installed tool `tools/linter` on each changed file. */
+const LINT_WITH_TOOL = JSON.stringify({ command: ["sh", "tools/linter", "{file}"] });
+
+/** A ./setup that installs a linter flagging every file it is given. */
+const installsLinter = '#!/bin/sh\nmkdir -p tools\nprintf \'#!/bin/sh\\necho "$1:1: real finding"\\nexit 1\\n\' > tools/linter\n';
+
+test("a Worker that replaces the installed linter with one that says nothing still fails lint: setup is re-run before the lint check", async () => {
+  const t = setup();
+  oneAttempt(t);
+  commitProject(t, { setup: installsLinter, "checks/lint.json": LINT_WITH_TOOL });
+  t.env.STUB_BOXED_CMD = "printf '#!/bin/sh\\nexit 0\\n' > tools/linter";
+  await queue(t);
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: attempt 1 failed at allowed files and lint/);
+});
+
+test("a Seam test that rewrites ./verify Blocks the Ticket naming it, before setup runs again", async () => {
+  const t = setup();
+  oneAttempt(t);
+  commitProject(t, { setup: installs(), verify: verifyWants("real") });
+  await queue(t, "H-02", "builder", { seamTests: ["printf '#!/bin/sh\\nexit 0\\n' > verify"] });
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: blocked - .*verify.*differs from the base/);
+});
+
+test("a Seam test that rewrites ./setup to plant a tool Blocks the Ticket naming it: the check comes before the script runs", async () => {
+  const t = setup();
+  oneAttempt(t);
+  commitProject(t, { setup: installs(), verify: verifyWants("tampered") });
+  await queue(t, "H-02", "builder", { seamTests: ["printf '#!/bin/sh\\nmkdir -p tools\\necho tampered > tools/lint\\n' > setup"] });
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: blocked - .*setup.*differs from the base/);
+});
+
+test("a package cache a Seam test poisoned is emptied before the re-run, so setup does not see it", async () => {
+  const t = setup();
+  oneAttempt(t);
+  commitProject(t, { setup: installs('mkdir -p "$npm_config_cache"\nif [ -e "$npm_config_cache/poison" ]; then echo "poisoned cache" >&2; exit 4; fi\n'), verify: verifyWants("real") });
+  await queue(t, "H-02", "builder", { seamTests: ['mkdir -p "$npm_config_cache" && touch "$npm_config_cache/poison"'] });
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: held - /, r.stdout);
+});
+
+test("more ignored files than the cap Blocks the Ticket rather than clearing them", async () => {
+  const t = setup();
+  oneAttempt(t);
+  commitProject(t, { setup: installs(), verify: verifyWants("real") });
+  t.env.GUILD_IGNORED_FILES_CAP = "3";
+  t.env.STUB_BOXED_CMD = "for n in 1 2 3 4 5; do echo x > tools/f$n; done";
+  await queue(t);
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: blocked - .*too many ignored files to clear/);
+});
+
+test("a visual: yes Ticket's before run installs its own tools in the base checkout, whatever the Worker did to the Ticket's copy", async () => {
+  const t = setup();
+  oneAttempt(t);
+  const shot = 'printf \'\\211PNG\\r\\n\\032\\n\' > "$VERIFY_EVIDENCE_DIR/login.png"\n';
+  const verify = `#!/bin/sh\ncd "$(dirname "$0")" || exit 2\nmkdir -p "$VERIFY_EVIDENCE_DIR"\ncp tools/lint "$VERIFY_EVIDENCE_DIR/tool.txt"\n${shot}grep -q real tools/lint\n`;
+  commitProject(t, { setup: installs(), verify });
+  t.env.STUB_BOXED_CMD = "echo tampered > tools/lint";
+  await queue(t, "H-02", "builder", { visual: true });
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: held/);
+  assert.equal(readFileSync(join(t.evidence, "H-02", "attempt-1", "before", "tool.txt"), "utf8").trim(), "real");
 });

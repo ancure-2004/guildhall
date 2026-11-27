@@ -81,7 +81,7 @@ One entry of an outcome line's `perAttempt`, for one Attempt started: its number
 _Avoid_: attempt log, step record
 
 **Project setup**:
-The setup a new Ticket's copy gets before its Worker starts, and the red-on-base checkout before its Seam tests: the Project's own `./setup` at its root, run inside the Box (ADR 0008); with none, the private setup command in `state/projects` (the fallback); with neither, nothing. A failing or hung setup Blocks the Ticket.
+The setup a new Ticket's copy gets before its Worker starts, and the red-on-base checkout before its Seam tests: the Project's own `./setup` at its root, run inside the Box (ADR 0008); with none, the private setup command in `state/projects` (the fallback); with neither, nothing. A failing or hung setup Blocks the Ticket. The Gate runs it again in the Ticket's copy, after clearing the installed files the base's `.gitignore` files ignore and the package cache, before the lint check and before each `./verify` run.
 _Avoid_: setup command (that is the private fallback), install step
 
 **Turn budget**:
@@ -137,6 +137,10 @@ _Avoid_: feedback, error log
 **Verifier queue**:
 The line of Gate runs waiting for the Verifier; only one Verifier runs at a time on the machine.
 _Avoid_: lock, scheduler
+
+**Board**:
+`guild board`, a narrow side panel the Master keeps open beside the Chief chat: the Runner, the Tickets running, the Verifier queue, today's Ready Tickets, the Blocked ones and the Request counts, redrawn every few seconds. It only reads.
+_Avoid_: dashboard, monitor
 
 **Seam**:
 A real front door in a Project's code (an API endpoint, a module's public function) where behaviour is tested without looking inside; each Ticket names its Seams.

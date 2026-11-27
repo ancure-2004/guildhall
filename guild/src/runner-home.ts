@@ -4,7 +4,7 @@
  * package caches go in one shared cache folder, `<state>/runs/<ticket>/cache`, named to npm and pip by environment (never
  * HOME). Called outside the box, before each boxed step starts.
  */
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { stateDir } from "./state.ts";
 
@@ -23,4 +23,9 @@ export function ticketHomes(ticket: string): StepHomes {
 /** A new empty HOME for one boxed step. */
 export function newHome(homes: StepHomes): string {
   return mkdtempSync(join(homes.homes, "home-"));
+}
+
+/** Empty the Ticket's shared package cache, so a step that wrote to it cannot feed a later one (the Gate's re-run of setup, gate-reinstall.ts); the folder stays. */
+export function emptyCache(homes: StepHomes): void {
+  for (const name of readdirSync(homes.cache)) rmSync(join(homes.cache, name), { recursive: true, force: true });
 }

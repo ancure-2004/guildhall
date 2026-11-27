@@ -17,11 +17,12 @@ import { readConfig } from "./config.ts";
 import { errorMessage } from "./errors.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { interrupted, STOPPED_REASON, stopAllGroups } from "./process-group.ts";
+import { startedAt } from "./runner-started.ts";
 import { claimRunner, removeRunnerLive, type RunnerLive } from "./runner-state.ts";
 import { clock } from "./runner-status.ts";
 import { runPool } from "./runner-pool.ts";
 import { newTicketsHalt, startAlarm } from "./runner-alarm.ts";
-import { blocked, recordEnd, type Seen } from "./runner-ticket.ts";
+import { blocked, endHold, recordEnd, type Seen } from "./runner-ticket.ts";
 import { newTally, notifyRunEnd } from "./found.ts";
 import { inFlightTickets, queuedTickets, holdTicket } from "./tickets.ts";
 import { BLOCKED_HOLD } from "./backlog.ts";
@@ -29,20 +30,26 @@ import { asObject } from "./json.ts";
 import { readOutcomes } from "./outcomes-read.ts";
 import { readTicket } from "./ticket.ts";
 
-/** The hold a Ticket's last outcome line says could not be written (its end happened; only the Backlog write failed), or undefined. */
-function unwrittenHold(id: string): { kind: string; reason: string } | undefined {
-  const last = readOutcomes().filter((o) => o.ticket === id).pop();
-  const hold = asObject(last?.holdFailed);
-  return typeof hold?.kind === "string" && typeof hold.reason === "string" ? { kind: hold.kind, reason: hold.reason } : undefined;
+/** The hold to put back for a Ticket that already ended (its last outcome line is newer than its start marker), or undefined when it did not end after its last start. */
+function endedHold(id: string): { kind: string; reason: string } | undefined {
+  const last = readOutcomes().filter((o) => o.ticket === id && o.state !== "landed").pop();
+  if (last === undefined || typeof last.at !== "string") return undefined;
+  const failed = asObject(last.holdFailed);
+  if (typeof failed?.kind === "string" && typeof failed.reason === "string") return { kind: failed.kind, reason: failed.reason };
+  const started = startedAt(id);
+  if (started === undefined || last.at < started) return undefined;
+  const state = last.state === "ready" || last.state === "held" ? last.state : "blocked";
+  const reason = String(last.reason);
+  return endHold({ state, reason, ...(typeof last.pr === "string" ? { pr: last.pr } : {}) });
 }
 
 /**
  * Block each Ticket left in flight by a Runner that stopped (called only after this Runner claimed runner.json).
- * A Ticket whose end was already recorded but whose Backlog hold failed gets that hold back, with its own reason, and no new outcome line.
+ * A Ticket that already ended (its last outcome line is newer than its start) gets its own hold back, with its own reason, and no new outcome line.
  */
 function recoverStranded(): void {
   for (const item of inFlightTickets()) {
-    const hold = unwrittenHold(item.id);
+    const hold = endedHold(item.id);
     if (hold !== undefined) {
       try {
         holdTicket(item.id, hold.kind as typeof BLOCKED_HOLD, hold.reason);

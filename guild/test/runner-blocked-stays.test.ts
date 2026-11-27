@@ -44,3 +44,20 @@ test("a Ticket that ended Blocked keeps its reason through later runs; a strande
   assert.equal(outcomes(t).filter((l) => l.ticket === "H-02").length, 1);
   assert.equal(outcomes(t).filter((l) => l.ticket === "H-03").length, 0);
 });
+
+test("a Ticket that ended and was left in flight again (run killed right after) keeps its first reason on the next run", async () => {
+  const t = setup();
+  await queue(t, "H-02");
+  const first = await runGuild(["run"], { env: t.env });
+  assert.equal(first.code, 0, first.stderr);
+  const reason = String(outcomes(t)[0]?.reason);
+  /** The Backlog lost the end: the Ticket is in flight again (the state a hard kill after the end left it in). */
+  tasksAxi(t.env.GUILD_BACKLOG, "start", "H-02");
+  const second = await runGuild(["run"], { env: t.env });
+  assert.equal(second.code, 0, second.stderr);
+  assert.doesNotMatch(second.stdout, /Runner stopped while/);
+  const board = await today(t.env, "herald");
+  assert.doesNotMatch(board.section, /Runner stopped while/);
+  assert.ok(board.section.includes(reason), board.section);
+  assert.equal(outcomes(t).length, 1);
+});

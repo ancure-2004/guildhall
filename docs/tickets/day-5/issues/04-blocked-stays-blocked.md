@@ -19,10 +19,10 @@
 
 ## Comments
 
-**Root cause.** A Ticket that is Blocked (held, captain hold) is never listed in flight, so the stranded sweep cannot touch it. The only way a Ticket that really ended stayed `in_flight` is a failed Backlog hold at its end (`recordEnd` writes the outcome line with "recording the end failed" but the Backlog keeps the Ticket in flight). The next `guild run` then marked it "the Runner stopped while this Ticket was in flight" and wrote a second outcome line, replacing the real reason in `guild today`. I could not read the live H-13A record, so this is the one path the code allows.
+**Root cause (confirmed by H-13A's record).** H-13A's end was recorded cleanly (a normal Blocked outcome line, no failed hold), yet a later run swept it as stranded and wrote a second outcome. The sweep trusted the Backlog's `in_flight` state alone, so any Ticket that showed in flight with an end already in the outcome log was re-marked. The exact path that put an ended Ticket back in flight (a hard-killed run, or a hold released by hand) is not recoverable from the record; the guard works for any of them.
 
-**Fix.** The outcome line now carries `holdFailed: {kind, reason}` when the hold write failed (`recordEnd`, `endHold` in `guild/src/runner-ticket.ts`; type in `guild/src/outcome-types.ts`). `recoverStranded` (`guild/src/runner.ts`) checks the Ticket's last outcome line first: with `holdFailed` it puts that hold back with its own reason and writes no outcome line; any other in-flight Ticket is marked once, as before.
+**Fix.** Each start writes `state/runs/<ticket>/started.json` before the Backlog start (`guild/src/runner-started.ts`). `recoverStranded` (`guild/src/runner.ts`) skips a Ticket whose last outcome line is newer than that marker: it puts the Backlog hold back from that line (`endHold`, `guild/src/runner-ticket.ts`) with the original reason and writes no outcome. A Ticket whose hold write failed (`holdFailed` on the outcome line, kept) is restored the same way. Any other in-flight Ticket is marked once, as before.
 
-**Criteria.** 1: a Blocked Ticket is never in flight, and a Ticket whose hold failed keeps its first reason across runs (test 1, red before the fix). 2: a Ticket really left in flight is marked once (test 2). 3: held Tickets stay held (test 1 board). 4: typecheck, lint and the touched runner tests pass; the full suite was left to the Chief.
+**Criteria.** 1: a Blocked Ticket is never in flight, and a Ticket whose hold failed keeps its first reason across runs (tests 1 and 3). 2: a Ticket really left in flight is marked once (test 2). 3: held Tickets stay held (test 1 board). 4: typecheck, lint and the touched runner tests pass; the full suite was left to the Chief.
 
-**Tests.** `guild/test/runner-blocked-stays.test.ts` (2 tests).
+**Tests.** `guild/test/runner-blocked-stays.test.ts` (3 tests).

@@ -14,6 +14,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { HOME_ROOT } from "../../guild/src/home-root.ts";
+import { REVIEW_TEMPLATE } from "../../guild/src/review-output.ts";
 import { boxedCommand, bwrapBinary, BWRAP_MISSING, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox.ts";
 import { LOGIN_MISSING_EXIT, LOGIN_SCOPE, LOGIN_TOKEN, loginLine, tokenProblem } from "./login.ts";
 import { makeAgyState, makeLoginState, removeAgyCopies } from "./agy-state.ts";
@@ -61,7 +62,8 @@ function reviewPrompt(ticket: string, ticketFile: string, copy: string, reviewDi
     `you are the reviewer Worker for Ticket ${ticket}; read the Ticket at ${ticketFile}, the Home's base standards at ${join(HOME_ROOT, "standards", "base.md")},`,
     existsSync(project) ? `the Project's coding standards at ${project}, ` : "",
     `the Project's AGENTS.md and GLOSSARY.md in ${copy}, the diff from the base at ${join(reviewDir, "diff.patch")} and the Builder's PR summary at ${join(reviewDir, "pr-summary.md")}.`,
-    `You are read-only: change nothing, and run no commands (a Rail denies them); read files only. End with your review in the exact output format of your Role.`,
+    `You are read-only: change nothing, and run no commands (a Rail denies them); read files only. When you have read enough, end your final message with this template, filled in, as plain text outside any code block, with all four headings (MUST-FIX, SUGGESTIONS, MERGE DANGER, CHECK IDEAS) and no other layout (a copy is at ${join(reviewDir, "template.md")}):`,
+    `\n${REVIEW_TEMPLATE}`,
   ].join(" ");
 }
 

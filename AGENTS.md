@@ -72,6 +72,8 @@ Built (Day 4, ticket 09): the Reviewer step. After the Gate passes, one read-onl
 
 Built (Day 4, ticket 17): Workers and the Reviewer log in from a read-only copy of the Master's Guild login file (`<state>/agy-login`, made once by the Master; `guild/README.md`), with the keyring hidden; a missing or expired login Blocks the Ticket with the login command, no 60 s wait.
 
+Built (Day 4, ticket 18): from the real agy check: a Reviewer's Stop is judged only on what it changed itself (the Runner's `baseline.json` of the copy before it starts), the Reviewer gets the output template (`template.md` and its prompt), and the review parser also reads the bullet-heading style (`guild/README.md`).
+
 Not built yet (Day 4+). Tell the Master plainly when a plan depends on one:
 
 - **Delivery:** no PR is opened, so a Ticket that passes the Gate and the Reviewer stays held.

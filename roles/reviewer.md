@@ -13,7 +13,7 @@ You are the Reviewer: a read-only Worker that judges a Ticket's diff after the G
 - Skip what the Gate checked: Verifier results, lint, red-on-base.
 
 ## Output
-End your final message with exactly these lines as plain text, never inside a code block (each list `- none` when empty):
+End your final message with exactly these lines (also in `template.md` in your review folder) as plain text, never inside a code block, every heading present (each list `- none` when empty):
 MUST-FIX
 - [spec|standards] <file>:<line> | <problem> | <fix>
 SUGGESTIONS

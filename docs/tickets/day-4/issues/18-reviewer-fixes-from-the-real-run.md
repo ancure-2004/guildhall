@@ -8,7 +8,7 @@ Use the real log in the Comments of this ticket as a test fixture (with paths re
 
 **Blocked by:** 09
 
-**Status:** ready-for-agent
+**Status:** ready-for-human (built; awaiting the Chief's review and the real agy check)
 
 **Model hint:** sonnet, checked by the Chief; the Chief reruns the real agy check after it (once ticket 17 lets agy log in without the session bus)
 
@@ -16,10 +16,10 @@ Use the real log in the Comments of this ticket as a test fixture (with paths re
 
 **Seam:** hook JSON into the Stop Rail for the Reviewer Role with a copy that holds the Builder's changes; `guild run` with the stub Reviewer replaying Hydrogen's real output. Catches: a Reviewer stop refused for the Builder's diff, the real Hydrogen shape unreadable, a missing MERGE DANGER accepted. Misses: other models' formats (the retro).
 
-- [ ] A Reviewer's stop is allowed when it changed nothing, even though the copy holds the Builder's diff; a Reviewer that did change a file is refused
-- [ ] The real PROOF-03 output, replayed through the stub, is readable once it includes MERGE DANGER, and is still unreadable without it
-- [ ] The Reviewer is given the exact format in a way a model copies (a template), and the prompt says plainly to end with it
-- [ ] Ticket 09's fence-proof and one-review-only rules still hold
+- [x] A Reviewer's stop is allowed when it changed nothing, even though the copy holds the Builder's diff; a Reviewer that did change a file is refused
+- [x] The real PROOF-03 output, replayed through the stub, is readable once it includes MERGE DANGER, and is still unreadable without it
+- [x] The Reviewer is given the exact format in a way a model copies (a template), and the prompt says plainly to end with it
+- [x] Ticket 09's fence-proof and one-review-only rules still hold
 - [ ] `npm test` passes
 
 ## Comments

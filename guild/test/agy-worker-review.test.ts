@@ -65,3 +65,16 @@ test("the Reviewer is told it runs no commands", () => {
   assert.equal(runWorker(f).status, 0);
   assert.match(agyArgs(f).at(-1) ?? "", /run no commands/);
 });
+
+test("the Reviewer's prompt carries the output template and says to end with it as plain text, outside any code block", () => {
+  const f = fixture(1, { GUILD_ROLE: "reviewer" });
+  const reviewDir = join(f.root, "runs", "H-02", "review-1");
+  mkdirSync(join(reviewDir, "state"), { recursive: true });
+  f.env.GUILD_REVIEW_DIR = reviewDir;
+  delete f.env.GUILD_PLAYBOOK;
+  assert.equal(runWorker(f).status, 0);
+  const prompt = agyArgs(f).at(-1) ?? "";
+  for (const heading of ["MUST-FIX", "SUGGESTIONS", "MERGE DANGER", "CHECK IDEAS", "door:", "blast radius:", "could break:", "safe because:"]) assert.ok(prompt.includes(heading), heading);
+  assert.match(prompt, /end your final message with this template, filled in, as plain text outside any code block/);
+  assert.ok(prompt.includes(join(reviewDir, "template.md")), prompt);
+});

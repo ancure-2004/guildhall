@@ -4,7 +4,7 @@
  */
 import type { Command } from "./cli.ts";
 import { asObject } from "./json.ts";
-import { BacklogError, guarded, listItems, tasksAxi } from "./backlog.ts";
+import { BacklogError, findItem, guarded, listItems, tasksAxi } from "./backlog.ts";
 import { PROJECT_NAME } from "./ticket.ts";
 
 /** A one-line title for a Request; the verbatim text is kept in the body. */
@@ -29,16 +29,15 @@ function showRequest(args: string[]): number {
     console.error(`guild request show: give exactly one Request id (see guild today)\n${usage}`);
     return 1;
   }
-  const item = listItems().find((it) => it.id === args[1]);
-  if (!item) {
-    console.error(`guild request show: no Request ${args[1]} in the Backlog (see guild today)`);
+  const found = findItem(args[1], "request");
+  if ("problem" in found) {
+    console.error(`guild request show: ${found.problem}`);
     return 1;
   }
-  if (item.kind !== "request") {
-    console.error(`guild request show: ${args[1]} is a ${item.kind}, not a Request`);
-    return 1;
-  }
-  console.log(`${item.id}\nProject: ${item.project}\nState: ${item.state}${item.reason ? `\nNotes: ${item.reason}` : ""}\n\n${item.body}`);
+  const { item } = found;
+  const lines = [item.id, `Project: ${item.project}`, `State: ${item.state}`];
+  if (item.reason) lines.push(`Notes: ${item.reason}`);
+  console.log([...lines, "", item.body].join("\n"));
   return 0;
 }
 /** Mark a Request done; the note says what was done about it. */

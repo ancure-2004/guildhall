@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, lstatSync, mkdirSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { runGuild, test, tempDir } from "./harness.ts";
 import { queue, setup, type Run } from "./runner-setup.ts";
 
-/** A kept copy of the fixture Project for a Ticket: a full clone on branch guild/<ticket>, as the Runner leaves it. */
+/** A Ticket's copy of the fixture Project for a Ticket: a full clone on branch guild/<ticket>, as the Runner leaves it. */
 function keepCopy(t: Run, id: string): string {
   const copy = join(t.projects, `herald--${id}`);
   t.fixture.git("clone", "-q", t.fixture.dir, copy);
@@ -66,7 +66,7 @@ test("ticket close needs a note", async () => {
   assert.match(r.stderr, /--note/);
 });
 
-test("ticket close deletes the kept copy and its branch, never the Master's copy", async () => {
+test("ticket close deletes the Ticket's copy and its branch, never the Master's copy", async () => {
   const t = setup();
   await queue(t, "H-02");
   await queue(t, "H-03");
@@ -80,6 +80,8 @@ test("ticket close deletes the kept copy and its branch, never the Master's copy
   assert.equal(existsSync(join(t.fixture.dir, ".git")), true);
   assert.equal(t.fixture.git("rev-parse", "HEAD"), before);
   assert.equal(t.fixture.git("branch", "--list", "guild/*"), "");
+  assert.match(t.fixture.git("-C", other, "branch", "--list", "guild/H-03"), /guild\/H-03/);
+  assert.equal(existsSync(join(copy, ".git")), false);
 });
 
 test("ticket close unlinks a symlinked copy and never follows it", async () => {
@@ -117,6 +119,18 @@ test("ticket close refuses a Request and points at request done", async () => {
   const unknown = await runGuild(["ticket", "close", "H-99", "--note", "n"], { env: t.env });
   assert.equal(unknown.code, 1);
   assert.match(unknown.stderr, /no Ticket H-99/);
+});
+
+test("ticket close refuses a Ticket whose Project name contains --", async () => {
+  const t = setup();
+  const file = join(t.state, "tickets", "odd--proj", "H-07.md");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, ["---", "project: odd--proj", "role: builder", "playbook: feature", "model: m", "door: two-way", "red-on-base: no", "---", "# H-07: x", ""].join("\n"));
+  const add = await runGuild(["ticket", "add", file], { env: t.env });
+  assert.equal(add.code, 0, add.stderr);
+  const r = await runGuild(["ticket", "close", "H-07", "--note", "n"], { env: t.env });
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /--/);
 });
 
 test("guild --help lists request show and ticket close", async () => {

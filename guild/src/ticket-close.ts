@@ -1,18 +1,23 @@
 /**
- * `guild ticket close <id> --note "<why>"`: the Chief's way to end a Ticket by hand, whatever its state (queued, held, Blocked).
- * The Backlog entry is marked done with the note, and the Ticket's kept copy (`<project>--<ticket>` in the projects folder,
- * with the local branch it holds) is deleted. A link in the copy's place is unlinked, never followed. The Master's copy and
- * anything pushed are never touched. A Ticket the Runner is working right now is refused.
+ * `guild ticket close <id> --note "<why>"`: the Chief's way to end a Ticket by hand. Only a queued, held or Blocked Ticket
+ * closes; a Ready one (its PR is open), one in flight and one already done are refused, naming the state.
+ * The Ticket's copy (`<project>--<ticket>` in the projects folder) is deleted first, then the Backlog entry is marked done
+ * with the note; if the copy cannot be removed the Ticket stays as it was. A link in the copy's place is unlinked, never
+ * followed. The Master's copy and anything pushed are never touched.
+ * Closing is one way: the Ticket's copy holds the Ticket's branch, so work in it that was never pushed is lost.
  */
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
-import { listItems, tasksAxi } from "./backlog.ts";
+import { findItem, tasksAxi } from "./backlog.ts";
 import { projectsDir } from "./copies.ts";
 import { liveRunner, removeRunnerPath } from "./runner-state.ts";
 
 const USAGE = "usage: guild ticket close <id> --note <why>";
 
-/** Delete a kept copy through its owner (removing a link removes the link, never its target); true when something was there. */
+/** The states a Ticket may be closed from. */
+const CLOSABLE = ["queued", "held", "blocked"];
+
+/** Delete the Ticket's copy; true when something was there. Throws when it cannot be removed. */
 function deleteCopy(path: string): boolean {
   if (lstatSync(path, { throwIfNoEntry: false }) === undefined) return false;
   removeRunnerPath(path);
@@ -35,15 +40,20 @@ export function closeTicket(args: string[]): number {
   }
   if (!id) return refuse(`which Ticket? give its id (see guild today)\n${USAGE}`);
   if (note === undefined || note.trim() === "") return refuse(`--note is required: say why the Ticket is closed\n${USAGE}`);
-  const item = listItems().find((it) => it.id === id);
-  if (!item) return refuse(`no Ticket ${id} in the Backlog (see guild today)`);
-  if (item.kind !== "ticket") return refuse(`${id} is a ${item.kind}, not a Ticket (request done is for Requests)`);
-  if (item.state === "done") return refuse(`${id} is already done`);
+  const found = findItem(id, "ticket", "; request done is for Requests");
+  if ("problem" in found) return refuse(found.problem);
+  const { item } = found;
   if (liveRunner()?.inFlight.includes(id)) return refuse(`${id} is being worked by the Runner right now; wait for it to finish`);
-  if (/[\\/]/.test(id) || /[\\/]/.test(item.project)) return refuse(`${id} has no safe copy name`);
+  if (!CLOSABLE.includes(item.state)) return refuse(`${id} is ${item.state}; only a queued, held or Blocked Ticket can be closed`);
+  if (/[\\/]/.test(id) || /[\\/]/.test(item.project) || item.project.includes("--")) return refuse(`${id}: its Project name has no safe copy name (no / or -- allowed)`);
 
+  let copyDeleted: boolean;
+  try {
+    copyDeleted = deleteCopy(join(projectsDir(), `${item.project}--${id}`));
+  } catch (e) {
+    return refuse(`the Ticket's copy could not be removed, so ${id} is left as it was: ${e instanceof Error ? e.message : String(e)}`);
+  }
   tasksAxi(["done", id, "--note", note]);
-  const gone = deleteCopy(join(projectsDir(), `${item.project}--${id}`));
-  console.log(`Ticket ${id} is closed.${gone ? " Its kept copy is deleted." : ""}`);
+  console.log(`Ticket ${id} is closed.${copyDeleted ? " Its copy is deleted." : ""}`);
   return 0;
 }

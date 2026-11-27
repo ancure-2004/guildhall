@@ -17,42 +17,47 @@ import { readConfig } from "./config.ts";
 import { errorMessage } from "./errors.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { interrupted, STOPPED_REASON, stopAllGroups } from "./process-group.ts";
-import { startedAt } from "./runner-started.ts";
+import { outcomeCounts, startedWith } from "./runner-started.ts";
 import { claimRunner, removeRunnerLive, type RunnerLive } from "./runner-state.ts";
 import { clock } from "./runner-status.ts";
 import { runPool } from "./runner-pool.ts";
 import { newTicketsHalt, startAlarm } from "./runner-alarm.ts";
-import { blocked, endHold, recordEnd, type Seen } from "./runner-ticket.ts";
+import { endHold } from "./end-hold.ts";
+import { blocked, recordEnd, type Seen } from "./runner-ticket.ts";
 import { newTally, notifyRunEnd } from "./found.ts";
 import { inFlightTickets, queuedTickets, holdTicket } from "./tickets.ts";
-import { BLOCKED_HOLD } from "./backlog.ts";
-import { asObject } from "./json.ts";
 import { readOutcomes } from "./outcomes-read.ts";
 import { readTicket } from "./ticket.ts";
 
-/** The hold to put back for a Ticket that already ended (its last outcome line is newer than its start marker), or undefined when it did not end after its last start. */
-function endedHold(id: string): { kind: string; reason: string } | undefined {
-  const last = readOutcomes().filter((o) => o.ticket === id && o.state !== "landed").pop();
-  if (last === undefined || typeof last.at !== "string") return undefined;
-  const failed = asObject(last.holdFailed);
-  if (typeof failed?.kind === "string" && typeof failed.reason === "string") return { kind: failed.kind, reason: failed.reason };
-  const started = startedAt(id);
-  if (started === undefined || last.at < started) return undefined;
-  const state = last.state === "ready" || last.state === "held" ? last.state : "blocked";
-  const reason = String(last.reason);
-  return endHold({ state, reason, ...(typeof last.pr === "string" ? { pr: last.pr } : {}) });
+/** The text a failed hold write adds to an outcome line's reason (runner-ticket.ts `recordEnd`). */
+const HOLD_FAILURE = "; recording the end failed:";
+
+/**
+ * The hold to put back for a Ticket that already ended: the log has more lines for it than it had at its last start.
+ * Undefined when it did not (no line after the start, no marker, or a last line that is not an end).
+ */
+function endedHold(id: string, lines: Array<Record<string, unknown>>, counts: Map<string, number>) {
+  const started = startedWith(id);
+  if (started === undefined || (counts.get(id) ?? 0) <= started) return undefined;
+  const last = lines.filter((o) => o.ticket === id).pop();
+  const state = last?.state;
+  if (typeof last?.reason !== "string" || (state !== "held" && state !== "ready" && state !== "blocked")) return undefined;
+  const cut = last.reason.indexOf(HOLD_FAILURE);
+  return endHold({ state, reason: cut < 0 ? last.reason : last.reason.slice(0, cut), ...(typeof last.pr === "string" ? { pr: last.pr } : {}) });
 }
 
 /**
  * Block each Ticket left in flight by a Runner that stopped (called only after this Runner claimed runner.json).
- * A Ticket that already ended (its last outcome line is newer than its start) gets its own hold back, with its own reason, and no new outcome line.
+ * A Ticket that already ended (an outcome line came after its start) gets its own hold back from that line, with no new outcome line.
  */
 function recoverStranded(): void {
+  const lines = readOutcomes();
+  const counts = outcomeCounts(lines);
   for (const item of inFlightTickets()) {
-    const hold = endedHold(item.id);
+    const hold = endedHold(item.id, lines, counts);
     if (hold !== undefined) {
       try {
-        holdTicket(item.id, hold.kind as typeof BLOCKED_HOLD, hold.reason);
+        holdTicket(item.id, hold.kind, hold.reason);
         console.log(`${item.id}: its end was recorded but not held; the hold is put back - ${hold.reason}`);
       } catch (err) {
         console.error(`${item.id}: could not put its hold back: ${errorMessage(err)}`);

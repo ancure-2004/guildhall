@@ -25,4 +25,12 @@
 
 **Criteria.** 1: a Blocked Ticket is never in flight, and a Ticket whose hold failed keeps its first reason across runs (tests 1 and 3). 2: a Ticket really left in flight is marked once (test 2). 3: held Tickets stay held (test 1 board). 4: typecheck, lint and the touched runner tests pass; the full suite was left to the Chief.
 
-**Tests.** `guild/test/runner-blocked-stays.test.ts` (3 tests).
+**Tests.** `guild/test/runner-blocked-stays.test.ts` (4 tests, see Review fixes).
+
+### Review fixes
+
+- One mechanism: `holdFailed` is gone. `started.json` holds the Ticket's outcome-line count at its start (no clock times); a Ticket in flight whose log has more lines was ended, and its hold is restored from its last line (a failed-hold note cut off), with no new outcome. An old failed-hold end cannot mask a later stranded run (test 2).
+- Types: `endedHold` returns `endHold`'s typed result; the state is checked against the three values, the reason with `typeof`; `EndLike` is shared by `Finish` and outcome lines.
+- The log is read once per sweep. `started.json` stays after a normal end (a failed hold write still needs it); each start replaces it.
+- Docs: `guild/README.md` (the Runner paragraph) says the sweep restores holds from the log. ADR 0003 left alone (settled).
+- Hard-kill test (test 3): a stand-in for the Backlog tool makes the hold a no-op and the notifier SIGKILLs the Runner right after the end is recorded; two later runs keep the first reason. Red without the guard. Test 4: really in-flight marked once; held, Blocked, Ready untouched.

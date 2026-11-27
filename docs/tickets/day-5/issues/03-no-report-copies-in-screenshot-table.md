@@ -1,6 +1,6 @@
 # 03: No Playwright report copies in the PR screenshot table
 
-**What to build:** a `visual: yes` Ticket's PR body pairs each journey's before and after screenshots once. Today the table also lists the copies Playwright's HTML report keeps of the same images, so rows repeat. Read the full Request with `guild request show` (ticket 01) for the paths seen in herald PRs #15 and #16. Screenshots under a report folder are left out of the pairs and the upload.
+**What to build:** a `visual: yes` Ticket's PR body pairs each journey's before and after screenshots once. Today the table also lists the copies Playwright's HTML report keeps of the same images (`journeys/report/data/<hash>.png`, seen in herald PR #16), so rows repeat. Only screenshots under `journeys/results/` are paired and uploaded.
 
 **Blocked by:** 01 (the full Request text)
 

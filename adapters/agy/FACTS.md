@@ -58,6 +58,7 @@ Sources: docs under `~/.gemini/antigravity-cli/builtin/skills/`: **[hooks]** `ag
 - agy's shell tool writes a helper script into `~/.gemini/antigravity-cli/bin/` before every command: with that folder read-only every shell command fails ("failed to write agentapi script … read-only file system"), file edits still work. [BW]
 - Inside the box, shell writes outside the writable binds fail with "Read-only file system" (`touch $HOME/…`, `touch <Home>/state/…`); the Worker hooks fire as usual (guild run from the read-only Home), but guild's state folder must be bound writable (`GUILD_STATE`). [BW]
 - `--settings '<json|path>'` applies settings for that session only, never saved. [help] [SB]
+- **Remote (cloud) agents are interactive only.** `agy --remote-agent -p …` exits 2 with `--remote-agent does not support --print yet` (agy 1.5.18, 2026-11-27), so the Runner cannot start one headless. A remote session works on a remote project (cloned from GitHub), not the local folder. [RA]
 - **`--sandbox` is not applied to unattended Workers.** With `--dangerously-skip-permissions` (with or without `allowNonWorkspaceAccess: false`, `toolPermission: "proceed-in-sandbox"`), `touch $HOME/…` succeeded and `/proc/self/status` showed `NoNewPrivs: 0`. Without skip-permissions, headless agy refuses every command that needs a permission prompt. [R2] [SB]
 
 ## agy login from a file (day-4 ticket 17) [FT]

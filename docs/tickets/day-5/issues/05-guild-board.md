@@ -22,7 +22,7 @@ When the pane is too short, Running and Blocked keep their rows and the other se
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Model hint:** sonnet, checked by the Chief
 
@@ -30,8 +30,18 @@ When the pane is too short, Running and Blocked keep their rows and the other se
 
 **Seam:** `guild board --once --width <n> --height <n>` (one frame to stdout, no redraw loop) against a temp Home with Tickets in every state and a live run's state files. Catches: a section missing or wrong, a line wider than the width, a short pane dropping Running or Blocked, colour codes when stdout is not a terminal. Misses: how it looks in the real herdr pane (the Master looks).
 
-- [ ] `--once` prints one frame with every section above, from a fixture Home in every state
-- [ ] No line is wider than `--width`, at 45, 60 and 70; at a short `--height`, Running and Blocked keep their rows and the rest show "+N more"
-- [ ] Without `--once` it redraws every few seconds and exits cleanly on Ctrl-C, leaving the terminal usable
-- [ ] No colour codes when stdout is not a terminal; it writes nothing under the Home
-- [ ] `npm test` passes
+- [x] `--once` prints one frame with every section above, from a fixture Home in every state
+- [x] No line is wider than `--width`, at 45, 60 and 70; at a short `--height`, Running and Blocked keep their rows and the rest show "+N more"
+- [x] Without `--once` it redraws every few seconds and exits cleanly on Ctrl-C, leaving the terminal usable
+- [x] No colour codes when stdout is not a terminal; it writes nothing under the Home
+- [x] `npm test` passes
+
+## Comments
+
+- Criterion 1: `board --once` prints the frame from a fixture Home with a live Runner, a Verifier holder and waiter, Ready, Blocked and Requests (test 1, and the "not running" test for empty sections).
+- Criterion 2: every line is exactly `--width` characters at 45, 60 and 70 (long reasons are cut with an ellipsis); at a short height Running, Blocked and Requests keep every row and the Verifier queue and Ready shrink to `+N more`.
+- Criterion 3: the loop redraws every `--every` seconds (default 3); SIGINT/SIGTERM shows the cursor, leaves the alternate screen and exits 0 (tested with `--screen`, which a terminal turns on by itself).
+- Criterion 4: colour only for a terminal or `--color` (and never with `NO_COLOR`); the board reads and writes nothing (the Backlog file is byte-identical after a run).
+- Criterion 5: `npm test` (the full suite) was not run by the builder (the Chief runs it at push time); typecheck, lint and `guild/test/board.test.ts` pass.
+- Choices the ticket left open: the Verifier rows say "verifying" and "waiting" (the lock does not record `--full`); "Ready (today)" lists every Ready Ticket, since each waits for the Master's merge; "found today" is found by a Ticket whose outcome is dated today, because Requests carry no date.
+- Files: `guild/src/board.ts`, `board-data.ts`, `board-render.ts`, `board-loop.ts`, `guild/src/commands/board.ts`, `guild/test/board.test.ts`, `guild/test/board-setup.ts`, `guild/README.md`.

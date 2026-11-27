@@ -286,7 +286,9 @@ test("with GUILD_HOOK_LOG set, a Worker's hook call appends the raw input, event
   assert.equal(lines[0].event, "pre-tool-use");
   assert.equal(lines[0].input, input, "raw input is recorded exactly as received");
   assert.deepEqual(lines[0].output, { decision: "allow" });
-  assert.deepEqual(lines[0].env, { GUILD_TICKET: "T-9", GUILD_ROLE: "builder", GUILD_BASE: "abc" });
+  const logged = { ...lines[0].env };
+  delete logged.GUILD_PROJECTS_DIR;
+  assert.deepEqual(logged, { GUILD_TICKET: "T-9", GUILD_ROLE: "builder", GUILD_BASE: "abc" }, "the harness's own GUILD_PROJECTS_DIR aside");
   assert.equal(lines[1].input, "not json");
   assert.equal(lines[1].output.decision, "deny");
 });

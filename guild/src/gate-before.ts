@@ -3,16 +3,19 @@
  * on the base commit too, in a checkout of the base (`runs/<ticket>/before-attempt-<n>`, removed afterwards), with the same box as the
  * red-on-base Seam tests, inside the Verifier queue (runner-gate.ts calls this there). Its screenshots go to `<evidence>/before/`,
  * and `<evidence>/before.json` pairs each screenshot of the branch's run with its base screenshot, or "new". The base run never
- * fails the Ticket: whatever it does, only the branch's ./verify decides. The journeys it runs are the branch run's screenshot names
- * without their extension (`VERIFY_JOURNEYS`, comma-separated); what a Project's Verifier must do with them is in guild/README.md.
+ * fails the Ticket: whatever it does, only the branch's ./verify decides. Before it runs, whatever an earlier run or the branch's own
+ * Verifier left at those paths (before.json, before/, the checkout; a link included, never followed) is removed. The journeys it runs
+ * are the branch run's screenshot names without their extension (`VERIFY_JOURNEYS`, comma-separated); what a Project's Verifier must do
+ * with them is in guild/README.md.
  */
-import { existsSync, lstatSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
-import { screenshotsIn } from "./delivery-evidence.ts";
+import { existsSync } from "node:fs";
+import { join, basename, dirname } from "node:path";
+import { errorMessage } from "./errors.ts";
 import { newHome, type StepHomes } from "./runner-home.ts";
 import { boxedCommand, projectBinds } from "./sandbox.ts";
-import { appendLog, closeLog, openVerifyLog, removeBaseFolder, writeFresh } from "./runner-state.ts";
+import { appendLog, closeLog, openVerifyLog, removeRunnerPath, writeFresh } from "./runner-state.ts";
 import { addCopy, exec, gateStepTimeoutMs, howItEnded, inheritedEnv, runSetup } from "./runner-steps.ts";
+import { BEFORE_FOLDER, journeyOf, screenshotsIn } from "./screenshots.ts";
 
 /** One screenshot of the branch's run and its base screenshot (a path under `before/`), or "new" when the base run made none. */
 export type BeforePair = { after: string; before: string };
@@ -33,19 +36,13 @@ export type BeforeInput = {
 
 /** The base run's folder under the Attempt's Evidence folder: its screenshots and verify.log. */
 export function beforeFolder(evidence: string): string {
-  return join(evidence, "before");
+  return join(evidence, BEFORE_FOLDER);
 }
 
 /** Where the base checkout goes: beside the Attempt's records folder (`attempt-1` gives `before-attempt-1`), outside every bind a box has but its own. */
 function beforeCheckoutPath(records: string): string {
   return join(dirname(records), `before-${basename(records)}`);
 }
-
-/** A screenshot's journey name: its path without the extension (`checkout/cart.png` is `checkout/cart`). */
-const journeyOf = (rel: string): string => rel.replace(/\.[^./]+$/, "");
-
-/** Whether anything, a file, a link or a folder, is at `path`. */
-const occupied = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
 
 /** The base run's Verifier, boxed in the checkout alone, its screenshots going to `beforeDir`; returns how it went. */
 async function verifyBase(input: BeforeInput, checkout: string, beforeDir: string, journeys: string[]): Promise<string> {
@@ -62,12 +59,21 @@ async function verifyBase(input: BeforeInput, checkout: string, beforeDir: strin
   return e.status === 0 ? "ran" : `failed: Verifier ${howItEnded(e)}`;
 }
 
+/** Removes what an earlier run or the branch's own Verifier left at the before paths: a file, a link or a folder, never followed. The reason it could not, or undefined. */
+function clearLeftovers(input: BeforeInput): string | undefined {
+  try {
+    for (const path of [join(input.evidence, "before.json"), beforeFolder(input.evidence), beforeCheckoutPath(input.records)]) removeRunnerPath(path);
+    return undefined;
+  } catch (err) {
+    return `could not clear an earlier before run (${errorMessage(err)})`;
+  }
+}
+
 /** The base run: a checkout of the base commit with the Project's setup run in it, the Verifier, then the checkout removed. Returns how it went. */
 async function baseRun(input: BeforeInput, journeys: string[]): Promise<string> {
   if (journeys.length === 0) return "not run: the branch's run left no screenshots";
   const beforeDir = beforeFolder(input.evidence);
   const checkout = beforeCheckoutPath(input.records);
-  if (occupied(beforeDir) || occupied(checkout)) return "not run: a before folder or checkout is already there";
   try {
     const made = await addCopy(input.master, undefined, input.base, checkout);
     if (made !== undefined) return `not run: ${made}`;
@@ -75,7 +81,11 @@ async function baseRun(input: BeforeInput, journeys: string[]): Promise<string> 
     if (setup !== undefined) return `not run: project setup failed: ${setup}`;
     return await verifyBase(input, checkout, beforeDir, journeys);
   } finally {
-    removeBaseFolder(checkout);
+    try {
+      removeRunnerPath(checkout);
+    } catch (err) {
+      input.say(`before run: the base checkout could not be removed (${errorMessage(err)})`);
+    }
   }
 }
 
@@ -91,7 +101,8 @@ function writeIndex(evidence: string, index: BeforeIndex): void {
 export async function runBeforeRun(input: BeforeInput): Promise<void> {
   const after = screenshotsIn(input.evidence);
   const journeys = after.map(journeyOf).filter((j) => !j.includes(","));
-  const run = await baseRun(input, journeys);
+  const cleared = clearLeftovers(input);
+  const run = cleared === undefined ? await baseRun(input, journeys) : `not run: ${cleared}`;
   const beforeShots = run === "ran" ? screenshotsIn(beforeFolder(input.evidence)) : [];
   const byJourney = new Map(beforeShots.map((rel) => [journeyOf(rel), rel]));
   const pairs = after.map((rel) => ({ after: rel, before: byJourney.get(journeyOf(rel)) ?? "new" }));
@@ -100,6 +111,6 @@ export async function runBeforeRun(input: BeforeInput): Promise<void> {
   try {
     writeIndex(input.evidence, { baseRun: run, journeys: pairs });
   } catch (err) {
-    input.say(`before run: before.json could not be written (${err instanceof Error ? err.message : String(err)})`);
+    input.say(`before run: before.json could not be written (${errorMessage(err)})`);
   }
 }

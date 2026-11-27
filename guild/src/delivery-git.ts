@@ -15,7 +15,7 @@ import { safeGitCommand, gitSync, trustedGitDir } from "./git-safe.ts";
 import { isSafeRefPart } from "./ref-names.ts";
 import { MAX_GIT_OUTPUT } from "./neutral-repo.ts";
 import { newHome, type StepHomes } from "./runner-home.ts";
-import { makeDeliveryFolder, removeBaseFolder, removeDeliveryLeftovers } from "./runner-state.ts";
+import { makeDeliveryFolder, removeRunnerPath, removeDeliveryLeftovers } from "./runner-state.ts";
 import { BWRAP_MISSING, boxedCommand, bwrapBinary, projectBinds } from "./sandbox.ts";
 import { tailOrWithheld } from "./private-words.ts";
 import { exec, gateStepTimeoutMs, gitIn, howItEnded, inheritedEnv, reasonTail } from "./runner-steps.ts";
@@ -51,7 +51,7 @@ export async function bundleTip(copy: string, ticket: string, base: string, reco
   const boxed = boxedCommand(["git", "bundle", "create", "--quiet", file, `refs/heads/guild/${branchId}`, `^${base}`], [...projectBinds(copy), { source: folder }], copy, inheritedEnv(), { home: newHome(homes), cache: homes.cache });
   const e = await exec(boxed.file, boxed.args, copy, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs(), stopGroupOnExit: true });
   const failed = (why: string): { error: string } => {
-    removeBaseFolder(folder);
+    removeRunnerPath(folder);
     return { error: why };
   };
   if (e.status !== 0 || e.error !== undefined) return failed(`the branch could not be bundled in the Box (${howItEnded(e)}): ${safeTail(e.output)}`);
@@ -101,7 +101,7 @@ export async function fetchBundle(master: string, file: string, ticket: string, 
 /** Drop the scratch ref and the delivery folder (the fetched objects stay in the Master's copy until git collects them). */
 export function dropTip(master: string, ticket: string, folder: string): void {
   gitSync(master, trustedGitDir(master), ["update-ref", "-d", scratch(ticket)]);
-  removeBaseFolder(folder);
+  removeRunnerPath(folder);
 }
 
 /** Every path `commit` changes from `parent` (`diff-tree -r --raw -z`, no renames), or undefined when git fails. */

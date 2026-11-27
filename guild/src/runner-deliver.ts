@@ -4,7 +4,7 @@
  */
 import { deliver, type DeliveryInput } from "./delivery.ts";
 import { raiseAlarmIfChanged, type Alarm } from "./runner-alarm.ts";
-import { removeBaseFolder } from "./runner-state.ts";
+import { removeRunnerPath } from "./runner-state.ts";
 
 /** How a passed Ticket ended: Blocked (with the Attempt's end), held (no PR possible) or Ready (the PR's link). */
 export type Handed = { kind: "blocked"; reason: string; end: string } | { kind: "held"; reason: string } | { kind: "ready"; pr: string };
@@ -15,6 +15,6 @@ export async function handOver(input: DeliveryInput, alarm: Alarm): Promise<Hand
   if (raised !== undefined) return { kind: "blocked", reason: raised, end: "alarm" };
   const delivery = await deliver(input);
   if (delivery.kind === "blocked") return { kind: "blocked", reason: delivery.reason, end: "delivery blocked" };
-  if (delivery.kind === "ready") removeBaseFolder(input.copy);
+  if (delivery.kind === "ready") removeRunnerPath(input.copy);
   return delivery;
 }

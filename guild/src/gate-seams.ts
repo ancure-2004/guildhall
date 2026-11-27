@@ -12,7 +12,7 @@
 import { lstatSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { boxedCommand, type Bind } from "./sandbox.ts";
-import { copyIntoBaseCheckout, removeBaseFolder } from "./runner-state.ts";
+import { copyIntoBaseCheckout, removeRunnerPath } from "./runner-state.ts";
 import { newHome, type StepHomes } from "./runner-home.ts";
 import { addCopy, exec, gateStepTimeoutMs, howItEnded, inheritedEnv, runSetup } from "./runner-steps.ts";
 
@@ -106,7 +106,7 @@ async function redOnBase(input: SeamInput): Promise<SeamStep> {
     }
     return { status: "passed" };
   } finally {
-    if (!existed) removeBaseFolder(checkout);
+    if (!existed) removeRunnerPath(checkout);
   }
 }
 

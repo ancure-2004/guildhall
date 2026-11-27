@@ -19,8 +19,9 @@ import { changesBetween, copyChanges, type CopyChanges } from "./copy-changes.ts
 import { githubActions, prBody } from "./delivery-body.ts";
 import { bundleTip, commitObjects, dropTip, entriesBetween, fetchBundle, originUrl, pushTip } from "./delivery-git.ts";
 import { bytesHits, scanHistory, textHits, tipProblem, type Privacy } from "./delivery-scan.ts";
-import { deliverySettings, EVIDENCE_REPO_HELP, MAX_SHOTS, recordUploads, screenshotsIn, shotTarget, uploadShot, type Shot } from "./delivery-evidence.ts";
+import { deliverySettings, EVIDENCE_REPO_HELP, MAX_SHOTS, recordUploads, shotTarget, uploadShot, type Shot } from "./delivery-evidence.ts";
 import { pairsFor } from "./delivery-pairs.ts";
+import { screenshotsIn } from "./screenshots.ts";
 import type { FollowUp } from "./follow-up.ts";
 import { viewPr } from "./landed.ts";
 import { HOME_ROOT } from "./home-root.ts";
@@ -155,11 +156,18 @@ export async function deliver(input: DeliveryInput): Promise<Delivery> {
       if (githubActions(raw.toString("utf8").split("\n\n").slice(1).join("\n\n"))) hits.push(`commit ${id} (its message would close an issue, link a reference or mention someone on GitHub)`);
     }
 
-    const listed: Shot[] = shots.slice(0, MAX_SHOTS).map((file) => ({ file, ...shotTarget(settings.evidenceRepo ?? "", input.header.project, ticket, input.attempt, file) }));
-    const pairs = listed.length > 0 ? pairsFor(input.evidence, settings.evidenceRepo ?? "", input.header.project, ticket, input.attempt, listed) : undefined;
+    const shotOf = (file: string): Shot => ({ file, ...shotTarget(settings.evidenceRepo ?? "", input.header.project, ticket, input.attempt, file) });
+    const listed = shots.slice(0, MAX_SHOTS).map(shotOf);
+    const pairs = listed.length > 0 ? pairsFor(input.evidence, listed, shotOf) : undefined;
     if (typeof pairs === "string") return blocked(pairs);
     const uploads = new Map<string, Shot>();
     for (const s of [...listed, ...(pairs?.rows.flatMap((r) => (r.before === undefined ? [] : [r.before])) ?? [])]) uploads.set(s.file, s);
+    const firstAt = new Map<string, number>();
+    for (const [i, s] of [...uploads.values()].entries()) {
+      const first = firstAt.get(s.path);
+      if (first !== undefined) return blocked(`screenshots #${first} and #${i + 1} would both upload to the same Evidence path; nothing pushed, nothing uploaded`);
+      firstAt.set(s.path, i + 1);
+    }
     const last = input.review.rounds[input.review.rounds.length - 1];
     const danger = last?.mergeDanger;
     const criteria = criteriaOf(input.ticketFile);

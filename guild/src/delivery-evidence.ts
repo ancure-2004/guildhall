@@ -4,7 +4,7 @@
  * `gh api` (the contents API), and the PR body links them; the base run's `before/` folder goes up too (ticket 12, part B). None is committed to the Project. The folder is written by boxed code,
  * so it is read without following a link: only regular image files of a sane size count.
  */
-import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { errorMessage } from "./errors.ts";
@@ -17,20 +17,8 @@ import { stateDir } from "./state.ts";
 /** How long one screenshot upload may take: 2 minutes. */
 const UPLOAD_TIMEOUT_MS = 120_000;
 
-/** Whether a file's first bytes are the image kind its extension says (PNG, JPEG, GIF or WebP): a text file named .png is not a screenshot. */
-function hasMagic(head: Buffer, name: string): boolean {
-  const ext = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
-  if (ext === "png") return head.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"));
-  if (ext === "jpg" || ext === "jpeg") return head.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex"));
-  if (ext === "gif") return /^GIF8[79]a$/.test(head.subarray(0, 6).toString("latin1"));
-  if (ext === "webp") return head.subarray(0, 4).toString("latin1") === "RIFF" && head.subarray(8, 12).toString("latin1") === "WEBP";
-  return false;
-}
-
-const IMAGE = /\.(png|jpe?g|gif|webp)$/i;
-/** The most screenshots one PR links, and the biggest one that is uploaded (10 MB). */
+/** The most screenshots one PR links. */
 export const MAX_SHOTS = 30;
-const MAX_SHOT_BYTES = 10 * 1024 * 1024;
 
 /** The Home's delivery settings: the private Evidence repo, when there is one. */
 export type DeliverySettings = { evidenceRepo?: string };
@@ -53,29 +41,6 @@ export function deliverySettings(): DeliverySettings | string {
 
 /** The one line that says how to turn screenshots on. */
 export const EVIDENCE_REPO_HELP = 'the Verifier left screenshots but no Evidence repo is set: put {"evidenceRepo": "owner/name"} (a private repo) in state/delivery.json';
-
-/** The before run's folder in an Attempt's Evidence (gate-before.ts, ticket 12): its screenshots are the base's, never uploaded as the branch's. */
-const BEFORE_FOLDER = "before";
-
-/** The screenshots under `dir` (relative paths, sorted): regular image files whose first bytes match their extension, never following a link; the Verifier's own folders are walked, except the before run's. */
-export function screenshotsIn(dir: string): string[] {
-  const found: string[] = [];
-  const walk = (rel: string): void => {
-    let names;
-    try {
-      names = readdirSync(join(dir, rel), { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const n of names) {
-      const path = rel === "" ? n.name : `${rel}/${n.name}`;
-      if (n.isDirectory()) { if (path !== BEFORE_FOLDER) walk(path); }
-      else if (n.isFile() && IMAGE.test(n.name) && lstatSync(join(dir, path)).size <= MAX_SHOT_BYTES && hasMagic(readFileSync(join(dir, path)).subarray(0, 12), n.name)) found.push(path);
-    }
-  };
-  walk("");
-  return found.sort();
-}
 
 /** A path in the Evidence repo made of safe characters only. */
 function safePath(path: string): string {

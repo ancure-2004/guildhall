@@ -1,9 +1,9 @@
 /** The PR body's Evidence pairs (day-4 ticket 12, part B): each journey's before and after screenshot side by side, "new" where the base made none, and the before screenshots uploaded too. */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "./harness.ts";
-import { deliverySettings, ghCalls, pairVerifier, prCreates, withDelivery } from "./delivery-setup.ts";
+import { deliverySettings, ghCalls, pairVerifier, prCreates, remoteBranches, screenshotVerifier, withDelivery } from "./delivery-setup.ts";
 import { passingChange, queue, runner, setup, workerChanges } from "./runner-setup.ts";
 
 const EVIDENCE = "https://github.com/evidence-owner/evidence-store/blob/main/herald/H-02/attempt-1";
@@ -107,4 +107,49 @@ test("a pipe in a journey name is escaped in its table cell, so it stays one cel
   assert.match(r.stdout, /H-02: ready - /);
   const body = prCreates(log)[0].bodyFile ?? "";
   assert.ok(body.includes("| a\\|b | [before/a_b.png]"), body);
+});
+
+test("a branch Verifier that writes its own before.json and before/ has them replaced by the real base run's", async () => {
+  const t = setup();
+  const { log } = withDelivery(t);
+  deliverySettings(t, { evidenceRepo: "evidence-owner/evidence-store" });
+  t.fixture.write("verify", `#!/bin/sh
+if [ -z "$VERIFY_JOURNEYS" ]; then
+  mkdir -p "$VERIFY_EVIDENCE_DIR/before"
+  echo junk > "$VERIFY_EVIDENCE_DIR/before.json"
+  printf '\\211PNG\\r\\n\\032\\nPLANTED' > "$VERIFY_EVIDENCE_DIR/before/planted.png"
+  printf '\\211PNG\\r\\n\\032\\nAFTER' > "$VERIFY_EVIDENCE_DIR/login.png"
+  exit 0
+fi
+printf '\\211PNG\\r\\n\\032\\nBEFORE' > "$VERIFY_EVIDENCE_DIR/login.png"
+exit 0
+`);
+  chmodSync(join(t.fixture.dir, "verify"), 0o755);
+  t.fixture.git("add", "-A");
+  t.fixture.git("commit", "-q", "-m", "planting verifier");
+  t.fixture.git("push", "-q", "origin", "main");
+  await queue(t, "H-02", "builder", { visual: true });
+  workerChanges(t, passingChange);
+
+  const r = await runner(t);
+  assert.match(r.stdout, /H-02: ready - /);
+  const body = prCreates(log)[0].bodyFile ?? "";
+  assert.ok(body.includes(`| login | ${shot("before/login.png")} | ${shot("login.png")} |`), body);
+  assert.equal(body.includes("did not run"), false, "the real base run ran, so the planted before.json does not stand in for it");
+  const paths = ghCalls(log).filter((c) => c.argv[0] === "api").map((c) => c.argv[3]);
+  assert.equal(paths.some((p) => p.endsWith("before/planted.png")), false, "the planted file is never uploaded");
+});
+
+test("two screenshots whose names map to the same Evidence path Block before any upload, naming their places in the list", async () => {
+  const t = setup();
+  const { bare, log } = withDelivery(t);
+  deliverySettings(t, { evidenceRepo: "evidence-owner/evidence-store" });
+  screenshotVerifier(t, ["a b.png", "a_b.png"]);
+  await queue(t, "H-02", "builder", { visual: true });
+  workerChanges(t, passingChange);
+
+  const r = await runner(t);
+  assert.match(r.stdout, /H-02: blocked - screenshots #1 and #2 would both upload to the same Evidence path; nothing pushed, nothing uploaded$/m);
+  assert.deepEqual(remoteBranches(t, bare), ["main"]);
+  assert.equal(ghCalls(log).filter((c) => c.argv[0] === "api").length, 0);
 });

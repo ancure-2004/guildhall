@@ -30,6 +30,8 @@ const FENCE = /^\s*(```|~~~)/;
 const ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/;
 const INDENTED = /^\s+\S/;
 const NONE = /^none(?:\s*\([^)]*\))?\.?$/i;
+/** Text only the unfilled output template holds (REVIEW_TEMPLATE): a review that still has it was copied back, not written. */
+const PLACEHOLDER = /\[spec\|standards\]|<file>:<line>|<one word>|<one line>|<one-way\|two-way|<a mistake here/;
 const FOUND_HEADING = /^[#*\s]*FOUND \(not fixed\)[*\s:]*$/;
 const PR_HEADING = /^[#*\s]*PR summary[*\s:]*$/i;
 
@@ -161,6 +163,7 @@ export function parseReview(log: string): Review | string {
   if (blocks.length > 1) return SEVERAL;
   if (blocks.length === 0) return UNREADABLE;
   const block = blocks[0];
+  if (block.some((line) => PLACEHOLDER.test(line))) return UNREADABLE;
   const starts = sectionStarts(block);
   if (starts === undefined) return UNREADABLE;
   const part = (n: number): string[] => block.slice(starts[n] + 1, starts[n + 1] ?? block.length);

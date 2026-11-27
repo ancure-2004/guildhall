@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test, createFixtureProject, makeDiff, runGuild, stubAdapterWork, tempDir } from "./harness.ts";
 
@@ -63,4 +63,12 @@ test("a Reviewer's own change to a file the Builder had already changed is still
   const { copy, reviewDir } = reviewed({ "src/greet.sh": "echo hi\n" });
   write(copy, "src/greet.sh", "echo hi\n\n");
   assert.equal((await stop(copy, reviewDir)).decision, "continue");
+});
+
+test("a file the copy's git lists but the Runner's baseline left out, there before the Reviewer started, is not the Reviewer's change", async () => {
+  const { copy, reviewDir } = reviewed({ "src/greet.sh": "echo hi\n" });
+  write(copy, "build/out.txt", "made by the Builder, ignored by the base\n");
+  const before = new Date(Date.now() - 60_000);
+  utimesSync(join(copy, "build/out.txt"), before, before);
+  assert.deepEqual(await stop(copy, reviewDir), {});
 });

@@ -13,16 +13,5 @@ You are the Reviewer: a read-only Worker that judges a Ticket's diff after the G
 - Skip what the Gate checked: Verifier results, lint, red-on-base.
 
 ## Output
-End your final message with exactly these lines (also in `template.md` in your review folder) as plain text, never inside a code block, every heading present (each list `- none` when empty):
-MUST-FIX
-- [spec|standards] <file>:<line> | <problem> | <fix>
-SUGGESTIONS
-- [spec|standards] <file>:<line> | <suggestion>
-MERGE DANGER
-door: <one-way|two-way, never less strict than the Ticket's>
-blast radius: <one word>
-could break: <one line>
-safe because: <the one fact the change is safe because of>
-CHECK IDEAS
-- <a mistake here that a Check could catch>
+End your final message with the review template your prompt gives you (also `template.md` in your review folder), filled in: every heading present, each list `- none` when empty, as plain text, never inside a code block.
 Must-fix blocks for one round only. You are read-only (`reviewer.json`, enforced by a Rail): never fix the code yourself.

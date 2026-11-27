@@ -78,3 +78,23 @@ test("a bullet-heading must-fix with its text after the colon, and nested items,
   assert.match(String(line.reason), /still asks for changes/);
   assert.deepEqual(round?.mustFix, ["[spec] src/a.ts:3 | does more than asked | remove it"]);
 });
+
+test("the output template copied back unfilled is unreadable, even with a valid door, so its placeholders are never read as must-fix items", async () => {
+  const unfilled = [
+    "MUST-FIX",
+    "- [spec|standards] <file>:<line> | <problem> | <fix>   (or: - none)",
+    "SUGGESTIONS",
+    "- [spec|standards] <file>:<line> | <suggestion>   (or: - none)",
+    "MERGE DANGER",
+    "door: two-way",
+    "blast radius: <one word>",
+    "could break: <one line>",
+    "safe because: <the one fact the change is safe because of>",
+    "CHECK IDEAS",
+    "- <a mistake here that a Check could catch>   (or: - none)",
+    "",
+  ].join("\n");
+  const { line } = await reviewed(unfilled);
+  assert.equal(line.state, "blocked");
+  assert.match(String(line.reason), /^the Reviewer could not run/);
+});

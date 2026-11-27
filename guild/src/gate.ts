@@ -15,7 +15,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { stateDir } from "./state.ts";
 import { gitSync } from "./git-safe.ts";
-import { changedSinceBaseline, readBaseline } from "./review-baseline.ts";
+import { reviewerChanges } from "./review-baseline.ts";
 import { RUNNER_FILES } from "./copy-changes.ts";
 import { judgeWrite, NO_PROJECT_DIR, projectRoot } from "./hook/allowed-files.ts";
 import { capFindings, hookLintBox, lintCommandFromEnv, lintFile, type LintBox } from "./hook/lint.ts";
@@ -81,9 +81,8 @@ export function judgeCheckout(req: GateRequest): GateVerdict {
  * change is refused (a Reviewer may change nothing). Without a baseline nothing is judged: "not checked", never a pass.
  */
 function judgeReviewer(req: GateRequest, root: string, files: string[]): GateVerdict {
-  const baseline = req.reviewDir ? readBaseline(req.reviewDir) : undefined;
-  if (!baseline) return { status: "not checked", reason: "GUILD_REVIEW_DIR has no baseline, so the Gate can't see what the Reviewer changed; nothing passes" };
-  const changed = changedSinceBaseline(root, baseline, files);
+  const changed = req.reviewDir ? reviewerChanges(req.reviewDir, root, files) : undefined;
+  if (!changed) return { status: "not checked", reason: "GUILD_REVIEW_DIR has no baseline, so the Gate can't see what the Reviewer changed; nothing passes" };
   if (changed.length === 0) return { status: "gate requested" };
   return { status: "refused", reason: `the Gate refused: the Reviewer is read-only but changed: ${changed.join(", ")}; undo those changes and stop again` };
 }

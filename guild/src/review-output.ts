@@ -27,9 +27,9 @@ export const REVIEW_TEMPLATE = [
 const SECTIONS = ["MUST[- ]FIX", "SUGGESTIONS", "MERGE DANGER", "CHECK IDEAS"] as const;
 const FENCE_LINE = /^\s*(`{3,}|~{3,})(.*)$/;
 const FENCE = /^\s*(```|~~~)/;
-const ITEM = /^(?:[-*+]|\d+[.)])\s+(.*)$/;
+const ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/;
 const INDENTED = /^\s+\S/;
-const NONE = /^none\.?$/i;
+const NONE = /^none(?:\s*\([^)]*\))?\.?$/i;
 const FOUND_HEADING = /^[#*\s]*FOUND \(not fixed\)[*\s:]*$/;
 const PR_HEADING = /^[#*\s]*PR summary[*\s:]*$/i;
 
@@ -43,6 +43,19 @@ const UNREADABLE = "its output was not readable";
 function isHeading(line: string, name: string): boolean {
   return new RegExp(`^[#*\\s\`_]*${name}[*\\s\`_:]*$`, "i").test(line);
 }
+
+/**
+ * A bullet heading (the style Hydrogen wrote, day-4 ticket 18): `- **Name**:` or `- **Name:**`, optionally with text after the colon.
+ * Its text and the indent of its bullet, or undefined when the line is not one. Only the bold, colon form counts, so an ordinary list
+ * item that mentions a section is never a heading.
+ */
+function bulletHeading(line: string, name: string): { rest: string; indent: number } | undefined {
+  const m = new RegExp(`^(\\s*)[-*+]\\s+\\*\\*${name}(?:\\*\\*\\s*:|\\s*:\\*\\*)\\s*(.*)$`, "i").exec(line);
+  return m ? { rest: m[2].trim(), indent: m[1].length } : undefined;
+}
+
+/** Whether a line is the heading `name` in either style. */
+const isAnyHeading = (line: string, name: string): boolean => isHeading(line, name) || bulletHeading(line, name) !== undefined;
 
 /** The lines of a log, without line ends. */
 const linesOf = (log: string): string[] => log.split("\n").map((l) => l.replace(/\r$/, ""));
@@ -68,17 +81,22 @@ function outsideFences(lines: string[]): string[] {
 
 /**
  * The items of a list section, or undefined when it holds none (or `- none` beside others): `- `, `* `, `+ ` and `1.` / `1)` lines, an
- * indented line straight under an item continuing it. Prose before the first item and after a list is skipped.
+ * indented line straight under an item continuing it. Prose before the first item and after a list is skipped. `nestedUnder` is the indent of a
+ * bullet heading (`- **Suggestions**:`), whose items are the bullets indented deeper than it.
  */
-function items(lines: string[]): string[] | undefined {
+function items(lines: string[], nestedUnder?: number): string[] | undefined {
   const found: string[][] = [];
   let open = false;
+  let at = 0;
   for (const line of lines) {
     const item = ITEM.exec(line);
-    if (item) {
-      found.push([item[1].trim()]);
+    const indent = item?.[1].length ?? 0;
+    const fits = item !== null && (nestedUnder === undefined ? indent === 0 : indent > nestedUnder && (!open || indent <= at));
+    if (item && fits) {
+      found.push([item[2].trim()]);
       open = true;
-    } else if (open && INDENTED.test(line)) {
+      at = indent;
+    } else if (open && INDENTED.test(line) && line.length - line.trimStart().length > at) {
       found[found.length - 1].push(line.trim());
     } else {
       open = false;
@@ -113,7 +131,7 @@ function mergeDanger(lines: string[]): MergeDanger | undefined {
 function sectionStarts(lines: string[]): number[] | undefined {
   const starts = [0];
   for (const name of SECTIONS.slice(1)) {
-    const next = lines.findIndex((line, i) => i > starts[starts.length - 1] && isHeading(line, name));
+    const next = lines.findIndex((line, i) => i > starts[starts.length - 1] && isAnyHeading(line, name));
     if (next === -1) return undefined;
     starts.push(next);
   }
@@ -122,8 +140,8 @@ function sectionStarts(lines: string[]): number[] | undefined {
 
 /** Whether a segment (a MUST-FIX heading up to the next one) holds the SUGGESTIONS and MERGE DANGER headings in order: a complete review block. */
 function complete(segment: string[]): boolean {
-  const suggestions = segment.findIndex((l) => isHeading(l, SECTIONS[1]));
-  return suggestions !== -1 && segment.findIndex((l, i) => i > suggestions && isHeading(l, SECTIONS[2])) !== -1;
+  const suggestions = segment.findIndex((l) => isAnyHeading(l, SECTIONS[1]));
+  return suggestions !== -1 && segment.findIndex((l, i) => i > suggestions && isAnyHeading(l, SECTIONS[2])) !== -1;
 }
 
 /**
@@ -133,11 +151,12 @@ function complete(segment: string[]): boolean {
  * trailing colon, and `must fix` also matches. A list section has at least one item (`- `, `* `, `+ `, `1.`, `1)`; an indented line under
  * an item continues it; prose before the first item and after a list is skipped), and `- none` alone means empty (`none` beside other items is
  * unreadable). MERGE DANGER has all four `key: value` lines with a value, and the door is one-way or two-way. Item text is kept as written:
- * nothing is checked inside an item. Unreadable output Blocks the Ticket, it is never guessed at.
+ * nothing is checked inside an item. A heading may also be a bullet, `- **Suggestions**:` (day-4 ticket 18), with its items nested under it or
+ * written after the colon (`- **Must-fix**: none (pass).`); every section is still required. Unreadable output Blocks the Ticket, it is never guessed at.
  */
 export function parseReview(log: string): Review | string {
   const lines = outsideFences(linesOf(log));
-  const heads = lines.flatMap((line, i) => (isHeading(line, SECTIONS[0]) ? [i] : []));
+  const heads = lines.flatMap((line, i) => (isAnyHeading(line, SECTIONS[0]) ? [i] : []));
   const blocks = heads.map((at, n) => lines.slice(at, heads[n + 1] ?? lines.length)).filter(complete);
   if (blocks.length > 1) return SEVERAL;
   if (blocks.length === 0) return UNREADABLE;
@@ -145,10 +164,16 @@ export function parseReview(log: string): Review | string {
   const starts = sectionStarts(block);
   if (starts === undefined) return UNREADABLE;
   const part = (n: number): string[] => block.slice(starts[n] + 1, starts[n + 1] ?? block.length);
-  const mustFix = items(part(0));
-  const suggestions = items(part(1));
-  const danger = mergeDanger(part(2));
-  const checkIdeas = items(part(3));
+  const head = (n: number) => bulletHeading(block[starts[n]], SECTIONS[n]);
+  /** A list section's items: the text after a bullet heading's colon is its first item, nested bullets the rest. */
+  const list = (n: number): string[] | undefined => {
+    const h = head(n);
+    return h === undefined ? items(part(n)) : items([...(h.rest === "" ? [] : [`${" ".repeat(h.indent + 2)}- ${h.rest}`]), ...part(n)], h.indent);
+  };
+  const mustFix = list(0);
+  const suggestions = list(1);
+  const danger = mergeDanger([head(2)?.rest ?? "", ...part(2)]);
+  const checkIdeas = list(3);
   if (mustFix === undefined || suggestions === undefined || danger === undefined || checkIdeas === undefined) return UNREADABLE;
   return { mustFix, suggestions, mergeDanger: danger, checkIdeas };
 }

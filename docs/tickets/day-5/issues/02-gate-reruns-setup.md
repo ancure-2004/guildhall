@@ -45,3 +45,9 @@
 6. **Visual before run.** It makes its own checkout and runs its own setup (`gate-before.ts`); the new test in `runner-gate-setup.test.ts` shows the base run's tools say `real` after a Worker tampered with the Ticket's copy.
 
 The setup-twice tests mark their second run in the copy's `.git` (the cache is now emptied each time).
+
+### Review fixes, second pass
+
+1. **Symlinked scripts.** The guard now refuses a changed `setup`, `verify` or `checks/*` that is a link, missing, or behind a linked folder (`reachableWithoutLinks`) before it asks the Role's allowed files (which resolve links).
+2. **Setup inputs and every other tracked file.** The Gate lists the copy's changes after the first re-run and lint; right after the Seam steps, before the second re-run, it lists them again and Blocks on ANY difference: "a Seam step changed the Ticket's files: <file>". This closes a rewritten or linked `verify`/`setup`, and an edited lockfile or manifest, generically. Cost: a Seam test may no longer leave a tracked or new non-ignored file behind (ignored output is fine, and is cleared). Tests: a link-swapped `verify`, a rewritten `verify` and `setup`, and an edited `deps.txt` that setup reads, each Block.
+3. **Locked cache.** `emptyCache` unlocks (u+rwx, never following links) each folder before removing it; test: a 000 folder in the cache.

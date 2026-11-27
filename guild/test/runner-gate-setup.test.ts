@@ -149,7 +149,7 @@ test("a Worker that replaces the installed linter with one that says nothing sti
   assert.match(r.stdout, /H-02: attempt 1 failed at allowed files and lint/);
 });
 
-test("a Seam test that rewrites ./verify Blocks the Ticket naming it, before setup runs again", async () => {
+test("a Seam test that rewrites ./verify Blocks the Ticket naming it (any change the Seam steps made to a tracked file does)", async () => {
   const t = setup();
   oneAttempt(t);
   commitProject(t, { setup: installs(), verify: verifyWants("real") });
@@ -157,7 +157,7 @@ test("a Seam test that rewrites ./verify Blocks the Ticket naming it, before set
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /H-02: blocked - .*verify.*differs from the base/);
+  assert.match(r.stdout, /H-02: blocked - a Seam step changed the Ticket.s files: verify/);
 });
 
 test("a Seam test that rewrites ./setup to plant a tool Blocks the Ticket naming it: the check comes before the script runs", async () => {
@@ -168,7 +168,7 @@ test("a Seam test that rewrites ./setup to plant a tool Blocks the Ticket naming
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /H-02: blocked - .*setup.*differs from the base/);
+  assert.match(r.stdout, /H-02: blocked - a Seam step changed the Ticket.s files: setup/);
 });
 
 test("a package cache a Seam test poisoned is emptied before the re-run, so setup does not see it", async () => {
@@ -208,4 +208,38 @@ test("a visual: yes Ticket's before run installs its own tools in the base check
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /H-02: held/);
   assert.equal(readFileSync(join(t.evidence, "H-02", "attempt-1", "before", "tool.txt"), "utf8").trim(), "real");
+});
+
+test("a Seam test that swaps ./verify for a link to a file the Role may edit Blocks the Ticket: a link is never judged by where it points", async () => {
+  const t = setup();
+  oneAttempt(t);
+  commitProject(t, { setup: installs(), verify: verifyWants("real") });
+  await queue(t, "H-02", "builder", { seamTests: ["rm verify && ln -s src/a.ts verify"] });
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: blocked - a Seam step changed the Ticket.s files: verify/);
+});
+
+test("a Seam test that edits a tracked file ./setup reads (a lockfile) Blocks the Ticket before setup runs again", async () => {
+  const t = setup();
+  oneAttempt(t);
+  const reads = 'if grep -q hook deps.txt; then echo tampered > tools/lint; fi\n';
+  commitProject(t, { setup: installs(reads), verify: verifyWants("tampered"), "deps.txt": "pinned\n" });
+  await queue(t, "H-02", "builder", { seamTests: ["echo hook >> deps.txt"] });
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: blocked - a Seam step changed the Ticket's files: deps\.txt/);
+});
+
+test("a package cache folder a Seam test made unreadable does not stop the Gate from emptying the cache", async () => {
+  const t = setup();
+  oneAttempt(t);
+  commitProject(t, { setup: installs(), verify: verifyWants("real") });
+  await queue(t, "H-02", "builder", { seamTests: ['mkdir -p "$npm_config_cache/locked/in" && touch "$npm_config_cache/locked/in/f" && chmod 000 "$npm_config_cache/locked"'] });
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: held - /, r.stdout);
 });

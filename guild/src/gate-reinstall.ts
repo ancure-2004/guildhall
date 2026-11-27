@@ -7,7 +7,7 @@
  * (at most IGNORED_CAP of them), the package cache is emptied, then the Project's setup runs again, boxed like the first one. The Gate
  * calls it inside the Verifier queue before the lint check and again before each ./verify run (the Seam tests run in between). Before
  * anything runs, the copy's root `setup`, `verify` and `checks/` must match the base unless the Role may change them: a script rewritten
- * to plant a tool and put itself back would otherwise run. A Project with no setup is left alone: nothing could put the tools back.
+ * or swapped for a link to plant a tool and put itself back would otherwise run. A Project with no setup is left alone: nothing could put the tools back.
  * Returns why it failed (a Block), or undefined.
  */
 import { chmodSync, lstatSync, rmdirSync, unlinkSync } from "node:fs";
@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 import { copyChanges } from "./copy-changes.ts";
 import { judgeWrite } from "./hook/allowed-files.ts";
 import { emptyCache, type StepHomes } from "./runner-home.ts";
+import { reachableWithoutLinks } from "./regular-file.ts";
 import { runBoxedSetup, setupPlan } from "./runner-steps.ts";
 
 /** The most ignored files one re-run clears (a hung or huge clearing is a Block); GUILD_IGNORED_FILES_CAP overrides it, for tests only. */
@@ -62,8 +63,8 @@ export async function reinstall(input: ReinstallInput): Promise<string | undefin
   if ("error" in plan) return `project setup failed before ./verify: ${plan.error}`;
   const changes = copyChanges(master, copy, base);
   if (changes === undefined) return `the Gate could not list the installed tools in ${copy} to clear them before ./verify; nothing passes`;
-  const edited = changes.files.find((file) => GUARDED(file) && !judgeWrite(role, join(copy, file), copy).allowed);
-  if (edited !== undefined) return `the Gate refused: ${edited} differs from the base and the ${role} Role may not change it; setup is not run on it`;
+  const edited = changes.files.find((file) => GUARDED(file) && (!reachableWithoutLinks(copy, file, false) || !judgeWrite(role, join(copy, file), copy).allowed));
+  if (edited !== undefined) return `the Gate refused: ${edited} differs from the base and the ${role} Role may not change it (a link or a missing file counts); setup is not run on it`;
   if (changes.ignored.length > ignoredCap()) return `too many ignored files to clear in ${copy} (${changes.ignored.length}, the limit is ${ignoredCap()}); nothing passes`;
   try {
     for (const file of changes.ignored) removeOne(copy, file);

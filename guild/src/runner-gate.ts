@@ -110,7 +110,9 @@ export async function runGate(input: GateInput, exits: number[], say: (line: str
     if (blocked !== undefined) return blocked;
     const linted = input.lint === undefined ? undefined : judge(input, lint, changes.files);
     if (linted !== undefined) return linted;
-    const result = await projectSteps(input, changes.files, binds, exits, say);
+    const baseline = copyChanges(input.projectDir, input.copy, input.base);
+    if (baseline === undefined) return { kind: "blocked", reason: `the Gate could not list what the Worker changed in ${input.copy} after setup; nothing passes` };
+    const result = await projectSteps(input, baseline, binds, exits, say);
     return result.kind === "passed" ? unchangedSince(input, changes) : result;
   } finally {
     release();
@@ -144,15 +146,25 @@ function unchangedSince(input: GateInput, before: CopyChanges): GateResult {
   return { kind: "failed", failure: { step: TAMPER_STEP, reason: `a Gate step changed the Ticket's files: ${moved.slice(0, 10).join(", ")}${moved.length > 10 ? `, and ${moved.length - 10} more` : ""}` } };
 }
 
+/** Why the Seam steps cannot be trusted: they changed a file the Ticket's copy tracks or adds (a lockfile or manifest setup reads, a script), against the list taken before them; undefined when nothing moved. */
+function seamsChangedFiles(input: GateInput, before: CopyChanges): string | undefined {
+  const after = copyChanges(input.projectDir, input.copy, input.base);
+  if (after === undefined) return `the Gate could not list what the Worker changed in ${input.copy} after the Seam steps; nothing passes`;
+  const moved = changesBetween(before, after);
+  return moved.length === 0 ? undefined : `a Seam step changed the Ticket's files: ${moved.slice(0, 10).join(", ")}${moved.length > 10 ? `, and ${moved.length - 10} more` : ""}`;
+}
+
 /** The steps that run Project code, held inside the Verifier queue, each inside bwrap: the Seam steps, then ./verify. */
-async function projectSteps(input: GateInput, changed: string[], binds: Bind[], exits: number[], say: (line: string) => void): Promise<GateResult> {
+async function projectSteps(input: GateInput, baseline: CopyChanges, binds: Bind[], exits: number[], say: (line: string) => void): Promise<GateResult> {
   if (bwrapBinary() === undefined) return { kind: "blocked", reason: BWRAP_MISSING };
   mkdirSync(input.evidence, { recursive: true });
-  const seams: SeamStep = await judgeSeams({ project: input.project, master: input.projectDir, copy: input.copy, base: input.base, changed, records: input.records, homes: input.homes, binds, seamTests: input.seamTests, redOnBase: input.redOnBase });
+  const seams: SeamStep = await judgeSeams({ project: input.project, master: input.projectDir, copy: input.copy, base: input.base, changed: baseline.files, records: input.records, homes: input.homes, binds, seamTests: input.seamTests, redOnBase: input.redOnBase });
   if (seams.status === "blocked") return { kind: "blocked", reason: seams.reason };
   if (seams.status === "failed") return { kind: "failed", failure: { step: seams.step, reason: seams.reason, output: seams.output } };
   if (!existsSync(join(input.copy, "verify"))) return { kind: "blocked", reason: "the Project has no ./verify" };
 
+  const moved = seamsChangedFiles(input, baseline);
+  if (moved !== undefined) return { kind: "blocked", reason: moved };
   const blocked = await reinstallOrBlock(input);
   if (blocked !== undefined) return blocked;
   let result = await verify(input, binds, exits, 1);

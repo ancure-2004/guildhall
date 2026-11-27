@@ -10,12 +10,14 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { removeAgyCopies } from "../../adapters/agy/agy-state.ts";
-import { BLOCKED_HOLD, PASSED_HOLD, READY_HOLD, type Item } from "./backlog.ts";
+import type { Item } from "./backlog.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { startTicket, holdTicket } from "./tickets.ts";
 import { enterVerifierQueue } from "./runner-queue.ts";
 import { failureLine, gateReport, planningMiss, runGate, VERIFIER_STEP, type Failure } from "./runner-gate.ts";
 import { ticketHomes } from "./runner-home.ts";
+import { endHold } from "./end-hold.ts";
+import { markStarted } from "./runner-started.ts";
 import { appendLog, appendOutcome, removeDeliveryLeftovers, attemptDir, closeLog, openWorkerLog, writeGateReport, writeRunnerLive, type AttemptRecord, type RunnerLive } from "./runner-state.ts";
 import { trustedGitDir } from "./git-safe.ts";
 import { hideHooks, writeHooks } from "./runner-hooks.ts";
@@ -215,10 +217,9 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
  */
 export function recordEnd(item: Item, finish: Finish, seen: Seen): void {
   let failure = "";
+  const hold = endHold(finish);
   try {
-    if (finish.state === "ready") holdTicket(item.id, READY_HOLD, `Ready: ${finish.pr ?? finish.reason}`);
-    else if (finish.state === "held") holdTicket(item.id, PASSED_HOLD, finish.reason);
-    else holdTicket(item.id, BLOCKED_HOLD, `Blocked: ${finish.reason}`);
+    holdTicket(item.id, hold.kind, hold.reason);
   } catch (err) {
     failure = `; recording the end failed: ${errorMessage(err)}`;
   }
@@ -253,6 +254,8 @@ export async function runTicket(item: Item, options: RunOptions): Promise<void> 
   const live = options.live;
   const say = (line: string) => console.log(`${id}: ${line}`);
   const seen: Seen = { role: "", model: "" };
+  /** The start marker comes first: a later Runner tells an ended Ticket from a stranded one by whether an outcome line came after it. */
+  markStarted(id);
   startTicket(id);
   live.inFlight.push(id);
   writeRunnerLive(live);

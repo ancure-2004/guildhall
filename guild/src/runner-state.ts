@@ -201,7 +201,7 @@ export function removeDeliveryLeftovers(records: string): void {
   for (const name of existsSync(records) ? readdirSync(records) : []) if (name.startsWith("delivery-")) rmSync(join(records, name), { recursive: true, force: true });
 }
 
-/** Remove a path the Runner made and nothing else refers to, never following a link inside it: a red-on-base or before checkout (a clone of its own), a delivery folder (makeDeliveryFolder), a delivered Ticket's copy (day-4 ticket 10: its PR is open and its branch is on the remote), or a leftover before.json or before/ in an Evidence folder (ticket 12). */
+/** Remove a path the Runner made and nothing else refers to, never following a link inside it: a red-on-base or before checkout (a clone of its own), a delivery folder (makeDeliveryFolder), a delivered or closed Ticket's copy (ticket 10: its PR is open and its branch is on the remote; `guild ticket close`), or a leftover before.json or before/ in an Evidence folder (ticket 12). */
 export function removeRunnerPath(checkout: string): void {
   rmSync(checkout, { recursive: true, force: true });
 }

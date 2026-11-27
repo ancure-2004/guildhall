@@ -108,6 +108,16 @@ export function parseFound(log: string): FoundItem[] {
   return found;
 }
 
+/** The text a found problem is filed under as a Request: the item and the Ticket that found it. */
+export function foundRequestText(item: string, ticket: string): string {
+  return `${item} (found by Ticket ${ticket})`;
+}
+
+/** The Ticket that found a Request's problem, from its text (the end foundRequestText gives); undefined for any other Request. */
+export function foundByTicket(text: string): string | undefined {
+  return /\(found by Ticket ([\w.-]+)\)$/.exec(text)?.[1];
+}
+
 /** The FOUND context of one Ticket, created before its first Attempt. */
 export function foundContext(ticket: string, project: string, tally: RunTally): FoundContext {
   return { ticket, project, handled: new Set<string>(), tally };
@@ -141,7 +151,7 @@ export function fileFound(ctx: FoundContext, say: (line: string) => void): void 
       ctx.tally.urgent++;
       notify("Guildhall: urgent problem found", `${ctx.ticket}: ${item.text}`);
     }
-    const text = `${item.text} (found by Ticket ${ctx.ticket})`;
+    const text = foundRequestText(item.text, ctx.ticket);
     try {
       if (activeRequestWith(text)) continue;
       saveRequest(text, ctx.project);

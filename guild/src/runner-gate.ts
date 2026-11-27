@@ -1,21 +1,23 @@
 /**
  * The Gate after a Worker exits (ADR 0007; docs/tickets/day-3 tickets 04, 05, 06 and 07), cheapest
- * step first: the scope and lint check on what the Worker left, the no-switching-checks-off check
+ * step first: the scope check on what the Worker left, the no-switching-checks-off check
  * (gate-switched-off.ts), then, inside the Verifier queue (runner-queue.ts), the Seam steps
  * (gate-seams.ts: Seam tests on the branch, then red-on-base when the Ticket says so) and the Project's
- * ./verify in the Attempt's Evidence folder. A Verifier that could not run (exit 2, any exit but 0 and 1,
+ * ./verify in the Attempt's Evidence folder. In the queue, before the lint and again before each ./verify run, the Gate puts the installed tools back
+ * (gate-reinstall.ts: installed files cleared, setup run again). A Verifier that could not run (exit 2, any exit but 0 and 1,
  * or a signal) is re-run once with no new Worker. The result says whether the Attempt passed, failed (the
  * Runner starts a fresh Worker, unless it was the last) or Blocked the Ticket. This module writes no records:
  * the Verifier log goes through runner-state.ts.
  */
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { judgeChangedFiles } from "./gate.ts";
+import { judgeChangedFiles, type GateRequest } from "./gate.ts";
 import { changesBetween, copyChanges, type CopyChanges } from "./copy-changes.ts";
 import { newHome, type StepHomes } from "./runner-home.ts";
 import { findSwitchedOffChecks } from "./gate-switched-off.ts";
 import { judgeSeams, RED_STEP, type SeamStep } from "./gate-seams.ts";
 import { runBeforeRun } from "./gate-before.ts";
+import { reinstall } from "./gate-reinstall.ts";
 import { bwrapBinary, BWRAP_MISSING, boxedCommand, gateBinds, type Bind } from "./sandbox.ts";
 import { appendLog, closeLog, openVerifyLog } from "./runner-state.ts";
 import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, reasonTail, type Exec } from "./runner-steps.ts";
@@ -97,19 +99,38 @@ export async function runGate(input: GateInput, exits: number[], say: (line: str
   const lint = input.lint === undefined ? "none" : { command: input.lint, box: { binds, home: newHome(input.homes), cache: input.homes.cache } };
   const changes = copyChanges(input.projectDir, input.copy, input.base);
   if (changes === undefined) return { kind: "blocked", reason: `the Gate could not list what the Worker changed in ${input.copy} since ${input.base}; nothing passes` };
-  const verdict = judgeChangedFiles({ ticket: input.ticket, role: input.role, projectDir: input.copy, base: input.base, lint }, input.copy, changes.files);
-  if (verdict.status === "not checked") return { kind: "blocked", reason: verdict.reason };
-  if (verdict.status === "refused") return { kind: "failed", failure: { step: SCOPE_STEP, reason: verdict.reason } };
+  const scoped = judge(input, "none", changes.files);
+  if (scoped !== undefined) return scoped;
   const switched = findSwitchedOffChecks(changes, input.role);
   if (switched !== undefined) return { kind: "failed", failure: { step: SWITCHED_OFF_STEP, reason: switched } };
 
   const release = await waitForVerifier();
   try {
-    const result = await projectSteps(input, changes.files, binds, exits, say);
+    const blocked = await reinstallOrBlock(input);
+    if (blocked !== undefined) return blocked;
+    const linted = input.lint === undefined ? undefined : judge(input, lint, changes.files);
+    if (linted !== undefined) return linted;
+    const baseline = copyChanges(input.projectDir, input.copy, input.base);
+    if (baseline === undefined) return { kind: "blocked", reason: `the Gate could not list what the Worker changed in ${input.copy} after setup; nothing passes` };
+    const result = await projectSteps(input, baseline, binds, exits, say);
     return result.kind === "passed" ? unchangedSince(input, changes) : result;
   } finally {
     release();
   }
+}
+
+/** The scope check (and, given a lint command, the lint) on the changed files: a failed or Blocked result, or undefined when they pass. */
+function judge(input: GateInput, lint: GateRequest["lint"], files: string[]): GateResult | undefined {
+  const verdict = judgeChangedFiles({ ticket: input.ticket, role: input.role, projectDir: input.copy, base: input.base, lint }, input.copy, files);
+  if (verdict.status === "not checked") return { kind: "blocked", reason: verdict.reason };
+  if (verdict.status === "refused") return { kind: "failed", failure: { step: SCOPE_STEP, reason: verdict.reason } };
+  return undefined;
+}
+
+/** Put the installed tools back (gate-reinstall.ts); a Block when that fails, undefined when it passed or the Project has no setup. */
+async function reinstallOrBlock(input: GateInput): Promise<GateResult | undefined> {
+  const failure = await reinstall({ project: input.project, master: input.projectDir, copy: input.copy, base: input.base, role: input.role, homes: input.homes });
+  return failure === undefined ? undefined : { kind: "blocked", reason: failure };
 }
 
 /**
@@ -125,18 +146,32 @@ function unchangedSince(input: GateInput, before: CopyChanges): GateResult {
   return { kind: "failed", failure: { step: TAMPER_STEP, reason: `a Gate step changed the Ticket's files: ${moved.slice(0, 10).join(", ")}${moved.length > 10 ? `, and ${moved.length - 10} more` : ""}` } };
 }
 
+/** Why the Seam steps cannot be trusted: they changed a file the Ticket's copy tracks or adds (a lockfile or manifest setup reads, a script), against the list taken before them; undefined when nothing moved. */
+function seamsChangedFiles(input: GateInput, before: CopyChanges): string | undefined {
+  const after = copyChanges(input.projectDir, input.copy, input.base);
+  if (after === undefined) return `the Gate could not list what the Worker changed in ${input.copy} after the Seam steps; nothing passes`;
+  const moved = changesBetween(before, after);
+  return moved.length === 0 ? undefined : `a Seam step changed the Ticket's files: ${moved.slice(0, 10).join(", ")}${moved.length > 10 ? `, and ${moved.length - 10} more` : ""}`;
+}
+
 /** The steps that run Project code, held inside the Verifier queue, each inside bwrap: the Seam steps, then ./verify. */
-async function projectSteps(input: GateInput, changed: string[], binds: Bind[], exits: number[], say: (line: string) => void): Promise<GateResult> {
+async function projectSteps(input: GateInput, baseline: CopyChanges, binds: Bind[], exits: number[], say: (line: string) => void): Promise<GateResult> {
   if (bwrapBinary() === undefined) return { kind: "blocked", reason: BWRAP_MISSING };
   mkdirSync(input.evidence, { recursive: true });
-  const seams: SeamStep = await judgeSeams({ project: input.project, master: input.projectDir, copy: input.copy, base: input.base, changed, records: input.records, homes: input.homes, binds, seamTests: input.seamTests, redOnBase: input.redOnBase });
+  const seams: SeamStep = await judgeSeams({ project: input.project, master: input.projectDir, copy: input.copy, base: input.base, changed: baseline.files, records: input.records, homes: input.homes, binds, seamTests: input.seamTests, redOnBase: input.redOnBase });
   if (seams.status === "blocked") return { kind: "blocked", reason: seams.reason };
   if (seams.status === "failed") return { kind: "failed", failure: { step: seams.step, reason: seams.reason, output: seams.output } };
   if (!existsSync(join(input.copy, "verify"))) return { kind: "blocked", reason: "the Project has no ./verify" };
 
+  const moved = seamsChangedFiles(input, baseline);
+  if (moved !== undefined) return { kind: "blocked", reason: moved };
+  const blocked = await reinstallOrBlock(input);
+  if (blocked !== undefined) return blocked;
   let result = await verify(input, binds, exits, 1);
   say(`Verifier ${howItEnded(result)}${couldNotRun(result) ? ", re-running once" : ""}`);
   if (couldNotRun(result)) {
+    const rerunBlocked = await reinstallOrBlock(input);
+    if (rerunBlocked !== undefined) return rerunBlocked;
     result = await verify(input, binds, exits, 2);
     say(`Verifier ${howItEnded(result)}`);
     if (couldNotRun(result)) {

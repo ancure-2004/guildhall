@@ -6,6 +6,7 @@
 import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
+import { DOORS, doorRules } from "./eslint-doors.js";
 
 /**
  * The seam (spec, Testing Decisions): tests drive `guild` only through guild/test/harness.ts,
@@ -36,6 +37,7 @@ const FILE_OWNERS = {
   "guild/src/turn-budget.ts": "turns.log, turn-stop and turn-warned in a Worker's GUILD_STATE",
   "guild/src/runner-state.ts": "state/runner.json, state/outcomes.jsonl, state/verifier-queue.json, runs/<ticket>/attempt-N/worker.log, gate-report.md and must-fix.md, runs/<ticket>/review-<n>/worker.log, diff.patch, pr-summary.md, baseline.json and template.md, runs/<ticket>/review.json, runs/<ticket>/pr-body.md, the throwaway delivery folder holding the branch bundle (removed), a delivered Ticket's copy (removed), and the red-on-base base checkouts (runs/<ticket>/base-attempt-<n>), evidence/<ticket>/attempt-N/verify.log",
   "guild/src/neutral-repo.ts": "the Gate's throwaway repo (a temp folder holding the base's .gitignore files, or two files to diff), removed when its step ends",
+  "guild/src/gate-reinstall.ts": "the files a Ticket's copy holds that the base's .gitignore files ignore (installed tools, caches), removed before each ./verify run",
   "guild/src/runner-home.ts": "<state>/runs/<ticket>/homes and cache, the Ticket's throwaway HOMEs and shared package cache for boxed steps",
   "adapters/install-log.ts": "harness config through InstallLog",
   "adapters/agy/agy-state.ts": "the throwaway agy state folder, <attempt>/gemini (a copy of the agy parts of ~/.gemini)",
@@ -137,7 +139,7 @@ export default defineConfig(
   { linterOptions: { noInlineConfig: true } },
   {
     files: ["**/*.ts", "**/*.js"],
-    plugins: { guild: { rules: { "doc-comments-only": docCommentsOnly } } },
+    plugins: { guild: { rules: { "doc-comments-only": docCommentsOnly, ...doorRules } } },
     rules: {
       "guild/doc-comments-only": "error",
       /** An agent reads a file whole; past 300 lines, split it (checks/file-length-rule.test.ts). */
@@ -159,6 +161,11 @@ export default defineConfig(
     ignores: Object.keys(FILE_OWNERS),
     rules: { "no-restricted-imports": oneWriterRule, "no-restricted-syntax": oneWriterDynamicRule },
   },
+  ...Object.values(DOORS).map((door) => ({
+    files: ["guild/src/**/*.ts", "adapters/**/*.ts"],
+    ignores: [...door.doors, ...door.allowed],
+    rules: { [door.id]: "error" },
+  })),
   {
     files: ["guild/test/**/*.ts"],
     ignores: ["guild/test/harness.ts", "guild/test/processes.ts", "guild/test/fixtures/**"],

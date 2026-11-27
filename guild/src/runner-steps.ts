@@ -265,7 +265,7 @@ function ownSetup(copy: string): "absent" | "refused" | "present" {
  * so nothing it left running survives. Returns why it failed (`label`, its exit or signal, or the timeout, then its last output
  * lines), or undefined when it passed.
  */
-async function runBoxedSetup(argv: string[], label: string, copy: string, homes: StepHomes): Promise<string | undefined> {
+export async function runBoxedSetup(argv: string[], label: string, copy: string, homes: StepHomes): Promise<string | undefined> {
   if (bwrapBinary() === undefined) return BWRAP_MISSING;
   const boxed = boxedCommand(argv, projectBinds(copy), copy, inheritedEnv(), { home: newHome(homes), cache: homes.cache });
   const e = await exec(boxed.file, boxed.args, copy, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs(), stopGroupOnExit: true });
@@ -273,16 +273,22 @@ async function runBoxedSetup(argv: string[], label: string, copy: string, homes:
   return `${label}${howItEnded(e)}: ${reasonTail(e.output)}`;
 }
 
-/**
- * Run the Project's setup in the Ticket's copy: its own ./setup when it has one, else the private setup command from
- * state/projects, either one boxed the same way, else nothing. Returns why it failed, or undefined when it passed (or there is none).
- */
-export async function runSetup(project: string, copy: string, homes: StepHomes): Promise<string | undefined> {
+/** What setup to run in a copy: the command and its failure label, `undefined` when there is none, or `error` (the reason none can run). */
+export type SetupPlan = { argv: string[]; label: string } | { error: string } | undefined;
+
+/** The Project's setup for `copy`: its own ./setup when it has one, else the private setup command from state/projects, else none. */
+export function setupPlan(project: string, copy: string): SetupPlan {
   const own = ownSetup(copy);
-  if (own === "refused") return "./setup is not a regular file, so it does not run";
-  if (own === "present") return runBoxedSetup([join(copy, "setup")], "./setup ", copy, homes);
+  if (own === "refused") return { error: "./setup is not a regular file, so it does not run" };
+  if (own === "present") return { argv: [join(copy, "setup")], label: "./setup " };
   const argv = projectSetup(project);
-  if (typeof argv === "string") return argv;
-  if (argv.length === 0) return undefined;
-  return runBoxedSetup(argv, "", copy, homes);
+  if (typeof argv === "string") return { error: argv };
+  return argv.length === 0 ? undefined : { argv, label: "" };
+}
+
+/** Run the Project's setup (setupPlan) in the Ticket's copy, boxed. Returns why it failed, or undefined when it passed (or there is none). */
+export async function runSetup(project: string, copy: string, homes: StepHomes): Promise<string | undefined> {
+  const plan = setupPlan(project, copy);
+  if (plan === undefined) return undefined;
+  return "error" in plan ? plan.error : runBoxedSetup(plan.argv, plan.label, copy, homes);
 }

@@ -115,3 +115,40 @@ test("a screenshot whose bytes hold a private word Blocks the Ticket before anyt
   assert.deepEqual(remoteBranches(t, bare), ["main"]);
   assert.equal(ghCalls(log).length, 0);
 });
+
+test("Playwright's HTML-report copies are neither listed in the body nor uploaded; only the journeys/results screenshots are", async () => {
+  const t = setup();
+  const { log } = withDelivery(t);
+  deliverySettings(t, { evidenceRepo: "evidence-owner/evidence-store" });
+  screenshotVerifier(t, ["journeys/results/login.png", "journeys/results/cart.png", "journeys/report/data/3f2a9c.png", "journeys/report/data/9b1c07.png"]);
+  await queue(t, "H-02", "builder", { visual: true });
+  workerChanges(t, passingChange);
+
+  const r = await runner(t);
+  assert.match(r.stdout, /H-02: ready - /);
+  const uploads = ghCalls(log).filter((c) => c.argv[0] === "api").map((u) => u.argv[3]).filter((p) => !p.includes("/before/"));
+  assert.deepEqual(uploads, [
+    "repos/evidence-owner/evidence-store/contents/herald/H-02/attempt-1/journeys/results/cart.png",
+    "repos/evidence-owner/evidence-store/contents/herald/H-02/attempt-1/journeys/results/login.png",
+  ]);
+  const body = prCreates(log)[0].bodyFile ?? "";
+  assert.match(body, /\[journeys\/results\/cart\.png\]/);
+  assert.match(body, /\[journeys\/results\/login\.png\]/);
+  assert.doesNotMatch(body, /report\/data/, "no report copy is in the table or a link");
+});
+
+test("a Verifier that left only report copies uploads nothing and the Evidence section says none", async () => {
+  const t = setup();
+  const { log } = withDelivery(t);
+  deliverySettings(t, { evidenceRepo: "evidence-owner/evidence-store" });
+  screenshotVerifier(t, ["journeys/report/data/3f2a9c.png"]);
+  await queue(t, "H-02", "builder", { visual: true });
+  workerChanges(t, passingChange);
+
+  const r = await runner(t);
+  assert.match(r.stdout, /H-02: ready - /);
+  assert.equal(ghCalls(log).filter((c) => c.argv[0] === "api").length, 0);
+  const body = prCreates(log)[0].bodyFile ?? "";
+  assert.match(body, /Screenshots:\*\* none\./);
+  assert.doesNotMatch(body, /report\/data/);
+});

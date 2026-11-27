@@ -153,3 +153,20 @@ test("two screenshots whose names map to the same Evidence path Block before any
   assert.deepEqual(remoteBranches(t, bare), ["main"]);
   assert.equal(ghCalls(log).filter((c) => c.argv[0] === "api").length, 0);
 });
+
+test("the pair table has one row per journeys/results screenshot; report copies on either run get no row", async () => {
+  const t = setup();
+  const { log } = withDelivery(t);
+  deliverySettings(t, { evidenceRepo: "evidence-owner/evidence-store" });
+  const names = ["journeys/results/login.png", "journeys/report/data/3f2a9c.png"];
+  pairVerifier(t, names, names);
+  await queue(t, "H-02", "builder", { visual: true });
+  workerChanges(t, passingChange);
+
+  const r = await runner(t);
+  assert.match(r.stdout, /H-02: ready - /);
+  const body = prCreates(log)[0].bodyFile ?? "";
+  const rows = body.split("\n").filter((l) => l.startsWith("| ") && !l.startsWith("| Journey") && !l.startsWith("| ---"));
+  assert.deepEqual(rows, [`| journeys/results/login | ${shot("before/journeys/results/login.png")} | ${shot("journeys/results/login.png")} |`]);
+  assert.doesNotMatch(body, /report\/data/);
+});

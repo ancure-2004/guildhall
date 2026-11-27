@@ -46,6 +46,8 @@ export type CopyChanges = {
   files: string[];
   /** The paths in `files` the base does not have. */
   fresh: Set<string>;
+  /** The files (and links) the copy holds that the base does not have and the base's `.gitignore` files ignore: installed tools, caches, build output. Sorted. */
+  ignored: string[];
   /** The base's blob ids by path, for reading a file's text at the base. */
   baseIds: Map<string, string>;
   /** A fingerprint of every changed path's content and mode, to compare with a later run (changesBetween). */
@@ -209,7 +211,8 @@ export function copyChanges(master: string, copy: string, base: string): CopyCha
   const files = [...changed].sort();
   const signature = signatureOf(master, copy, files, entries);
   if (signature === undefined) return undefined;
-  return { master, copy, base, files, fresh, baseIds: new Map([...tree].map(([path, entry]) => [path, entry.id])), signature };
+  const ignoredFiles = added.filter((p) => ignored.has(p)).sort();
+  return { master, copy, base, files, fresh, ignored: ignoredFiles, baseIds: new Map([...tree].map(([path, entry]) => [path, entry.id])), signature };
 }
 
 /** A fingerprint of each changed path: its content id and mode, its link target, `size:mtime` for a file over HASH_CAP, or `gone`; undefined when hashing fails. */

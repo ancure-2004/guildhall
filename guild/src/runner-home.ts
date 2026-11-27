@@ -4,7 +4,7 @@
  * package caches go in one shared cache folder, `<state>/runs/<ticket>/cache`, named to npm and pip by environment (never
  * HOME). Called outside the box, before each boxed step starts.
  */
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { stateDir } from "./state.ts";
 
@@ -23,4 +23,19 @@ export function ticketHomes(ticket: string): StepHomes {
 /** A new empty HOME for one boxed step. */
 export function newHome(homes: StepHomes): string {
   return mkdtempSync(join(homes.homes, "home-"));
+}
+
+/** Make every folder under `dir` (and `dir`) readable and writable, never following a link, so a folder a step locked cannot stop its removal. */
+function unlockTree(dir: string): void {
+  chmodSync(dir, 0o700);
+  for (const entry of readdirSync(dir, { withFileTypes: true })) if (entry.isDirectory()) unlockTree(join(dir, entry.name));
+}
+
+/** Empty the Ticket's shared package cache, so a step that wrote to it cannot feed a later one (the Gate's re-run of setup, gate-reinstall.ts); the folder stays. Locked folders are unlocked first. */
+export function emptyCache(homes: StepHomes): void {
+  for (const name of readdirSync(homes.cache)) {
+    const path = join(homes.cache, name);
+    if (lstatSync(path).isDirectory()) unlockTree(path);
+    rmSync(path, { recursive: true, force: true });
+  }
 }

@@ -4,7 +4,7 @@
  */
 import type { Command } from "./cli.ts";
 import { asObject } from "./json.ts";
-import { BacklogError, guarded, listItems, tasksAxi } from "./backlog.ts";
+import { BacklogError, findItem, guarded, listItems, tasksAxi } from "./backlog.ts";
 import { PROJECT_NAME } from "./ticket.ts";
 
 /** A one-line title for a Request; the verbatim text is kept in the body. */
@@ -13,13 +13,32 @@ function titleFor(text: string): string {
   return first.length > 80 ? first.slice(0, 79) + "…" : first;
 }
 
-const REQUEST_USAGE = "request add <text> --project <name|home> | request done <id> [--note <what was done>]";
+const REQUEST_USAGE = "request add <text> --project <name|home> | request done <id> [--note <what was done>] | request show <id>";
 
 function request(args: string[]): number {
   if (args[0] === "add") return addRequest(args);
   if (args[0] === "done") return doneRequest(args);
+  if (args[0] === "show") return showRequest(args);
   console.error(`guild request: usage: guild ${REQUEST_USAGE}`);
   return 1;
+}
+/** Print one Request: its full saved text, then its Project, state and notes. */
+function showRequest(args: string[]): number {
+  const usage = "usage: guild request show <id>";
+  if (args.length !== 2) {
+    console.error(`guild request show: give exactly one Request id (see guild today)\n${usage}`);
+    return 1;
+  }
+  const found = findItem(args[1], "request");
+  if ("problem" in found) {
+    console.error(`guild request show: ${found.problem}`);
+    return 1;
+  }
+  const { item } = found;
+  const lines = [item.id, `Project: ${item.project}`, `State: ${item.state}`];
+  if (item.reason) lines.push(`Notes: ${item.reason}`);
+  console.log([...lines, "", item.body].join("\n"));
+  return 0;
 }
 /** Mark a Request done; the note says what was done about it. */
 function doneRequest(args: string[]): number {

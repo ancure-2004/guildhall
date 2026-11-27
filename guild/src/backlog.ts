@@ -97,6 +97,15 @@ export function listItems(): Item[] {
   return items;
 }
 
+/** The Backlog item `id` when it is of `kind` (request or ticket), else the one-line problem; `hint` is added to a wrong-kind problem. */
+export function findItem(id: string, kind: "request" | "ticket", hint = ""): { item: Item } | { problem: string } {
+  const name = kind === "request" ? "Request" : "Ticket";
+  const item = listItems().find((it) => it.id === id);
+  if (!item) return { problem: `no ${name} ${id} in the Backlog (see guild today)` };
+  if (item.kind !== kind) return { problem: `${id} is a ${item.kind}, not a ${name}${hint}` };
+  return { item };
+}
+
 export function guarded(run: (args: string[]) => number): (args: string[]) => number {
   return (args) => {
     try {

@@ -1,0 +1,83 @@
+/** What `guild board` shows, read from the Backlog, the Runner's live files and the outcome log. It only reads, and it never calls the network. */
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { listItems, prOf, type Item } from "./backlog.ts";
+import { DEFAULT_CONFIG, readConfig } from "./config.ts";
+import { foundByTicket, foundRequestText, parseFound } from "./found.ts";
+import { HOME_ROOT } from "./home-root.ts";
+import { readOutcomes } from "./outcomes-read.ts";
+import { lastAttempt } from "./run-attempts.ts";
+import { liveRunner } from "./runner-state.ts";
+import { verifierQueue } from "./runner-status.ts";
+import { stateDir } from "./state.ts";
+import { readTicket } from "./ticket.ts";
+import { readTurns } from "./turn-budget.ts";
+
+/** A Ticket a Worker is working on now. `role` is "?" when its Ticket file cannot be read. */
+export type RunningTicket = { id: string; role: string; attempt: number; attempts: number; turns: number; turnStop: number };
+
+/** One line of the Verifier queue: the Ticket holding the Verifier, or one waiting for it. */
+export type QueueEntry = { id: string; holding: boolean };
+
+export type BoardData = {
+  runner: { live: boolean; slots: number; used: number };
+  running: RunningTicket[];
+  queue: QueueEntry[];
+  ready: Array<{ id: string; pr: string }>;
+  blocked: Array<{ id: string; reason: string }>;
+  /** Requests not done, the ones Tickets found, how many of those were found by a Ticket that ended today, and how many of these were urgent. */
+  requests: { queued: number; foundToday: number; urgent: number };
+};
+
+/** A Ticket in flight: its Role from the Ticket file its Backlog entry names, its Attempt and its turns. */
+function runningTicket(id: string, items: Item[]): RunningTicket {
+  const config = readConfig();
+  const { attempts, turns } = typeof config === "string" ? DEFAULT_CONFIG : config;
+  const body = items.find((it) => it.id === id)?.body ?? "";
+  const header = body === "" ? "" : readTicket(resolve(HOME_ROOT, body));
+  const attempt = Math.max(1, lastAttempt(id));
+  return { id, role: typeof header === "string" ? "?" : header.role, attempt, attempts, turns: readTurns(join(stateDir(), "runs", id, `attempt-${attempt}`, "state")).used, turnStop: turns.stop };
+}
+
+/** Whether a Ticket's urgent FOUND item is the one this Request records (its last Attempt's log). */
+function wasUrgent(ticket: string, body: string): boolean {
+  try {
+    const log = readFileSync(join(stateDir(), "runs", ticket, `attempt-${lastAttempt(ticket)}`, "worker.log"), "utf8");
+    return parseFound(log).some((f) => f.urgent && foundRequestText(f.text, ticket) === body);
+  } catch {
+    return false;
+  }
+}
+
+/** Whether an outcome line's time falls on today's date (local). */
+const isToday = (at: unknown): boolean => typeof at === "string" && new Date(at).toDateString() === new Date().toDateString();
+
+/** Request counts: queued, and the ones found by a Ticket that ended today (the outcome log's `at`, local day). */
+function requestCounts(items: Item[]): BoardData["requests"] {
+  const requests = items.filter((it) => it.kind === "request" && it.state !== "done");
+  const endedToday = new Set(readOutcomes().filter((o) => isToday(o.at)).map((o) => String(o.ticket)));
+  const found = requests.flatMap((r) => {
+    const ticket = foundByTicket(r.body);
+    return ticket !== undefined && endedToday.has(ticket) ? [{ ticket, body: r.body }] : [];
+  });
+  return { queued: requests.length, foundToday: found.length, urgent: found.filter((f) => wasUrgent(f.ticket, f.body)).length };
+}
+
+/** Everything the board shows, read now. */
+export function gatherBoard(): BoardData {
+  const items = listItems();
+  const live = liveRunner();
+  const config = readConfig();
+  const { holder, waiting } = verifierQueue();
+  const queue: QueueEntry[] = [...(holder ? [{ id: holder.ticket, holding: true }] : []), ...waiting.map((id) => ({ id, holding: false }))];
+  const readyToday = new Set(readOutcomes().filter((o) => o.state === "ready" && isToday(o.at)).map((o) => String(o.ticket)));
+  const ticketItems = items.filter((it) => it.kind === "ticket");
+  return {
+    runner: { live: live !== undefined, slots: (typeof config === "string" ? DEFAULT_CONFIG : config).workers, used: live?.inFlight.length ?? 0 },
+    running: (live?.inFlight ?? []).map((id) => runningTicket(id, items)),
+    queue,
+    ready: ticketItems.filter((it) => it.state === "ready" && readyToday.has(it.id)).map((it) => ({ id: it.id, pr: prOf(it)?.replace(/^.*\/pull\//, "PR #") ?? it.reason })),
+    blocked: ticketItems.filter((it) => it.state === "blocked").map((it) => ({ id: it.id, reason: it.reason.split("\n")[0] })),
+    requests: requestCounts(items),
+  };
+}

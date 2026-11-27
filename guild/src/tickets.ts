@@ -10,6 +10,7 @@ import { HOME_ROOT } from "./home-root.ts";
 import { stateDir } from "./state.ts";
 import { readyParent } from "./follow-up.ts";
 import { checkTicketFile } from "./ticket.ts";
+import { closeTicket } from "./ticket-close.ts";
 
 export function queuedTickets(): Item[] {
   return listItems().filter((it) => it.kind === "ticket" && it.state === "queued");
@@ -32,7 +33,7 @@ export function holdTicket(id: string, kind: typeof PASSED_HOLD | typeof BLOCKED
   tasksAxi(["hold", id, "--kind", kind, "--reason", reason.replace(/\(/g, "[").replace(/\)/g, "]")]);
 }
 
-const TICKET_USAGE = "ticket add <file>";
+const TICKET_USAGE = "ticket add <file> | ticket close <id> --note <why>";
 
 /** Where a Ticket's Backlog entry points (its body): the file's path relative to the Home when inside it, else absolute. */
 function ticketFileRef(path: string): string {
@@ -42,7 +43,7 @@ function ticketFileRef(path: string): string {
 
 /** `guild ticket add <file>`: check the Ticket file, then add its Backlog entry, queued. */
 function addTicket(args: string[]): number {
-  const usage = `usage: guild ${TICKET_USAGE}`;
+  const usage = `usage: guild ticket add <file>`;
   const refuse = (reason: string) => {
     console.error(`guild ticket add: ${reason}`);
     return 1;
@@ -72,6 +73,7 @@ function addTicket(args: string[]): number {
 
 function ticket(args: string[]): number {
   if (args[0] === "add") return addTicket(args.slice(1));
+  if (args[0] === "close") return closeTicket(args.slice(1));
   console.error(`guild ticket: usage: guild ${TICKET_USAGE}`);
   return 1;
 }
@@ -79,6 +81,6 @@ function ticket(args: string[]): number {
 export const ticketCommand: Command = {
   name: "ticket",
   usage: TICKET_USAGE,
-  summary: "Queue a Ticket from its file in state/tickets/<project>/ in the Backlog",
+  summary: "Queue a Ticket from its file in state/tickets/<project>/; or close one",
   run: guarded(ticket),
 };

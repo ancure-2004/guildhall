@@ -1,0 +1,132 @@
+/**
+ * The Gate re-runs the Project's setup before ./verify (day-5 ticket 02): a Worker (or its Seam test) can change what ./setup
+ * installed from the shell, and the Gate's change list ignores gitignored folders, so ./verify must not run on those tools.
+ * The installed tools in these tests are files in the gitignored `tools/` folder. Real bwrap and the Runner, against a fixture Project.
+ */
+import assert from "node:assert/strict";
+import { chmodSync, existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { endedWithin, passingChange, queue, runner, setup, outcomes, type Run } from "./runner-setup.ts";
+import { makeDiff, startGuild, tempDir, test, type GuildResult } from "./harness.ts";
+
+/** One Worker, one Attempt, and a Worker that changes src/new.ts like any passing Ticket. */
+function oneAttempt(t: Run, attempts = 1): void {
+  const file = join(tempDir("guild-gate-setup-config-"), "guild.config.json");
+  writeFileSync(file, JSON.stringify({ workers: 1, attempts }));
+  t.env.GUILD_CONFIG = file;
+  writeFileSync(join(t.diffs, "H-02.attempt-1.diff"), makeDiff(t.fixture, passingChange));
+}
+
+/** Commit executable files (name to body) to the fixture's main, with `tools/` ignored. */
+function commitProject(t: Run, files: Record<string, string>): void {
+  t.fixture.write(".gitignore", "tools/\n");
+  for (const [name, body] of Object.entries(files)) {
+    t.fixture.write(name, body);
+    chmodSync(join(t.fixture.dir, name), 0o755);
+  }
+  t.fixture.git("add", "-A");
+  t.fixture.git("commit", "-q", "-m", "project with installed tools");
+}
+
+/** A ./setup that installs the tool: tools/lint says "real" (it overwrites, as a package install would), then `extra`. */
+const installs = (extra = ""): string => `#!/bin/sh\nmkdir -p tools\necho real > tools/lint\n${extra}`;
+
+/** A ./verify that passes only when the installed tool says what `want` says. */
+const verifyWants = (want: string): string => `#!/bin/sh\ncd "$(dirname "$0")" || exit 2\ngrep -q ${want} tools/lint\n`;
+
+/** A guild run stopped after 60 s if it has not ended (a hang is a failed test, not a stuck suite). */
+async function runBounded(t: Run): Promise<GuildResult | undefined> {
+  const run = startGuild(["run"], { env: t.env });
+  const r = await endedWithin(run.result, 60_000);
+  if (r === undefined) run.child.kill("SIGKILL");
+  return r;
+}
+
+test("a Worker that overwrites an installed tool from the shell does not reach ./verify: the Gate re-ran setup, so the Verifier fails", async () => {
+  const t = setup();
+  oneAttempt(t);
+  commitProject(t, { setup: installs(), verify: verifyWants("tampered") });
+  t.env.STUB_BOXED_CMD = "echo tampered > tools/lint";
+  await queue(t);
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: attempt 1 failed at Verifier: exit 1/);
+  assert.equal(outcomes(t)[0].state, "blocked");
+});
+
+test("a file a Worker planted among the installed tools is removed before ./verify, though setup never writes it", async () => {
+  const t = setup();
+  oneAttempt(t);
+  commitProject(t, { setup: installs(), verify: `#!/bin/sh\ncd "$(dirname "$0")" || exit 2\ntest ! -e tools/plug\n` });
+  t.env.STUB_BOXED_CMD = "echo plug > tools/plug";
+  await queue(t);
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: held - /, r.stdout);
+});
+
+test("a Seam test that rewrites an installed tool does not reach ./verify either (the re-run comes right before it)", async () => {
+  const t = setup();
+  oneAttempt(t);
+  commitProject(t, { setup: installs(), verify: verifyWants("tampered") });
+  await queue(t, "H-02", "builder", { seamTests: ["echo tampered > tools/lint"] });
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: attempt 1 failed at Verifier: exit 1/);
+});
+
+test("an honest Worker still passes: the re-run puts the same tools back and the Ticket is held", async () => {
+  const t = setup();
+  oneAttempt(t);
+  commitProject(t, { setup: installs(), verify: verifyWants("real") });
+  await queue(t);
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: held - /, r.stdout);
+});
+
+test("a re-run of setup that fails Blocks the Ticket with its last output lines and no further Attempt", async () => {
+  const t = setup();
+  oneAttempt(t, 3);
+  const second = 'if [ -e "$npm_config_cache/ran" ]; then echo "second run broke" >&2; exit 3; fi\nmkdir -p "$npm_config_cache" && touch "$npm_config_cache/ran"\n';
+  commitProject(t, { setup: installs(second), verify: verifyWants("real") });
+  await queue(t);
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: blocked - project setup failed before .\/verify: .\/setup exit 3: second run broke/);
+  const lines = outcomes(t);
+  assert.equal(lines[0].attempts, 1, "no further Attempt");
+  assert.equal(lines[0].state, "blocked");
+});
+
+test("a re-run of setup that hangs is stopped at the Gate timeout and Blocks the Ticket", async () => {
+  const t = setup();
+  oneAttempt(t, 3);
+  const second = 'if [ -e "$npm_config_cache/ran" ]; then echo "waiting"; sleep 30; fi\nmkdir -p "$npm_config_cache" && touch "$npm_config_cache/ran"\n';
+  commitProject(t, { setup: installs(second), verify: verifyWants("real") });
+  t.env.GUILD_GATE_STEP_TIMEOUT_MS = "1500";
+  await queue(t);
+
+  const r = await runBounded(t);
+  assert.ok(r !== undefined, "the run ended");
+  assert.match(r.stdout, /H-02: blocked - project setup failed before .\/verify: .\/setup timed out after 1500 ms: waiting/);
+  assert.equal(outcomes(t)[0].attempts, 1);
+});
+
+test("a Project with no ./setup and no fallback is unchanged: nothing is removed, ./verify runs as before", async () => {
+  const t = setup();
+  oneAttempt(t);
+  commitProject(t, { verify: verifyWants("tampered") });
+  t.env.STUB_BOXED_CMD = "mkdir -p tools && echo tampered > tools/lint";
+  await queue(t);
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: held - /, r.stdout);
+  assert.equal(existsSync(join(t.projects, "herald--H-02", "tools", "lint")), true, "the Worker's ignored file is still there");
+});

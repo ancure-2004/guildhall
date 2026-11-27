@@ -254,7 +254,7 @@ export function projectSetup(project: string): string[] | string {
  * The Project's own ./setup at its root, in `copy`: "absent" when there is none, "refused" when the
  * path exists but is a symlink or other non-regular file (never followed, regular-file.ts), else "present".
  */
-function ownSetup(copy: string): "absent" | "refused" | "present" {
+export function ownSetup(copy: string): "absent" | "refused" | "present" {
   if (!reachableWithoutLinks(copy, "setup", false)) return "refused";
   return existsSync(join(copy, "setup")) ? "present" : "absent";
 }

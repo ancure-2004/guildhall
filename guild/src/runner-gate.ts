@@ -3,7 +3,7 @@
  * step first: the scope and lint check on what the Worker left, the no-switching-checks-off check
  * (gate-switched-off.ts), then, inside the Verifier queue (runner-queue.ts), the Seam steps
  * (gate-seams.ts: Seam tests on the branch, then red-on-base when the Ticket says so) and the Project's
- * ./verify in the Attempt's Evidence folder. A Verifier that could not run (exit 2, any exit but 0 and 1,
+ * ./verify in the Attempt's Evidence folder, run on tools the Gate put back first (gate-reinstall.ts: installed folders cleared, setup run again). A Verifier that could not run (exit 2, any exit but 0 and 1,
  * or a signal) is re-run once with no new Worker. The result says whether the Attempt passed, failed (the
  * Runner starts a fresh Worker, unless it was the last) or Blocked the Ticket. This module writes no records:
  * the Verifier log goes through runner-state.ts.
@@ -16,6 +16,7 @@ import { newHome, type StepHomes } from "./runner-home.ts";
 import { findSwitchedOffChecks } from "./gate-switched-off.ts";
 import { judgeSeams, RED_STEP, type SeamStep } from "./gate-seams.ts";
 import { runBeforeRun } from "./gate-before.ts";
+import { reinstall } from "./gate-reinstall.ts";
 import { bwrapBinary, BWRAP_MISSING, boxedCommand, gateBinds, type Bind } from "./sandbox.ts";
 import { appendLog, closeLog, openVerifyLog } from "./runner-state.ts";
 import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, reasonTail, type Exec } from "./runner-steps.ts";
@@ -134,9 +135,13 @@ async function projectSteps(input: GateInput, changed: string[], binds: Bind[], 
   if (seams.status === "failed") return { kind: "failed", failure: { step: seams.step, reason: seams.reason, output: seams.output } };
   if (!existsSync(join(input.copy, "verify"))) return { kind: "blocked", reason: "the Project has no ./verify" };
 
+  const reinstalled = await reinstall(input.project, input.projectDir, input.copy, input.base, input.homes);
+  if (reinstalled !== undefined) return { kind: "blocked", reason: reinstalled };
   let result = await verify(input, binds, exits, 1);
   say(`Verifier ${howItEnded(result)}${couldNotRun(result) ? ", re-running once" : ""}`);
   if (couldNotRun(result)) {
+    const again = await reinstall(input.project, input.projectDir, input.copy, input.base, input.homes);
+    if (again !== undefined) return { kind: "blocked", reason: again };
     result = await verify(input, binds, exits, 2);
     say(`Verifier ${howItEnded(result)}`);
     if (couldNotRun(result)) {

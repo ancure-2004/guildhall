@@ -84,9 +84,11 @@ Built (Day 4, ticket 19): Home builder mode. Guildhall can be a Project (`projec
 
 Proved (Day 4, ticket 13, 2026-11-27): two real herald Tickets went the whole way (real agy in the Box, Gate, Reviewer, PR with before and after screenshots, the Master's merge, Landed): herald PRs #15 and #16. Day 4 is closed; what is open is in `docs/tickets/day-4/README.md`.
 
-Not built yet (Day 4+). Tell the Master plainly when a plan depends on one:
+Built (Day 5, `docs/tickets/day-5/`): `guild request show <id>` (a Request's full text) and `guild ticket close <id> --note` (queued, held or Blocked; deletes the Ticket's copy, one-way); `guild board` (a narrow self-redrawing side panel), `guild peek <ticket>` (follow a Worker's log) and `guild stats` (the outcome log per Project), all zero tokens; the Gate clears what setup installed and re-runs `./setup` before lint and again before `./verify`, and Blocks when a Seam step changes the Ticket's files; a Ticket whose end is in the outcome log is never swept as stranded; the PR screenshot table skips Playwright's report copies; lint rules keep git in `git-safe.ts`, processes in the exec and Box modules, and `gh` in delivery (`eslint-doors.js`). Cloud agents (`agy --remote-agent`) cannot be started by the Runner (no `--print`); the Chief drives them through herdr and checks their branches like the Gate (`adapters/agy/FACTS.md`).
 
-- **`guild board`, `guild peek`, `guild stats`:** not commands yet.
+Not built yet. Tell the Master plainly when a plan depends on one:
+
+- **Remote Workers in the Runner:** waits for agy `--remote-agent` to support `--print`.
 
 Build order and what's next: the spec's "Build order" and `docs/tickets/<day>/README.md`.
 

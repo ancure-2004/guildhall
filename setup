@@ -1,5 +1,6 @@
 #!/bin/sh
 # Guildhall's setup (day-4 ticket 19), run in a fresh copy before its Worker and Seam tests: install the exact locked
-# dependencies into this folder's node_modules, and nothing outside it.
+# dependencies into this folder's node_modules, and nothing outside it. --ignore-scripts: the package's `prepare` would point
+# git at the Home's commit hooks, so every Worker commit would run the quick set; the Gate runs ./verify instead.
 cd "$(dirname "$0")" || exit 2
-exec npm ci --no-audit --no-fund --loglevel=error
+exec npm ci --ignore-scripts --no-audit --no-fund --loglevel=error

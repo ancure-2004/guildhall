@@ -112,6 +112,13 @@ test("visual defaults to no and may be yes or no", async () => {
   }
 });
 
+test("a Ticket may name the home-builder Role (ticket 19: building the Home in a copy of Guildhall)", async () => {
+  const { state, env } = setup();
+  const header = VALID_HEADER.map((l) => (l.startsWith("role:") ? "role: home-builder" : l));
+  const r = await runGuild(["ticket", "add", writeTicket(state, "herald", "H-07.md", header)], { env });
+  assert.equal(r.code, 0, r.stderr);
+});
+
 test("a Ticket with no # heading after the front matter is refused, naming the title", async () => {
   const { state, env } = setup();
   const path = join(state, "tickets", "herald", "H-02.md");

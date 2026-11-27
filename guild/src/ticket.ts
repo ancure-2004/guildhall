@@ -10,7 +10,7 @@ import { HOME_ROOT } from "./home-root.ts";
 import { isSafeRefPart } from "./ref-names.ts";
 import type { Door } from "./review-output.ts";
 
-export const TICKET_ROLES = ["builder", "check-maker", "verifier-keeper"] as const;
+export const TICKET_ROLES = ["builder", "check-maker", "verifier-keeper", "home-builder"] as const;
 export type TicketRole = (typeof TICKET_ROLES)[number];
 
 export type TicketHeader = {
@@ -87,7 +87,7 @@ export function readTicket(file: string): TicketHeader | string {
   if (!PROJECT_NAME.test(project)) return `project: not a Project name: ${project}`;
   const role = scalars.get("role") ?? "";
   if (!(TICKET_ROLES as readonly string[]).includes(role)) {
-    return `role: must be builder, check-maker or verifier-keeper, not ${role}`;
+    return `role: must be ${TICKET_ROLES.join(", ")}, not ${role}`;
   }
   const playbook = scalars.get("playbook") ?? "";
   if (!PLAYBOOK_NAME.test(playbook) || !existsSync(join(HOME_ROOT, "playbooks", `${playbook}.md`))) {

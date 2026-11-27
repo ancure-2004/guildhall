@@ -80,6 +80,8 @@ Built (Day 4, ticket 11): Landed and follow-ups. `guild today` asks GitHub once 
 
 Built (Day 4, ticket 12): before and after screenshots. A `visual: yes` Ticket's Gate runs the Verifier on the base commit too (the before run, `guild/src/gate-before.ts`, in the Verifier queue, with `before.json`), and its PR body's Evidence table pairs each journey's before and after (`guild/src/delivery-pairs.ts`; "new" where the base made none). Details: `guild/README.md`.
 
+Built (Day 4, ticket 19): Home builder mode. Guildhall can be a Project (`projects/guildhall`): its own `./setup` (`npm ci --ignore-scripts`), `./verify` (typecheck, lint, the quick set and the `runner*`/`rail-*` files changed since `VERIFY_BASE`, in shards) and `checks/lint.json`. Home Tickets name the `home-builder` Role (never Roles, Playbooks, lint config, hooks, Checks, ADRs, settings, `scripts/`, `package.json`, `./verify` or `./setup`) and the `home-ticket` Playbook. The Home-wide denies cover the real Home, never a Ticket's copy. Details: `guild/README.md`.
+
 Not built yet (Day 4+). Tell the Master plainly when a plan depends on one:
 
 - **`guild board`, `guild peek`, `guild stats`:** not commands yet.

@@ -1,11 +1,12 @@
 /** What `guild board` shows, read from the Backlog, the Runner's live files and the outcome log. It only reads, and it never calls the network. */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { listItems, prOf, type Item } from "./backlog.ts";
 import { DEFAULT_CONFIG, readConfig } from "./config.ts";
 import { foundByTicket, foundRequestText, parseFound } from "./found.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { readOutcomes } from "./outcomes-read.ts";
+import { lastAttempt } from "./run-attempts.ts";
 import { liveRunner } from "./runner-state.ts";
 import { verifierQueue } from "./runner-status.ts";
 import { stateDir } from "./state.ts";
@@ -27,13 +28,6 @@ export type BoardData = {
   /** Requests not done, the ones Tickets found, how many of those were found by a Ticket that ended today, and how many of these were urgent. */
   requests: { queued: number; foundToday: number; urgent: number };
 };
-
-/** The highest Attempt number under a Ticket's run records (0 when it has none). */
-export function lastAttempt(ticket: string): number {
-  const dir = join(stateDir(), "runs", ticket);
-  if (!existsSync(dir)) return 0;
-  return Math.max(0, ...readdirSync(dir).map((n) => Number(/^attempt-(\d+)$/.exec(n)?.[1] ?? 0)));
-}
 
 /** A Ticket in flight: its Role from the Ticket file its Backlog entry names, its Attempt and its turns. */
 function runningTicket(id: string, items: Item[]): RunningTicket {

@@ -1,9 +1,9 @@
 /** `guild peek <ticket>` (spec stories 58, 60): one Ticket's Worker log, followed like `tail -f` while it runs, at zero tokens. It only reads: nothing is written under the Home. */
-import { readFileSync, statSync } from "node:fs";
+import { createReadStream, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Command } from "./cli.ts";
 import { BacklogError, findItem } from "./backlog.ts";
-import { lastAttempt } from "./board-data.ts";
+import { lastAttempt } from "./run-attempts.ts";
 import { attemptDir, liveRunner } from "./runner-state.ts";
 
 const USAGE = "peek <ticket>";
@@ -18,14 +18,18 @@ function isRunning(ticket: string): boolean {
   return liveRunner()?.inFlight.includes(ticket) ?? false;
 }
 
-/** The bytes of an Attempt's worker.log from `from` on (none while the file does not exist yet, or has not grown). */
-function readFrom(file: string, from: number): Buffer {
+/** The file's size now, and the bytes from `from` to that size (only that range is read; none while the file is missing). */
+async function readNew(file: string, from: number): Promise<{ size: number; bytes: Buffer }> {
+  let size: number;
   try {
-    if (statSync(file).size <= from) return Buffer.alloc(0);
-    return readFileSync(file).subarray(from);
+    size = statSync(file).size;
   } catch {
-    return Buffer.alloc(0);
+    return { size: 0, bytes: Buffer.alloc(0) };
   }
+  if (size <= from) return { size, bytes: Buffer.alloc(0) };
+  const parts: Buffer[] = [];
+  for await (const part of createReadStream(file, { start: from, end: size - 1 })) parts.push(part as Buffer);
+  return { size, bytes: Buffer.concat(parts) };
 }
 
 /** Follow an Attempt from its start: its header line, then its log as it stands. */
@@ -34,11 +38,22 @@ function start(ticket: string, attempt: number): Follow {
   return { ticket, attempt, offset: 0, pending: Buffer.alloc(0) };
 }
 
-/** Print what the Attempt's log gained since the last read: its complete lines, or with `flush` everything left. */
-function drain(f: Follow, flush: boolean): void {
-  const chunk = readFrom(join(attemptDir(f.ticket, f.attempt), "worker.log"), f.offset);
-  f.offset += chunk.length;
-  f.pending = Buffer.concat([f.pending, chunk]);
+/**
+ * Print what the Attempt's log gained since the last read: its complete lines, or with `flush` everything left.
+ * A log that is now shorter than what was read (truncated or replaced) is read again from its start, with a note line.
+ */
+async function drain(f: Follow, flush: boolean): Promise<void> {
+  const file = join(attemptDir(f.ticket, f.attempt), "worker.log");
+  const { size, bytes: first } = await readNew(file, f.offset);
+  let bytes = first;
+  if (size < f.offset) {
+    process.stdout.write(`--- attempt ${f.attempt}'s log got shorter; reading it again from the start ---\n`);
+    f.offset = 0;
+    f.pending = Buffer.alloc(0);
+    ({ bytes } = await readNew(file, 0));
+  }
+  f.offset += bytes.length;
+  f.pending = Buffer.concat([f.pending, bytes]);
   const cut = flush ? f.pending.length : f.pending.lastIndexOf(NEWLINE) + 1;
   if (cut > 0) process.stdout.write(f.pending.subarray(0, cut));
   f.pending = f.pending.subarray(cut);
@@ -56,22 +71,25 @@ async function follow(ticket: string, first: number): Promise<void> {
   let f = start(ticket, first);
   for (;;) {
     const running = isRunning(ticket);
-    drain(f, false);
+    await drain(f, false);
     const latest = lastAttempt(ticket);
     if (latest > f.attempt) {
-      drain(f, true);
+      await drain(f, true);
       f = start(ticket, latest);
-      drain(f, false);
+      await drain(f, false);
     }
     if (!running) {
-      drain(f, true);
+      await drain(f, true);
       return;
     }
     await pause();
   }
 }
 
-/** The one line peek prints for a Ticket with no Attempt (its run records do not exist). */
+/**
+ * `guild peek <ticket>`: checks the Ticket is in the Backlog, then prints its latest Attempt's worker.log and
+ * follows it while the Ticket runs. A Ticket not running prints its last log and exits 0; one with no Attempt is said so.
+ */
 async function peek(args: string[]): Promise<number> {
   const ticket = args[0];
   if (ticket === undefined || args.length > 1) {

@@ -47,7 +47,7 @@ function filesUnder(dir: string): string[] {
 
 /** The lines of a Worker's log in peek's output (its header lines are left out). */
 function logLines(stdout: string): string[] {
-  return stdout.split("\n").filter((l) => /^(first|second|third|fourth|one|two)\b/.test(l));
+  return stdout.split("\n").filter((l) => /^(first|second|third|fourth|one|two|long line here|reset)\b/.test(l));
 }
 
 test("a running Ticket's log is printed, then followed: each new line appears once", async () => {
@@ -87,6 +87,26 @@ test("a new Attempt's log is followed, under a line naming the Attempt", async (
     const done = await p.result;
     assert.equal(done.code, 0, done.stderr);
     assert.deepEqual(logLines(done.stdout), ["one", "two"]);
+  } finally {
+    r.kill();
+    p.child.kill();
+  }
+});
+
+test("a log that gets shorter is read again from its start, with a note line", async () => {
+  const { state, env } = home("H-07");
+  log(state, "H-07", 1, "one\nlong line here\n");
+  const r = runner(state, ["H-07"]);
+  const p = peek(["H-07"], env);
+  try {
+    assert.ok(await until(() => p.out.text.includes("long line here"), 20_000), "the first lines are printed");
+    writeFileSync(join(state, "runs", "H-07", "attempt-1", "worker.log"), "reset\n");
+    assert.ok(await until(() => p.out.text.includes("reset"), 20_000), "the replaced log is read from its start");
+    assert.match(p.out.text, /attempt 1's log got shorter/);
+    r.set([]);
+    const done = await p.result;
+    assert.equal(done.code, 0, done.stderr);
+    assert.deepEqual(logLines(done.stdout), ["one", "long line here", "reset"]);
   } finally {
     r.kill();
     p.child.kill();

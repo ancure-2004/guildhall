@@ -26,3 +26,12 @@
 - Criterion 4 (unknown Ticket refused in one line; no writes): `findItem` gives the one-line refusal; peek opens files for reading only. Tests: "an unknown Ticket is refused in one line, and peek writes nothing" (also checks the Home's files are unchanged after a finished-Ticket run).
 - Criterion 5: `guild/test/cli.test.ts` `--help` list includes `peek`. `npm test` is not run here (per the build brief); the peek test file (7 tests), cli.test.ts (6), eslint on the changed files pass.
 - Files: `guild/src/peek.ts` (new), `guild/src/commands/peek.ts` (new, re-export), `guild/test/peek.test.ts` (new), `guild/src/board-data.ts` (`lastAttempt` exported, no other change), `guild/test/cli.test.ts`.
+
+### Review fixes
+
+- Reads only the new bytes: `peek.ts` streams the range past the offset (`createReadStream`, start to the size seen), not the whole file each tick.
+- A log that shrinks below the offset is read again from its start, with a `--- attempt N's log got shorter ...` note line. Test: "a log that gets shorter is read again from its start, with a note line".
+- `lastAttempt` moved to `guild/src/run-attempts.ts`, imported by `board-data.ts` and `peek.ts`.
+- Doc comment above `peek` now describes the command; `guild/README.md` has a `guild peek` paragraph.
+- Not done (later work): a Reviewer's log is not followed by peek.
+

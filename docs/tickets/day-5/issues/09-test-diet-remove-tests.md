@@ -4,7 +4,7 @@
 
 **Blocked by:** 08, and the Master's approval of the list
 
-**Status:** needs-info (waiting for the Master's approval)
+**Status:** wontfix (the Master, Day 5: the gain is about 5 s; the list stays in test-diet.md for a quiet day)
 
 **Model hint:** haiku, checked by the Chief
 

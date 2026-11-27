@@ -19,16 +19,22 @@ export function runnerLine(): string {
   return `Runner: running since ${clock(live.startedAt)} (pid ${live.pid}), in flight: ${live.inFlight.join(", ") || "none"}`;
 }
 
+/** The Verifier queue now: the Ticket holding the Verifier (only while a live process holds the lock) and the Tickets waiting for it. */
+export function verifierQueue(): { holder?: { ticket: string; since: string }; waiting: string[] } {
+  const lock = readVerifierLock();
+  if (!lock || !isLiveGuild(lock.pid)) return { waiting: [] };
+  return { holder: { ticket: lock.ticket, since: lock.since }, waiting: liveRunner()?.waiting ?? [] };
+}
+
 /**
  * The Verifier queue's lines for `guild today`, under the Runner line: which Ticket holds the
  * Verifier and since when, and the Tickets waiting for it. Nothing when the queue is not held
  * by a live process.
  */
 export function verifierLines(): string[] {
-  const lock = readVerifierLock();
-  if (!lock || !isLiveGuild(lock.pid)) return [];
-  const lines = [`Verifier: ${lock.ticket} since ${clock(lock.since)}`];
-  const waiting = liveRunner()?.waiting ?? [];
+  const { holder, waiting } = verifierQueue();
+  if (!holder) return [];
+  const lines = [`Verifier: ${holder.ticket} since ${clock(holder.since)}`];
   if (waiting.length > 0) lines.push(`waiting: ${waiting.join(", ")}`);
   return lines;
 }

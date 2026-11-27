@@ -43,5 +43,16 @@ When the pane is too short, Running and Blocked keep their rows and the other se
 - Criterion 3: the loop redraws every `--every` seconds (default 3); SIGINT/SIGTERM shows the cursor, leaves the alternate screen and exits 0 (tested with `--screen`, which a terminal turns on by itself).
 - Criterion 4: colour only for a terminal or `--color` (and never with `NO_COLOR`); the board reads and writes nothing (the Backlog file is byte-identical after a run).
 - Criterion 5: `npm test` (the full suite) was not run by the builder (the Chief runs it at push time); typecheck, lint and `guild/test/board.test.ts` pass.
-- Choices the ticket left open: the Verifier rows say "verifying" and "waiting" (the lock does not record `--full`); "Ready (today)" lists every Ready Ticket, since each waits for the Master's merge; "found today" is found by a Ticket whose outcome is dated today, because Requests carry no date.
+- Choices the ticket left open (see Review fixes for what changed): the Verifier rows say "verifying" and "waiting" (the lock does not record `--full`); "Ready (today)" lists every Ready Ticket, since each waits for the Master's merge; "found today" is found by a Ticket whose outcome is dated today, because Requests carry no date.
 - Files: `guild/src/board.ts`, `board-data.ts`, `board-render.ts`, `board-loop.ts`, `guild/src/commands/board.ts`, `guild/test/board.test.ts`, `guild/test/board-setup.ts`, `guild/README.md`.
+
+### Review fixes
+
+1. Ready (today) lists only Ready Tickets whose `ready` outcome line is dated today (the stale one in the fixture is not shown).
+2. An empty section is one header line, `├─ Running · none ─┤`; a short pane shows the rows that fit plus `+N more` for the rest, and a section with a single row always shows it. `--height` is honoured down to the rows Running, Blocked and Requests keep.
+3. `guild/src/columns.ts` measures terminal columns (wide and emoji 2, combining 0). The urgent mark is a plain `!` instead of ⚠ (terminals disagree on its width); ☁ is not drawn. Tested with a wide-glyph Blocked reason at 45, 60 and 70.
+4. A Running row cuts the Ticket id with … and never the `att n/m  turn x/y` tail.
+5. The terminal is restored once on Ctrl-C, SIGTERM, SIGHUP and process exit; a closed stdout (EPIPE) ends the board with 0; a draw never starts while one is being written.
+6. One home per fact: `foundRequestText` and `foundByTicket` in `found.ts`, `readTurns` from `turn-budget.ts`, `clock` and the new `verifierQueue` in `runner-status.ts` (used by `guild today` and the board).
+7. `--color` is gone (colour only on a terminal); `--screen` stays as a test-only option, documented.
+8. GLOSSARY.md has a Board entry; `number()` became `wholeNumber`, and the options are one map.

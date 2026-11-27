@@ -1,45 +1,39 @@
 /** `guild board`: a narrow side panel that redraws itself every few seconds. It only reads (no tokens, no network, nothing written). */
 import type { Command } from "./cli.ts";
+import { BacklogError } from "./backlog.ts";
 import { gatherBoard } from "./board-data.ts";
 import { redrawUntilStopped } from "./board-loop.ts";
 import { renderBoard } from "./board-render.ts";
-import { BacklogError } from "./backlog.ts";
+import { clock } from "./runner-status.ts";
 
-const USAGE = "board [--once] [--width <n>] [--height <n>] [--every <seconds>] [--color] [--screen]";
+const USAGE = "board [--once] [--width <n>] [--height <n>] [--every <seconds>]";
 
-type Options = { once: boolean; width: number; height: number; every: number; colour: boolean; screen: boolean };
+/** The options, with the least each number may be (`screen` is test-only: it draws with the screen codes without a terminal). */
+const NUMBERS = { "--width": { key: "width", min: 20 }, "--height": { key: "height", min: 8 }, "--every": { key: "every", min: 1 } } as const;
+
+type Options = { once: boolean; width: number; height: number; every: number; screen: boolean };
 
 /** A whole number option, or the one-line reason it is refused. */
-function number(name: string, value: string | undefined, min: number): number | string {
+function wholeNumber(name: string, value: string | undefined, min: number): number | string {
   const n = Number(value);
   return value !== undefined && Number.isInteger(n) && n >= min ? n : `${name} needs a whole number of at least ${min}`;
 }
 
-/** The options: the terminal's size and colour by default; --color and --screen force what a terminal would give. */
+/** The options: the terminal's size by default (50 by 30 without one); colour and the screen codes follow the terminal. */
 function parse(args: string[]): Options | string {
-  const tty = process.stdout.isTTY === true;
-  const o: Options = { once: false, width: process.stdout.columns || 50, height: process.stdout.rows || 30, every: 3, colour: false, screen: tty };
-  let forceColour = false;
+  const o: Options = { once: false, width: process.stdout.columns || 50, height: process.stdout.rows || 30, every: 3, screen: process.stdout.isTTY === true };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === "--once") o.once = true;
-    else if (a === "--color") forceColour = true;
     else if (a === "--screen") o.screen = true;
-    else if (a === "--width" || a === "--height" || a === "--every") {
-      const min = a === "--width" ? 20 : a === "--height" ? 8 : 1;
-      const n = number(a, args[++i], min);
+    else if (a in NUMBERS) {
+      const { key, min } = NUMBERS[a as keyof typeof NUMBERS];
+      const n = wholeNumber(a, args[++i], min);
       if (typeof n === "string") return n;
-      o[a === "--width" ? "width" : a === "--height" ? "height" : "every"] = n;
+      o[key] = n;
     } else return `unknown option ${a}`;
   }
-  o.colour = (tty || forceColour) && !process.env.NO_COLOR;
   return o;
-}
-
-/** The current time as HH:MM, local. */
-function clock(): string {
-  const now = new Date();
-  return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 }
 
 async function board(args: string[]): Promise<number> {
@@ -48,9 +42,11 @@ async function board(args: string[]): Promise<number> {
     console.error(`guild board: ${o}\nusage: guild ${USAGE}`);
     return 1;
   }
+  const tty = process.stdout.isTTY === true;
+  const colour = tty && !process.env.NO_COLOR;
   const frame = () => {
-    const size = o.once || !process.stdout.isTTY ? { width: o.width, height: o.height } : { width: process.stdout.columns || o.width, height: process.stdout.rows || o.height };
-    return renderBoard(gatherBoard(), { ...size, colour: o.colour, clock: clock() });
+    const size = o.once || !tty ? o : { width: process.stdout.columns || o.width, height: process.stdout.rows || o.height };
+    return renderBoard(gatherBoard(), { width: size.width, height: size.height, colour, clock: clock(new Date().toISOString()) });
   };
   if (o.once) {
     console.log(frame().join("\n"));

@@ -20,7 +20,8 @@
  * STUB_BLANK is a comma-separated list of absolute paths it empties while it works, for the same Ticket as STUB_TOUCH.
  * STUB_WAIT_FOR limits STUB_WAIT_FILE to the Ticket it names (one Worker held while another runs). STUB_EXIT=<n>
  * makes it exit n after printing its final message, before it applies its diff. STUB_LEAVE_GEMINI=1 makes
- * it create <GUILD_STATE>/../gemini/x at start, as agy's throwaway state folder would. With STUB_ENV_DIR it
+ * it create <GUILD_STATE>/../gemini/x and <GUILD_STATE>/../agy-login/x at start, as agy's throwaway state folder and
+ * login copy would when the Adapter is killed before it cleans up. With STUB_ENV_DIR it
  * also copies the Ticket's copy's .agents/hooks.json, as it starts, to <ticket>.attempt-<n>.hooks.json.
  * STUB_BOXED_CMD is a shell script it runs last, after committing, inside the Worker's Box (the copy bound alone, as
  * adapters/agy/worker.ts binds it), for the Ticket named by STUB_BOXED_FOR or for every Ticket when that is unset:
@@ -133,6 +134,9 @@ if (process.env.STUB_LEAVE_GEMINI && process.env.GUILD_STATE) {
   const gemini = join(process.env.GUILD_STATE, "..", "gemini");
   mkdirSync(gemini, { recursive: true });
   writeFileSync(join(gemini, "x"), "left behind\n");
+  const login = join(process.env.GUILD_STATE, "..", "agy-login");
+  mkdirSync(login, { recursive: true });
+  writeFileSync(join(login, "x"), "left behind\n");
 }
 
 for (let n = 1; n <= Number(process.env.STUB_TOOL_CALLS ?? 0); n++) {

@@ -13,7 +13,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { removeAgyState } from "../../adapters/agy/agy-state.ts";
+import { removeAgyCopies } from "../../adapters/agy/agy-state.ts";
 import { configFile } from "./config.ts";
 import { copyChanges } from "./copy-changes.ts";
 import { interrupted, STOPPED_REASON } from "./process-group.ts";
@@ -121,7 +121,7 @@ async function runReviewer(input: ReviewInput, state: ReviewState, dir: string):
   const logFile = join(dir, "worker.log");
   const fd = openLogIn(dir);
   const worker = await runWorker(input.adapter, input.copy, env, join(dir, "state"), (text) => appendLog(fd, text)).finally(() => closeLog(fd));
-  removeAgyState(join(dir, "gemini"));
+  removeAgyCopies(dir);
   const alarm = raiseAlarmIfChanged(input.alarm, input.ticket, input.say, "while the Reviewer ran");
   if (alarm !== undefined) return { kind: "stop", verdict: { kind: "blocked", reason: alarm, end: "alarm" } };
   if (interrupted()) return { kind: "stop", verdict: { kind: "blocked", reason: STOPPED_REASON, end: "interrupted" } };

@@ -9,7 +9,7 @@
  */
 import { existsSync, mkdirSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { removeAgyState } from "../../adapters/agy/agy-state.ts";
+import { removeAgyCopies } from "../../adapters/agy/agy-state.ts";
 import { BLOCKED_HOLD, PASSED_HOLD, type Item } from "./backlog.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { startTicket, holdTicket } from "./tickets.ts";
@@ -151,7 +151,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     const started = Date.now();
     const log = openWorkerLog(id, attempt);
     const worker = await runWorker(options.adapter, copy, env, join(dir, "state"), (text) => appendLog(log, text)).finally(() => closeLog(log));
-    removeAgyState(join(dir, "gemini"));
+    removeAgyCopies(dir);
     const budget = readTurns(join(dir, "state"));
     record.turns = budget.used;
     turns += budget.used;

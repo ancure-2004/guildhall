@@ -97,3 +97,14 @@ test("an expired Guild login (agy waits for a browser sign-in) Blocks the Ticket
   assert.match(reasonOf(last), /^agy login has expired \(.*\): sign in once with: HOME=.* AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy$/);
   assert.equal((last.perAttempt as unknown[]).length, 1, "no second Attempt");
 });
+
+test("a Worker that prints agy's waiting line but ends well is not Blocked for the login", async () => {
+  const t = setup();
+  realAdapter(t, `echo "Waiting for authentication (timeout 60s)..."\nexit 0`);
+  signIn(t);
+  await queue(t);
+  await runner(t);
+  const last = outcomes(t).at(-1) ?? {};
+  assert.doesNotMatch(reasonOf(last), /agy login/);
+  assert.ok((last.perAttempt as Array<{ end: string }>).every((a) => a.end !== "login"), JSON.stringify(last.perAttempt));
+});

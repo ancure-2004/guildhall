@@ -6,7 +6,7 @@
  * inside bwrap through sandbox.ts with the Ticket's copy (a clone of its own, nothing else of the Project), GUILD_STATE and the state copy
  * writable, the Ticket file and the Gate report read-only, and exits with agy's exit code. The launch is the one
  * adapters/agy/FACTS.md proves; the Role's own instructions come from --agent. Before any of that it checks the Guild login (login.ts):
- * a missing token exits LOGIN_MISSING_EXIT, and the Worker gets a read-only copy of the login files (day-4 ticket 17). Nothing here runs agy's shell outside the box.
+ * a missing token (or one that is not a plain file) exits LOGIN_MISSING_EXIT, and the Worker gets a read-only copy of the login files (day-4 ticket 17). Nothing here runs agy's shell outside the box.
  * A Reviewer (GUILD_ROLE=reviewer, day-4 ticket 09) gets the Ticket's copy read-only (readOnlyBinds) and the Runner's review folder (GUILD_REVIEW_DIR:
  * the diff and the Builder's PR summary) read-only, and a prompt naming the Ticket, the standards, the diff and the PR summary.
  */
@@ -15,8 +15,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { HOME_ROOT } from "../../guild/src/home-root.ts";
 import { boxedCommand, bwrapBinary, BWRAP_MISSING, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox.ts";
-import { LOGIN_MISSING_EXIT, LOGIN_SCOPE, LOGIN_TOKEN, loginLine } from "./login.ts";
-import { makeAgyState, makeLoginState, removeAgyState } from "./agy-state.ts";
+import { LOGIN_MISSING_EXIT, LOGIN_SCOPE, LOGIN_TOKEN, loginLine, tokenProblem } from "./login.ts";
+import { makeAgyState, makeLoginState, removeAgyCopies } from "./agy-state.ts";
 
 /** The read-only bind of the scope file, when the Guild login has it and the real ~/.config/antigravity exists (the box hides that folder, so the bind needs it to exist). */
 function loginScopeBinds(loginCopy: string, home: string): Bind[] {
@@ -106,8 +106,9 @@ async function main(): Promise<number> {
     console.error("agy worker: agy is not installed (it must be on PATH)");
     return 1;
   }
-  if (!existsSync(join(login ?? "", LOGIN_TOKEN))) {
-    console.error(loginLine(login ?? "", "is missing"));
+  const problem = tokenProblem(login ?? "");
+  if (problem !== undefined) {
+    console.error(loginLine(login ?? "", problem));
     return LOGIN_MISSING_EXIT;
   }
   const copy = join(records ?? "", "gemini");
@@ -130,8 +131,7 @@ async function main(): Promise<number> {
     const boxed = boxedCommand(agy, binds, ticketCopy ?? "", { ...process.env, GUILD_IN_BOX: "1", AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" });
     return await run(boxed.file, boxed.args, boxed.env);
   } finally {
-    removeAgyState(copy);
-    removeAgyState(loginCopy);
+    removeAgyCopies(records ?? "");
   }
 }
 

@@ -4,9 +4,9 @@
  * stand in for the real ones; the real Google login is the Chief's agy check.
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "./harness.ts";
+import { tempDir, test } from "./harness.ts";
 import { agyArgs, bindAt, bwrapArgs, envOf, fakeProgram, fixture, LOGIN_AGY_BODY, runWorker, TOKEN_PATH } from "./agy-worker-fixture.ts";
 
 const SCOPE_PATH = ".config/antigravity/credential-user-scope";
@@ -92,4 +92,17 @@ test("the desktop agy login folder is hidden from every Box, with no keep option
   assert.equal(r.status, 0, r.stderr);
   const args = bwrapArgs(f);
   assert.ok(args.some((a, i) => a === "--tmpfs" && args[i + 1] === join(f.home, ".config", "antigravity")), "~/.config/antigravity is hidden");
+});
+
+test("a Guild login token that is a symlink is refused like a missing one, so its target is never copied or bound into the box", () => {
+  const f = fixture();
+  fakeProgram(f.bin, "agy", LOGIN_AGY_BODY);
+  const secret = join(tempDir("login-secret-"), "id_key");
+  writeFileSync(secret, "not a token\n");
+  rmSync(join(f.login, TOKEN_PATH));
+  symlinkSync(secret, join(f.login, TOKEN_PATH));
+  const r = runWorker(f);
+  assert.equal(r.status, 75, r.stderr);
+  assert.ok(r.stderr.includes(`agy login is not a plain file (${join(f.login, TOKEN_PATH)})`), r.stderr);
+  assert.equal(existsSync(join(f.record, "bwrap.args")), false, "the box does not start");
 });

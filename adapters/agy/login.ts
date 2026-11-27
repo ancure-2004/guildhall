@@ -4,6 +4,7 @@
  * Worker and Reviewer gets a read-only copy of the login files (agy-state.ts), never the desktop keyring. The paths, the
  * login command and the expired-login line live here, so the Adapter (worker.ts), the Runner and the tests share them.
  */
+import { existsSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 
 /** The exit code of the Adapter when the Guild login is missing: no agy starts, and the Runner Blocks the Ticket (no Attempt left). */
@@ -31,6 +32,22 @@ export function loginCommand(folder: string): string {
 /** One line: what is wrong with the Guild login, and the exact command that fixes it. */
 export function loginLine(folder: string, problem: string): string {
   return `agy login ${problem} (${join(folder, LOGIN_TOKEN)}): sign in once with: ${loginCommand(folder)}`;
+}
+
+/** What is wrong with the Guild login token in `folder` ("is missing", or "is not a plain file" for a symlink or other non-regular file, never followed), or undefined when it is fine. */
+export function tokenProblem(folder: string): string | undefined {
+  const token = join(folder, LOGIN_TOKEN);
+  if (!existsSync(token) && !isLink(token)) return "is missing";
+  return lstatSync(token).isFile() ? undefined : "is not a plain file";
+}
+
+/** Whether `path` is a symlink (a dangling one too). */
+function isLink(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
 }
 
 /** Whether a Worker's output shows agy waiting for a browser sign-in (the login is missing or expired). */

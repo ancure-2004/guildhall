@@ -144,6 +144,7 @@ test("a Worker hard-stopped while it holds the agy copy leaves no gemini folder 
     assert.match(r.stdout, /H-02: blocked - too big, split it/);
     assert.equal(existsSync(join(t.state, "runs", "H-02", "attempt-1", "gemini", "x")), false, "the copy is gone");
     assert.equal(existsSync(join(t.state, "runs", "H-02", "attempt-1", "gemini")), false, "the gemini folder is gone");
+    assert.equal(existsSync(join(t.state, "runs", "H-02", "attempt-1", "agy-login")), false, "the login copy is gone");
   } finally {
     run.child.kill("SIGKILL");
     if (existsSync(pidFile)) {

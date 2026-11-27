@@ -5,7 +5,7 @@
  * out. The Guild login files (login.ts) are copied the same way into the Worker's own login copy. This module is the one
  * writer of those copies (eslint.config.js FILE_OWNERS).
  */
-import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { LOGIN_SCOPE, LOGIN_TOKEN } from "./login.ts";
 
@@ -26,16 +26,20 @@ export function makeAgyState(userGemini: string, dir: string): void {
   }
 }
 
-/** Copy the Guild login files present in `login` (the token, and the scope file when there is one) into `dir`, at the same paths; nothing else of the login folder. */
-export function makeLoginState(login: string, dir: string): void {
+/** The folders of one Worker's throwaway copies under its records folder: the agy state and the login copy. */
+const COPIES = ["gemini", "agy-login"];
+
+/** Copy the Guild login files present in `login` (the token, and the scope file when there is one) into `loginCopy`, at the same paths; nothing else of the login folder, and never a symlink or other non-regular file (it would bind its target into the box). */
+export function makeLoginState(login: string, loginCopy: string): void {
   for (const file of [LOGIN_TOKEN, LOGIN_SCOPE]) {
-    if (!existsSync(join(login, file))) continue;
-    mkdirSync(join(dir, file, ".."), { recursive: true });
-    cpSync(join(login, file), join(dir, file));
+    const source = join(login, file);
+    if (!existsSync(source) || !lstatSync(source).isFile()) continue;
+    mkdirSync(join(loginCopy, file, ".."), { recursive: true });
+    cpSync(source, join(loginCopy, file));
   }
 }
 
-/** Delete the throwaway copy, with the project file --new-project wrote into it. */
-export function removeAgyState(dir: string): void {
-  rmSync(dir, { recursive: true, force: true });
+/** Delete one Worker's throwaway copies under `records` (the agy state, with the project file --new-project wrote into it, and the login copy); the Runner calls it too, so a killed Adapter leaves no token behind for the Gate's boxes. */
+export function removeAgyCopies(records: string): void {
+  for (const copy of COPIES) rmSync(join(records, copy), { recursive: true, force: true });
 }

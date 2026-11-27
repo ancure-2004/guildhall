@@ -1,0 +1,10 @@
+#!/bin/sh
+# Guardrail (ADR 0009): no push unless the full suite passes. Git passes the refs on stdin; this check ignores them.
+cat > /dev/null
+cd "$(git rev-parse --show-toplevel)" || exit 1
+# git exports GIT_INDEX_FILE and friends to hooks; the tests' fixture repos must not inherit them.
+unset $(git rev-parse --local-env-vars)
+if ! npm run test:full --silent; then
+  echo "pre-push: full suite failed; push refused. Fix the code, never the Check." >&2
+  exit 1
+fi

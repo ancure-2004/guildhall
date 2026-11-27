@@ -1,5 +1,7 @@
 {
   "deny": [
-    { "glob": ".agents/hooks.json", "reason": "this is the Worker hooks file that runs the Rails in your folder; no Worker may change it" }
+    { "glob": ".agents/hooks.json", "reason": "this is the Worker hooks file that runs the Rails in your folder; no Worker may change it" },
+    { "glob": ".github/**", "reason": "a workflow here runs with the repo's secrets as soon as the branch is pushed; CI changes are not delivered by a Worker" },
+    { "glob": ".gitmodules", "reason": "a submodule is fetched from wherever it points; no Worker may add one" }
   ]
 }

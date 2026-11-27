@@ -27,7 +27,7 @@ The main agent the Master talks to in the Home; it knows the Master's preference
 _Avoid_: Lead (clashes with sales leads in herald), first mate, supervisor, orchestrator
 
 **Worker**:
-An agent that works one Attempt at one Ticket in that Ticket's worktree, without supervision; it stops when it says it is done, and the Gate judges what it left behind.
+An agent that works one Attempt at one Ticket in that Ticket's copy, without supervision; it stops when it says it is done, and the Gate judges what it left behind.
 _Avoid_: crewmate, subagent, ship
 
 **Role**:
@@ -35,12 +35,24 @@ A named kind of Worker (such as Builder or Check-maker) with its own short instr
 _Avoid_: persona, profile, specialist
 
 **Box**:
-The sandbox (bwrap) a Worker and the Gate's steps run in: the machine is read-only except the Ticket's worktree and the folders that Attempt may write, so code a Worker wrote can't change anything else (ADR 0008).
+The sandbox (bwrap) a Worker and the Gate's steps run in: the machine is read-only except the Ticket's copy and the folders that Attempt may write, so code a Worker wrote can't change anything else or outlive its step (ADR 0008).
 _Avoid_: container, jail, VM
+
+**Ticket's copy**:
+The folder `projects/<project>--<ticket>` where one Ticket's Workers work: a full clone of the Master's copy of the Project, sharing no file with it, on branch `guild/<ticket>` at the Ticket's base (`origin/main` after a fetch when the Master's copy has an `origin`, else its `main`). Only this folder is bound into the Ticket's Box, and the Gate decides what changed in it without trusting its git (ADR 0008). The Master's copy is the clone in `projects/<project>`.
+_Avoid_: worktree, checkout, workspace
+
+**Master's copy**:
+The Master's own clone of a Project, `projects/<project>`: the one place the Runner runs git outside a Box (through `git-safe.ts`), where it fetches `origin`, reads each Ticket's base and makes every Ticket's copy and red-on-base checkout from. No Box ever binds it.
+_Avoid_: main clone, upstream, origin (that is the remote)
 
 **Runner**:
 The script that starts Workers on Tickets, enforces concurrency, and records each outcome; it is not an agent.
 _Avoid_: supervisor, watcher, orchestrator
+
+**Guild login**:
+The login folder `<state>/agy-login` (the Home's private state, never committed), laid out like a HOME, where the Master signs agy in once with `HOME=<state>/agy-login AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy`. Each Worker and the Reviewer gets a read-only copy of its login files, and a missing or expired Guild login Blocks the Ticket (adapters/agy/FACTS.md [FT]).
+_Avoid_: agy login, keyring login
 
 **Adapter**:
 The harness-specific wiring (hook registration, skill install paths, and the launcher that starts one Worker in that harness) that lets one harness run the Home.
@@ -64,6 +76,14 @@ _Avoid_: task, issue, job
 One Worker's try at a Ticket, from its start to the Gate's answer; a Ticket gets a fixed number of Attempts, and a Verifier that could not run uses none of them up (it is run again instead).
 _Avoid_: retry, run, iteration
 
+**Attempt record**:
+One entry of an outcome line's `perAttempt`, for one Attempt started: its number, the tool calls its Worker made, how it ended (the Gate step that failed, the Verifier exit, held, hard stop, alarm, interrupted) and the seconds it took. The entries add up to the Ticket's turns.
+_Avoid_: attempt log, step record
+
+**Project setup**:
+The setup a new Ticket's copy gets before its Worker starts, and the red-on-base checkout before its Seam tests: the Project's own `./setup` at its root, run inside the Box (ADR 0008); with none, the private setup command in `state/projects` (the fallback); with neither, nothing. A failing or hung setup Blocks the Ticket.
+_Avoid_: setup command (that is the private fallback), install step
+
 **Turn budget**:
 How many tool calls one Worker may make in an Attempt: a warning at the soft limit, and at the hard stop every further call is refused and the Ticket is Blocked as too big, to be split into smaller Tickets.
 _Avoid_: step limit, quota
@@ -81,11 +101,15 @@ A Ticket that passed the Gate and the Reviewer and has an open PR with Evidence;
 _Avoid_: done, complete
 
 **Landed**:
-A Ready Ticket whose PR the Master has merged.
+A Ready Ticket whose PR the Master has merged; `guild today` notices it, marks the Ticket done in the Backlog and logs it (a follow-up Ticket on the same PR lands with it).
 _Avoid_: shipped, done
 
+**Follow-up Ticket**:
+A Ticket whose header says `continues: <ticket>`, naming a Ready Ticket: it works on that Ticket's pushed branch (same branch, from its pushed tip) and updates the same PR instead of opening another. The parent stays Ready; both land when the PR merges.
+_Avoid_: fix-up, second PR
+
 **Blocked**:
-A Ticket that needs the Master: it could not get passing Evidence within its Attempts or turn budget, or its Worker or Verifier could not be started or run, or the Home's machinery changed while it ran; it keeps its worktree, any failing Evidence, and a diagnosis.
+A Ticket that needs the Master: it could not get passing Evidence within its Attempts or turn budget, or its Worker or Verifier could not be started or run, or the Home's machinery changed while it ran; it keeps its copy, any failing Evidence, and a diagnosis.
 _Avoid_: failed, stuck
 
 ## Trust
@@ -119,7 +143,7 @@ A real front door in a Project's code (an API endpoint, a module's public functi
 _Avoid_: unit, test point
 
 **Found problem**:
-A problem a Worker noticed outside its Ticket and listed instead of fixing (ADR 0005); the Runner files each as a Request for the Master.
+A problem a Worker noticed outside its Ticket and listed instead of fixing (ADR 0005); the Runner files each as a Request for the Master, from the Ticket's last Attempt only, once each.
 _Avoid_: side fix, drive-by, TODO
 
 **Fingerprint alarm**:
@@ -137,3 +161,35 @@ _Avoid_: rule (when meaning written prose), guideline
 **Rail**:
 A restriction enforced by a hook or script rather than by written instructions.
 _Avoid_: rule, guideline
+
+**Server list**:
+The Project's `checks/servers.json` as it stands at the Ticket's base commit: the commands that start its app's servers, which only the Verifier may run; a Rail denies a Worker's shell command that starts one. A guard, not a sandbox.
+_Avoid_: blocklist, server config
+
+**Base standards**:
+The Home's short list of judgement rules every Project's Reviewer reads before the Project's own coding standards (`standards/base.md`).
+_Avoid_: style guide, rules (when meaning a Check)
+
+**Door**:
+Whether a Ticket's change can be walked back cheaply (two-way) or not (one-way: deleting, migrating, sending to the outside world); set in the Ticket, made only stricter by the Reviewer.
+_Avoid_: risk level, severity
+
+**PR summary**:
+The smallest picture of a change (a diff sketch, call tree, file tree or pseudocode) that the Builder ends its final message with, so the Reviewer and the Master can check it against the diff.
+_Avoid_: description, changelog
+
+**Must-fix**:
+A finding the Reviewer says blocks the Ticket for one review round: it goes to a fresh Builder as a list; the same Ticket with a must-fix in its last review is Blocked.
+_Avoid_: blocker, error
+
+**Review round**:
+One run of the Reviewer on a Ticket: round 1 after the Gate first passes, and, only after a must-fix, round 2 after the Gate passes again. Never a third.
+_Avoid_: pass, iteration
+
+**Merge Danger**:
+The part of the Reviewer's output that names the Ticket's Door, Blast radius, what could break and the one fact that makes the change safe; it is kept in the Ticket's records for the PR.
+_Avoid_: risk section, warnings
+
+**Blast radius**:
+How far the damage could spread if a change is wrong, written by the Reviewer in one word with what could break.
+_Avoid_: impact, scope

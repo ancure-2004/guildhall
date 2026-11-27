@@ -10,18 +10,24 @@
  */
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { judgeCheckout } from "./gate.ts";
+import { judgeChangedFiles } from "./gate.ts";
+import { changesBetween, copyChanges, type CopyChanges } from "./copy-changes.ts";
+import { newHome, type StepHomes } from "./runner-home.ts";
 import { findSwitchedOffChecks } from "./gate-switched-off.ts";
 import { judgeSeams, RED_STEP, type SeamStep } from "./gate-seams.ts";
+import { runBeforeRun } from "./gate-before.ts";
 import { bwrapBinary, BWRAP_MISSING, boxedCommand, gateBinds, type Bind } from "./sandbox.ts";
 import { appendLog, closeLog, openVerifyLog } from "./runner-state.ts";
-import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, type Exec } from "./runner-steps.ts";
+import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, reasonTail, type Exec } from "./runner-steps.ts";
 
 /** The step a scope or lint refusal fails an Attempt at. */
 export const SCOPE_STEP = "allowed files and lint";
 
 /** The step a suppression, skipped test or lint config change fails an Attempt at. */
 export const SWITCHED_OFF_STEP = "no switching checks off";
+
+/** The step an Attempt fails at when a Gate step rewrote the Ticket's files (a Seam test, lint or ./verify, which run with the copy writable). */
+export const TAMPER_STEP = "Gate steps changed files";
 
 /** The step a Verifier exit 1 fails an Attempt at. */
 export const VERIFIER_STEP = "Verifier";
@@ -32,25 +38,30 @@ export const SEAM_NOTE = "The Seam tests pass but the Verifier fails, so the bug
 /** A failed Attempt: the step it failed at, the reason in one line, the output of the command that failed when one ran, and a note for the report. */
 export type Failure = { step: string; reason: string; output?: string; note?: string };
 
-/** How the Gate ended one Attempt: passed, failed (the next Attempt follows), or Blocked the Ticket. */
-export type GateResult = { kind: "passed" } | { kind: "failed"; failure: Failure } | { kind: "blocked"; reason: string };
+/** How the Gate ended one Attempt: passed (with what it checked, `changes`, for delivery to compare the pushed branch with), failed (the next Attempt follows), or Blocked the Ticket. */
+export type GateResult = { kind: "passed"; changes?: CopyChanges } | { kind: "failed"; failure: Failure } | { kind: "blocked"; reason: string };
 
-/** What the Gate needs of one Attempt: the Ticket and its Project, its Role, the worktree, the base commit, the Attempt's Evidence and records folders, and its Seam tests and red-on-base. */
+/** What the Gate needs of one Attempt: the Ticket and its Project, its Role, the Ticket's copy, the base commit, the Attempt's Evidence and records folders, and its Seam tests and red-on-base. */
 export type GateInput = {
   ticket: string;
   project: string;
+  /** The Project's Master copy, the only place git runs outside the box (git-safe.ts) and where the base tree is read. */
+  projectDir: string;
+  /** Where the Ticket's boxed steps get a fresh HOME each, and their shared cache (runner-home.ts). */
+  homes: StepHomes;
+  /** The Project's lint command as the Runner read it at the base commit (runner-lint.ts); undefined when the base has none. */
+  lint: string[] | undefined;
   role: string;
-  worktree: string;
+  /** The Ticket's copy of the Project (a clone of its own, ticket 16). */
+  copy: string;
   base: string;
   evidence: string;
   records: string;
   seamTests: string[];
   redOnBase: boolean;
+  /** `visual: yes`: a base run of the Verifier keeps before screenshots after the branch passes (gate-before.ts). */
+  visual: boolean;
 };
-
-/** The Verifier's last lines a Blocked reason quotes, and how many characters it may take. */
-const REASON_LINES = 5;
-const REASON_CHARS = 300;
 
 /** The Gate report's Verifier output: its last lines, and at most this many characters (8 KB of ASCII). */
 const REPORT_LINES = 60;
@@ -61,22 +72,15 @@ function couldNotRun(e: Exec): boolean {
   return e.status !== 0 && e.status !== 1;
 }
 
-/** The last `count` non-empty lines of `text`, joined on one line; "no output" when there are none. */
-function lastLines(text: string, count: number): string {
-  const lines = text.split("\n").map((l) => l.trim()).filter((l) => l !== "");
-  if (lines.length === 0) return "no output";
-  return lines.slice(-count).join(" / ");
-}
-
-/** Run ./verify once in the worktree, inside bwrap with the Gate run's binds and the Evidence folder (the only step that may write it); its output streams to the Attempt's verify.log (a header, then a line with how it ended), and its exit code goes to `exits`. */
+/** Run ./verify once in the Ticket's copy, inside bwrap with the Gate run's binds and the Evidence folder (the only step that may write it); its output streams to the Attempt's verify.log (a header, then a line with how it ended), and its exit code goes to `exits`. */
 async function verify(input: GateInput, binds: Bind[], exits: number[], runNumber: number): Promise<Exec> {
   const log = openVerifyLog(input.evidence, runNumber);
-  const boxed = boxedCommand([join(input.worktree, "verify")], [...binds, { source: input.evidence }], input.worktree, {
+  const boxed = boxedCommand([join(input.copy, "verify")], [...binds, { source: input.evidence }], input.copy, {
     ...inheritedEnv(),
     VERIFY_BASE: input.base,
     VERIFY_EVIDENCE_DIR: `${input.evidence}/`,
-  });
-  const e = await exec(boxed.file, boxed.args, input.worktree, boxed.env, { log: (text) => appendLog(log, text), detached: true, timeoutMs: gateStepTimeoutMs() });
+  }, { home: newHome(input.homes), cache: input.homes.cache });
+  const e = await exec(boxed.file, boxed.args, input.copy, boxed.env, { log: (text) => appendLog(log, text), detached: true, timeoutMs: gateStepTimeoutMs() });
   closeLog(log, `\n== Verifier run ${runNumber} (${howItEnded(e)}) ==\n`);
   exits.push(e.status ?? -1);
   return e;
@@ -88,29 +92,47 @@ async function verify(input: GateInput, binds: Bind[], exits: number[], runNumbe
  * the Verifier queue and resolves with its release, taken before any step that runs Project code.
  */
 export async function runGate(input: GateInput, exits: number[], say: (line: string) => void, waitForVerifier: () => Promise<() => void>): Promise<GateResult> {
-  const verdict = judgeCheckout({ ticket: input.ticket, role: input.role, projectDir: input.worktree, base: input.base });
+  if (input.lint !== undefined && bwrapBinary() === undefined) return { kind: "blocked", reason: BWRAP_MISSING };
+  const binds = gateBinds(input.copy, input.records);
+  const lint = input.lint === undefined ? "none" : { command: input.lint, box: { binds, home: newHome(input.homes), cache: input.homes.cache } };
+  const changes = copyChanges(input.projectDir, input.copy, input.base);
+  if (changes === undefined) return { kind: "blocked", reason: `the Gate could not list what the Worker changed in ${input.copy} since ${input.base}; nothing passes` };
+  const verdict = judgeChangedFiles({ ticket: input.ticket, role: input.role, projectDir: input.copy, base: input.base, lint }, input.copy, changes.files);
   if (verdict.status === "not checked") return { kind: "blocked", reason: verdict.reason };
   if (verdict.status === "refused") return { kind: "failed", failure: { step: SCOPE_STEP, reason: verdict.reason } };
-  const switched = findSwitchedOffChecks(input.worktree, input.base, input.role);
+  const switched = findSwitchedOffChecks(changes, input.role);
   if (switched !== undefined) return { kind: "failed", failure: { step: SWITCHED_OFF_STEP, reason: switched } };
 
   const release = await waitForVerifier();
   try {
-    return await projectSteps(input, exits, say);
+    const result = await projectSteps(input, changes.files, binds, exits, say);
+    return result.kind === "passed" ? unchangedSince(input, changes) : result;
   } finally {
     release();
   }
 }
 
+/**
+ * A passing Attempt, once more: the Ticket's copy was writable for the lint, the Seam tests and ./verify, so what the Gate judged
+ * first may have been rewritten since (a Seam test turning ./verify into `exit 0`, a file outside the Role). The copy is read
+ * again after the last step; any path whose fingerprint differs fails the Attempt.
+ */
+function unchangedSince(input: GateInput, before: CopyChanges): GateResult {
+  const after = copyChanges(input.projectDir, input.copy, input.base);
+  if (after === undefined) return { kind: "blocked", reason: `the Gate could not list what the Worker changed in ${input.copy} after its last step; nothing passes` };
+  const moved = changesBetween(before, after);
+  if (moved.length === 0) return { kind: "passed", changes: before };
+  return { kind: "failed", failure: { step: TAMPER_STEP, reason: `a Gate step changed the Ticket's files: ${moved.slice(0, 10).join(", ")}${moved.length > 10 ? `, and ${moved.length - 10} more` : ""}` } };
+}
+
 /** The steps that run Project code, held inside the Verifier queue, each inside bwrap: the Seam steps, then ./verify. */
-async function projectSteps(input: GateInput, exits: number[], say: (line: string) => void): Promise<GateResult> {
+async function projectSteps(input: GateInput, changed: string[], binds: Bind[], exits: number[], say: (line: string) => void): Promise<GateResult> {
   if (bwrapBinary() === undefined) return { kind: "blocked", reason: BWRAP_MISSING };
   mkdirSync(input.evidence, { recursive: true });
-  const binds = gateBinds(input.worktree, input.records);
-  const seams: SeamStep = await judgeSeams({ project: input.project, worktree: input.worktree, base: input.base, records: input.records, binds, seamTests: input.seamTests, redOnBase: input.redOnBase });
+  const seams: SeamStep = await judgeSeams({ project: input.project, master: input.projectDir, copy: input.copy, base: input.base, changed, records: input.records, homes: input.homes, binds, seamTests: input.seamTests, redOnBase: input.redOnBase });
   if (seams.status === "blocked") return { kind: "blocked", reason: seams.reason };
   if (seams.status === "failed") return { kind: "failed", failure: { step: seams.step, reason: seams.reason, output: seams.output } };
-  if (!existsSync(join(input.worktree, "verify"))) return { kind: "blocked", reason: "the Project has no ./verify" };
+  if (!existsSync(join(input.copy, "verify"))) return { kind: "blocked", reason: "the Project has no ./verify" };
 
   let result = await verify(input, binds, exits, 1);
   say(`Verifier ${howItEnded(result)}${couldNotRun(result) ? ", re-running once" : ""}`);
@@ -118,10 +140,13 @@ async function projectSteps(input: GateInput, exits: number[], say: (line: strin
     result = await verify(input, binds, exits, 2);
     say(`Verifier ${howItEnded(result)}`);
     if (couldNotRun(result)) {
-      return { kind: "blocked", reason: `the Verifier could not run twice [${howItEnded(result)}]: ${lastLines(result.output, REASON_LINES).slice(0, REASON_CHARS)}` };
+      return { kind: "blocked", reason: `the Verifier could not run twice [${howItEnded(result)}]: ${reasonTail(result.output)}` };
     }
   }
-  if (result.status === 0) return { kind: "passed" };
+  if (result.status === 0) {
+    if (input.visual) await runBeforeRun({ project: input.project, master: input.projectDir, base: input.base, evidence: input.evidence, records: input.records, homes: input.homes, say });
+    return { kind: "passed" };
+  }
   const failure: Failure = { step: VERIFIER_STEP, reason: howItEnded(result), output: result.output };
   if (verifierFailedAfterSeams(failure, input.seamTests)) failure.note = SEAM_NOTE;
   return { kind: "failed", failure };

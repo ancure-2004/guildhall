@@ -1,0 +1,158 @@
+/**
+ * The git side of delivery (day-4 ticket 10; ticket 16's rules). The Runner never runs git in a Ticket's copy once boxed code has
+ * touched it, so the branch reaches the Master's copy as a bundle made INSIDE the Box:
+ * - bundleTip: `git bundle create` runs boxed in the copy (copy and one fresh delivery folder writable, throwaway HOME, the Gate
+ *   step timeout) and writes the branch's commits past the base into that folder; the file must be a regular file under BUNDLE_CAP;
+ * - fetchBundle: in the Master's copy, through git-safe.ts, `git bundle verify` and a fetch of the bundle into a scratch ref (fsck on,
+ *   refspec on the command line); the history must be a straight line from the base (no merge or root commit);
+ * - entriesBetween, blobBytes, commitObjects: what the checks in delivery-scan.ts read, all from the Master's copy;
+ * - pushTip: the Master's copy pushes the tip to the `origin` URL it holds, with the login from the Home (`gh auth git-credential`).
+ */
+import { spawnSync } from "node:child_process";
+import { lstatSync } from "node:fs";
+import { join } from "node:path";
+import { safeGitCommand, gitSync, trustedGitDir } from "./git-safe.ts";
+import { isSafeRefPart } from "./ref-names.ts";
+import { MAX_GIT_OUTPUT } from "./neutral-repo.ts";
+import { newHome, type StepHomes } from "./runner-home.ts";
+import { makeDeliveryFolder, removeRunnerPath, removeDeliveryLeftovers } from "./runner-state.ts";
+import { BWRAP_MISSING, boxedCommand, bwrapBinary, projectBinds } from "./sandbox.ts";
+import { tailOrWithheld } from "./private-words.ts";
+import { exec, gateStepTimeoutMs, gitIn, howItEnded, inheritedEnv, reasonTail } from "./runner-steps.ts";
+
+/** The last lines of a program's output for a Block reason, withheld when they name a private word. */
+export const safeTail = (output: string): string => tailOrWithheld(output, reasonTail(output));
+
+/** How long the fetch and the push may take: 5 minutes each. */
+const GIT_TIMEOUT_MS = 5 * 60_000;
+
+/** The biggest bundle taken from a Ticket's copy (200 MB); a bigger branch Blocks. */
+export const BUNDLE_CAP = 200 * 1024 * 1024;
+
+/** The most commits a branch may hold (the Runner makes git calls per commit); more Blocks: split the Ticket. */
+export const MAX_COMMITS = 100;
+
+/** The first line of the only bundle format taken. */
+const BUNDLE_HEADER = "# v2 git bundle\n";
+
+/** One path a commit changes from its parent: status letter (A, M, D, T ...), new mode and blob id. */
+export type TipEntry = { status: string; mode: string; id: string; path: string };
+
+/** The scratch ref a fetched tip is held under in the Master's copy. */
+const scratch = (ticket: string): string => `refs/guild-delivery/${ticket}`;
+
+/** The branch's bundle, made inside the Box: its file and the folder to remove after, or why not. */
+export async function bundleTip(copy: string, ticket: string, base: string, records: string, homes: StepHomes, branchId = ticket): Promise<{ file: string; folder: string } | { error: string }> {
+  for (const id of [ticket, branchId]) if (!isSafeRefPart(id)) return { error: `the Ticket id ${id} cannot be used in a branch name` };
+  if (bwrapBinary() === undefined) return { error: BWRAP_MISSING };
+  removeDeliveryLeftovers(records);
+  const folder = makeDeliveryFolder(records);
+  const file = join(folder, "delivery.bundle");
+  const boxed = boxedCommand(["git", "bundle", "create", "--quiet", file, `refs/heads/guild/${branchId}`, `^${base}`], [...projectBinds(copy), { source: folder }], copy, inheritedEnv(), { home: newHome(homes), cache: homes.cache });
+  const e = await exec(boxed.file, boxed.args, copy, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs(), stopGroupOnExit: true });
+  const failed = (why: string): { error: string } => {
+    removeRunnerPath(folder);
+    return { error: why };
+  };
+  if (e.status !== 0 || e.error !== undefined) return failed(`the branch could not be bundled in the Box (${howItEnded(e)}): ${safeTail(e.output)}`);
+  const stat = lstatSync(file, { throwIfNoEntry: false });
+  if (stat === undefined || !stat.isFile()) return failed("the Box left no bundle file");
+  if (stat.size > BUNDLE_CAP) return failed(`the branch is ${Math.round(stat.size / 1024 / 1024)} MB, over the ${BUNDLE_CAP / 1024 / 1024} MB limit for a PR`);
+  return { file, folder };
+}
+
+/** The commits `base..tip`, oldest first, as `[id, parent]`; undefined when git fails. A merge or root commit comes back with `parent: undefined`. */
+function commitChain(master: string, base: string, tip: string): Array<[string, string | undefined]> | undefined {
+  const r = gitSync(master, trustedGitDir(master), ["rev-list", "--parents", "--reverse", `${base}..${tip}`]);
+  if (r.status !== 0) return undefined;
+  return r.stdout.split("\n").filter(Boolean).map((line) => {
+    const [id, ...parents] = line.split(" ");
+    return [id, parents.length === 1 ? parents[0] : undefined];
+  });
+}
+
+/** Verify the bundle and fetch its branch into a scratch ref of the Master's copy; the tip, or why not. The history must be a straight line from the base. */
+export async function fetchBundle(master: string, file: string, ticket: string, base: string, branchId = ticket): Promise<{ tip: string; commits: Array<[string, string]> } | { error: string }> {
+  const trusted = trustedGitDir(master);
+  const head = await exec("head", ["-c", String(BUNDLE_HEADER.length), file], master, inheritedEnv(), { timeoutMs: 30_000 });
+  if (head.output !== BUNDLE_HEADER) return { error: "the branch's bundle is not a v2 git bundle, so it is not read" };
+  const verified = await gitIn(master, trusted, ["bundle", "verify", "--quiet", "--", file], { timeoutMs: GIT_TIMEOUT_MS });
+  if (verified.status !== 0 || verified.error !== undefined) return { error: `the branch's bundle did not verify: ${safeTail(verified.output || howItEnded(verified))}` };
+  const fetched = await gitIn(master, trusted, ["-c", "fetch.fsckObjects=true", "-c", "transfer.fsckObjects=true", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--", file, `+refs/heads/guild/${branchId}:${scratch(ticket)}`], { timeoutMs: GIT_TIMEOUT_MS });
+  if (fetched.status !== 0 || fetched.error !== undefined) return { error: `could not fetch the Ticket's branch from its bundle: ${safeTail(fetched.output || howItEnded(fetched))}` };
+  const tip = gitSync(master, trusted, ["rev-parse", "--verify", "--quiet", `${scratch(ticket)}^{commit}`]).stdout.trim();
+  if (tip === "") return { error: "the Ticket's branch has no commit" };
+  if (tip === base) return { error: "the Ticket's branch has no commit past the base, so there is nothing to deliver" };
+  const chain = commitChain(master, base, tip);
+  if (chain === undefined) return { error: "the branch's commits could not be listed" };
+  if (chain.length > MAX_COMMITS) return { error: `the branch has ${chain.length} commits, over the ${MAX_COMMITS} a PR may hold: split the Ticket` };
+  const parents = new Map(chain);
+  const straight = chain.every(([, parent]) => parent !== undefined);
+  let at = tip;
+  let steps = 0;
+  while (straight && at !== base && parents.get(at) !== undefined && steps <= chain.length) {
+    at = parents.get(at) ?? base;
+    steps += 1;
+  }
+  if (!straight || at !== base || steps !== chain.length) return { error: "the branch is not a straight line of commits from the base (a merge or an unrelated commit is in it), so nothing is pushed" };
+  return { tip, commits: chain as Array<[string, string]> };
+}
+
+/** Drop the scratch ref and the delivery folder (the fetched objects stay in the Master's copy until git collects them). */
+export function dropTip(master: string, ticket: string, folder: string): void {
+  gitSync(master, trustedGitDir(master), ["update-ref", "-d", scratch(ticket)]);
+  removeRunnerPath(folder);
+}
+
+/** Every path `commit` changes from `parent` (`diff-tree -r --raw -z`, no renames), or undefined when git fails. */
+export function entriesBetween(master: string, parent: string, commit: string): TipEntry[] | undefined {
+  const r = gitSync(master, trustedGitDir(master), ["diff-tree", "-r", "--raw", "-z", "--no-renames", "--no-ext-diff", parent, commit], MAX_GIT_OUTPUT);
+  if (r.status !== 0) return undefined;
+  const parts = r.stdout.split("\0");
+  const entries: TipEntry[] = [];
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const meta = /^:(\d+) (\d+) ([0-9a-f]+) ([0-9a-f]+) (\S+)$/.exec(parts[i]);
+    if (meta === null) return undefined;
+    entries.push({ status: meta[5][0], mode: meta[2], id: meta[4], path: parts[i + 1] });
+  }
+  return entries;
+}
+
+/** The raw bytes of one blob; undefined when git cannot read it or it is over `cap`. */
+export function blobBytes(master: string, id: string, cap: number): Buffer | undefined {
+  return blobBytesOf(master, ["cat-file", "blob", id], cap);
+}
+
+/** The raw stdout of one read-only git call in the Master's copy, at most `cap` bytes; undefined when git fails. */
+function blobBytesOf(master: string, args: string[], cap = MAX_GIT_OUTPUT): Buffer | undefined {
+  const command = safeGitCommand(master, trustedGitDir(master), args);
+  if ("refused" in command) return undefined;
+  const r = spawnSync(command.file, command.args, { cwd: master, env: command.env, maxBuffer: cap, timeout: 120_000, killSignal: "SIGKILL" });
+  return r.status === 0 ? r.stdout : undefined;
+}
+
+/** The whole raw commit object of each commit past the base (every header, signature and encoding line, and the message), as `[short id, bytes]` pairs, or undefined when git fails. */
+export function commitObjects(master: string, commits: Array<[string, string]>): Array<[string, Buffer]> | undefined {
+  const objects: Array<[string, Buffer]> = [];
+  for (const [id] of commits) {
+    const raw = blobBytesOf(master, ["cat-file", "commit", id]);
+    if (raw === undefined) return undefined;
+    objects.push([id.slice(0, 8), raw]);
+  }
+  return objects;
+}
+
+/** The Master's copy's `origin` URL, or undefined when it has none. */
+export function originUrl(master: string): string | undefined {
+  const r = gitSync(master, trustedGitDir(master), ["config", "--get", "remote.origin.url"]);
+  const url = r.stdout.trim();
+  return r.status === 0 && url !== "" ? url : undefined;
+}
+
+/** Push the tip to `url` as `refs/heads/guild/<branchId>` (the Ticket's own id, or the parent's for a follow-up; never forced), from the Master's copy, with the login from the Home; the reason it failed, or undefined. */
+export async function pushTip(master: string, url: string, tip: string, branchId: string, followUp = false): Promise<string | undefined> {
+  const r = await gitIn(master, trustedGitDir(master), ["-c", "credential.helper=!gh auth git-credential", "push", "--quiet", "--no-verify", "--no-recurse-submodules", "--", url, `${tip}:refs/heads/guild/${branchId}`], { timeoutMs: GIT_TIMEOUT_MS });
+  if (r.status === 0 && r.error === undefined) return undefined;
+  if (followUp && /rejected|non-fast-forward|fetch first/.test(r.output)) return `the push was rejected: another follow-up or a person pushed to guild/${branchId} first, so nothing was changed; check the branch by hand`;
+  return `the push failed: ${safeTail(r.output || howItEnded(r))}`;
+}

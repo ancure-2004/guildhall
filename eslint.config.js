@@ -34,8 +34,9 @@ const FILE_OWNERS = {
   "guild/src/hook/lint-notes.ts": "state/lint-notes/",
   "guild/src/hook/index.ts": "GUILD_HOOK_LOG",
   "guild/src/turn-budget.ts": "turns.log, turn-stop and turn-warned in a Worker's GUILD_STATE",
-  "guild/src/runner-state.ts": "state/runner.json, state/outcomes.jsonl, state/verifier-queue.json, runs/<ticket>/attempt-N/worker.log and gate-report.md and the red-on-base base-checkout, evidence/<ticket>/attempt-N/verify.log",
-  "guild/src/git-guard.ts": "<Project>/.git/hooks, made empty before a box binds it read-only",
+  "guild/src/runner-state.ts": "state/runner.json, state/outcomes.jsonl, state/verifier-queue.json, runs/<ticket>/attempt-N/worker.log, gate-report.md and must-fix.md, runs/<ticket>/review-<n>/worker.log, diff.patch, pr-summary.md, baseline.json and template.md, runs/<ticket>/review.json, runs/<ticket>/pr-body.md, the throwaway delivery folder holding the branch bundle (removed), a delivered Ticket's copy (removed), and the red-on-base base checkouts (runs/<ticket>/base-attempt-<n>), evidence/<ticket>/attempt-N/verify.log",
+  "guild/src/neutral-repo.ts": "the Gate's throwaway repo (a temp folder holding the base's .gitignore files, or two files to diff), removed when its step ends",
+  "guild/src/runner-home.ts": "<state>/runs/<ticket>/homes and cache, the Ticket's throwaway HOMEs and shared package cache for boxed steps",
   "adapters/install-log.ts": "harness config through InstallLog",
   "adapters/agy/agy-state.ts": "the throwaway agy state folder, <attempt>/gemini (a copy of the agy parts of ~/.gemini)",
 };
@@ -106,6 +107,25 @@ const docCommentsOnly = {
   },
 };
 
+/**
+ * A test declares its tests and starts its processes through the harness (ADR 0006, examples: checks/harness-only-rule.test.ts):
+ * the harness's test sets the time limit and sweeps stray processes, and startProcess and runSync tag every process.
+ * processes.ts is where node:test and node:child_process are wrapped.
+ */
+const harnessOnlyMessage =
+  "Tests go through the harness (ADR 0006): import test, startProcess and runSync from ./harness.ts, not node:test or node:child_process. " +
+  "Its test sets the time limit and stops stray processes; startProcess and runSync tag every process they start.";
+const harnessOnlyRule = [
+  "error",
+  {
+    paths: [
+      { name: "node:test", importNames: ["test"], message: harnessOnlyMessage },
+      { name: "node:child_process", message: harnessOnlyMessage },
+      { name: "child_process", message: harnessOnlyMessage },
+    ],
+  },
+];
+
 /** node:test runs top-level tests itself; their returned promise is meant to be dropped. */
 const floatingPromisesRule = [
   "error",
@@ -141,7 +161,7 @@ export default defineConfig(
   },
   {
     files: ["guild/test/**/*.ts"],
-    ignores: ["guild/test/harness.ts", "guild/test/fixtures/**"],
-    rules: { "no-restricted-imports": seamRule },
+    ignores: ["guild/test/harness.ts", "guild/test/processes.ts", "guild/test/fixtures/**"],
+    rules: { "no-restricted-imports": ["error", { patterns: seamRule[1].patterns, paths: harnessOnlyRule[1].paths }] },
   },
 );

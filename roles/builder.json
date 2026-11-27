@@ -11,6 +11,8 @@
     { "glob": "**/sgconfig.yml", "reason": "ast-grep config is a Check; only a Check-maker Ticket may change it" },
     { "glob": "checks/**", "reason": "Check rules and allowed lists belong to Check-maker Tickets; fix the code instead" },
     { "glob": "verifier/**", "reason": "the Verifier judges your work; only a Verifier-keeper Ticket may change it" },
-    { "glob": "**/skills/verify-*/**", "reason": "the Verifier judges your work; only a Verifier-keeper Ticket may change it" }
+    { "glob": "**/skills/verify-*/**", "reason": "the Verifier judges your work; only a Verifier-keeper Ticket may change it" },
+    { "glob": "verify", "reason": "the Project's root ./verify is the Verifier's entry; only a Verifier-keeper Ticket may change it" },
+    { "glob": "setup", "reason": "the Project's root ./setup runs before every Worker and Seam test; only the Master may change it" }
   ]
 }

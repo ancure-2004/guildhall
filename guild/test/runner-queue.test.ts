@@ -1,9 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { GUILD_BIN, runGuild, tempDir } from "./harness.ts";
+import { startProcess, test, GUILD_BIN, runGuild, tempDir } from "./harness.ts";
 import { outcomes, passingChange, queue, runner, setup, tasksAxi, today, workerChanges } from "./runner-setup.ts";
 
 test("a Ticket left in flight by a stopped Runner is Blocked with that reason, and its outcome is written", async () => {
@@ -13,7 +11,7 @@ test("a Ticket left in flight by a stopped Runner is Blocked with that reason, a
 
   const r = await runGuild(["run"], { env: t.env });
   assert.equal(r.code, 0, r.stderr);
-  const reason = "the Runner stopped while this Ticket was in flight; its worktree and branch are kept";
+  const reason = "the Runner stopped while this Ticket was in flight; its copy and branch are kept";
   assert.match(r.stdout, new RegExp(`H-02: blocked - ${reason}`));
   const board = await today(t.env, "herald");
   assert.match(board.section, /blocked +ticket +H-02/);
@@ -71,7 +69,7 @@ test("a Ticket queued while the Runner works another is picked up, and both end 
   const t = setup();
   await queue(t, "H-02");
   const file3 = join(t.state, "tickets", "herald", "H-03.md");
-  writeFileSync(file3, `---\nproject: herald\nrole: builder\nplaybook: feature\nmodel: gemini-3.8-flash-low\nred-on-base: no\n---\n# H-03: Second\nfree text\n`);
+  writeFileSync(file3, `---\nproject: herald\nrole: builder\nplaybook: feature\nmodel: gemini-3.8-flash-low\ndoor: two-way\nred-on-base: no\n---\n# H-03: Second\nfree text\n`);
   workerChanges(t, passingChange);
   t.env.STUB_QUEUE_FOR = "H-02";
   t.env.STUB_QUEUE_CMD = `GUILD_STATE=${t.state} GUILD_BACKLOG=${t.env.GUILD_BACKLOG} ${process.execPath} ${GUILD_BIN} ticket add ${file3}`;
@@ -89,7 +87,7 @@ test("a Ticket queued while the Runner works another is picked up, and both end 
 test("guild today does not count a pid that is alive but is not a guild process", async () => {
   const t = setup();
   mkdirSync(t.state, { recursive: true });
-  const sleeper = spawn("sleep", ["30"]);
+  const sleeper = startProcess("sleep", ["30"]);
   try {
     writeFileSync(join(t.state, "runner.json"), JSON.stringify({ pid: sleeper.pid, startedAt: "2026-11-25T00:00:00.000Z", inFlight: ["H-02"] }));
     const r = await runGuild(["today"], { env: t.env });

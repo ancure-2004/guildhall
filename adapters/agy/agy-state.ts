@@ -2,10 +2,12 @@
  * The throwaway agy state folder of one Worker (day-3 ticket 11; adapters/agy/FACTS.md [BW]): a copy of the parts of
  * ~/.gemini agy needs to start (config, and antigravity-cli's bin, settings.json and installation_id), bound writable
  * at ~/.gemini inside the box, so the project file --new-project writes lands in the copy. The old conversations stay
- * out. This module is the one writer of that copy (eslint.config.js FILE_OWNERS).
+ * out. The Guild login files (login.ts) are copied the same way into the Worker's own login copy. This module is the one
+ * writer of those copies (eslint.config.js FILE_OWNERS).
  */
-import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { LOGIN_SCOPE, LOGIN_TOKEN } from "./login.ts";
 
 /** What agy needs from ~/.gemini: the config folder and these antigravity-cli entries. */
 const CONFIG = "config";
@@ -24,7 +26,20 @@ export function makeAgyState(userGemini: string, dir: string): void {
   }
 }
 
-/** Delete the throwaway copy, with the project file --new-project wrote into it. */
-export function removeAgyState(dir: string): void {
-  rmSync(dir, { recursive: true, force: true });
+/** The folders of one Worker's throwaway copies under its records folder: the agy state and the login copy. */
+const COPIES = ["gemini", "agy-login"];
+
+/** Copy the Guild login files present in `login` (the token, and the scope file when there is one) into `loginCopy`, at the same paths; nothing else of the login folder, and never a symlink or other non-regular file (it would bind its target into the box). */
+export function makeLoginState(login: string, loginCopy: string): void {
+  for (const file of [LOGIN_TOKEN, LOGIN_SCOPE]) {
+    const source = join(login, file);
+    if (!existsSync(source) || !lstatSync(source).isFile()) continue;
+    mkdirSync(join(loginCopy, file, ".."), { recursive: true });
+    cpSync(source, join(loginCopy, file));
+  }
+}
+
+/** Delete one Worker's throwaway copies under `records` (the agy state, with the project file --new-project wrote into it, and the login copy); the Runner calls it too, so a killed Adapter leaves no token behind for the Gate's boxes. */
+export function removeAgyCopies(records: string): void {
+  for (const copy of COPIES) rmSync(join(records, copy), { recursive: true, force: true });
 }

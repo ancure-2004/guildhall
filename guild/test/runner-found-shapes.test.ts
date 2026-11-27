@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test } from "./harness.ts";
 import assert from "node:assert/strict";
 import { finalMessage, notified, passingChange, queue, runner, setup, today, workerChanges } from "./runner-setup.ts";
 

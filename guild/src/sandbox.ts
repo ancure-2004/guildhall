@@ -1,33 +1,40 @@
 /**
- * The one place that builds a bwrap call (ADR 0008; day-3 ticket 11). A Worker (adapters/agy/worker.ts) and each
- * Gate step that runs Project code (gate-seams.ts, runner-gate.ts) start their program through here, so the rules
- * cannot drift. The root is read-only and /tmp a fresh tmpfs; then the private paths are hidden (the user's ~/.ssh,
- * ~/.gnupg, ~/.aws and the like as empty tmpfs folders, ~/.netrc and ~/.git-credentials as /dev/null; the Home's
- * backlog, cards, state, evidence and projects as tmpfs, its ABOUT_ME.md, .env and .private-words as /dev/null); then
- * the binds: only the listed ones are writable, and a Ticket file or Gate report is read-only, bound after. The
- * Home is $GUILD_BOX_HOME when set (the tests' temp Home), else HOME_ROOT. The box's environment drops secrets
- * (boxEnv). A Project's git common dir is bound writable (commits are written there), but its hooks, config and
- * info, and each worktree's config.worktree, are bound read-only on top of it: git runs or obeys them outside the
- * box. The hooks folder is made empty first (git-guard.ts). The network stays on. The binary is $GUILD_BWRAP, else
- * `bwrap` on PATH. This module writes nothing itself.
+ * The one place that builds a bwrap call (ADR 0008; day-3 ticket 11, day-4 ticket 14). A Worker (adapters/agy/worker.ts)
+ * and each Gate step that runs Project code (gate-seams.ts, runner-gate.ts, runner-steps.ts) start their program through
+ * here, so the rules cannot drift. The box has its own PID namespace; the root is read-only and /tmp a fresh tmpfs; then
+ * the host's session and daemon sockets are hidden (/run/user/<uid>, the docker and system D-Bus sockets); then the private
+ * paths (the user's ~/.ssh, ~/.gnupg, credentials, other agents' state and shell histories as empty tmpfs folders or
+ * /dev/null; the Home's backlog, cards, state, evidence and projects as tmpfs, its ABOUT_ME.md, .env and .private-words as
+ * /dev/null); for a Gate step the whole real $HOME is a tmpfs and HOME is a throwaway folder on disk (`home`); then the
+ * binds in the order given, each writable unless marked read-only. Of a Project only the Ticket's own copy, a full clone
+ * that shares no file with the Master's copy, is bound (projectBinds), so a box cannot write anything else of it.
+ * The Home is $GUILD_BOX_HOME when set (the tests' temp Home), else HOME_ROOT. The box's environment drops secrets
+ * (boxEnv). The network stays on. The binary is $GUILD_BWRAP, else `bwrap` on PATH. This module writes nothing itself.
  */
-import { spawnSync } from "node:child_process";
-import { accessSync, constants, existsSync, readdirSync } from "node:fs";
+import { accessSync, constants, existsSync, realpathSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { ensureHooksFolder } from "./git-guard.ts";
 import { HOME_ROOT } from "./home-root.ts";
 
-/** A folder or file bound inside the box at the same path, or at `target` when it is given; `gitCommon` marks a Project's git common dir (its read-only guards follow it); `readOnly` binds it read-only, after the writable binds. */
-export type Bind = { source: string; target?: string; gitCommon?: boolean; readOnly?: boolean };
+/** A folder or file bound inside the box at the same path, or at `target` when it is given, writable unless `readOnly`. Binds are applied in the order given, so a later one wins over an earlier one beneath it. */
+export type Bind = { source: string; target?: string; readOnly?: boolean };
 
 /** The reason a sandboxed step blocks when bwrap cannot be found. */
 export const BWRAP_MISSING = "bwrap is not installed";
 
 /** The user's folders under $HOME that the box hides as empty tmpfs folders when they exist. */
-const USER_DIRS = [".ssh", ".gnupg", ".aws", ".config/gh", ".docker", ".kube"];
+const USER_DIRS = [
+  ".ssh", ".gnupg", ".aws", ".azure", ".config/gcloud", ".config/gh", ".docker", ".kube", ".gemini", ".config/antigravity",
+  ".claude", ".copilot", ".pi", ".codex", ".cursor", ".mozilla", ".config/google-chrome", ".config/chromium", ".config/BraveSoftware", ".local/share/keyrings",
+];
 
 /** The user's files under $HOME that the box hides with /dev/null when they exist. */
-const USER_FILES = [".netrc", ".git-credentials"];
+const USER_FILES = [
+  ".netrc", ".git-credentials", ".npmrc", ".pypirc", ".cargo/credentials", ".cargo/credentials.toml", ".claude.json",
+  ".bash_history", ".zsh_history", ".python_history", ".node_repl_history", ".lesshst", ".wget-hsts",
+];
+
+/** Host sockets that reach the user's session or a daemon outside the box: the docker sockets and the system D-Bus, hidden with /dev/null when they exist. */
+const SOCKET_FILES = ["/var/run/docker.sock", "/run/docker.sock", "/run/dbus/system_bus_socket"];
 
 /** The Home's folders the box hides as tmpfs when they exist: the Backlog, cards, state, Evidence and Projects. */
 const HOME_DIRS = ["backlog", "cards", "state", "evidence", "projects"];
@@ -36,10 +43,13 @@ const HOME_DIRS = ["backlog", "cards", "state", "evidence", "projects"];
 const HOME_FILES = ["ABOUT_ME.md", ".env", ".private-words"];
 
 /** Environment names that are secrets or agent sockets: the box never gets them (boxEnv). */
-const SECRET_NAME = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_KEY|PRIVATE_KEY|ACCESS_KEY/i;
+const SECRET_NAME = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_KEY|PRIVATE_KEY|ACCESS_KEY|(^|_)(KEY|DSN)($|_)|DATABASE_URL|CONNECTION_STRING|(^|_)(PAT|COOKIE|SESSION)$|^npm_config_.*auth/i;
 
 /** Environment name prefixes of cloud and forge credentials. */
 const SECRET_PREFIX = /^(AWS_|GH_|GITHUB_)/i;
+
+/** Names that match SECRET_NAME but are no secret: agy's switch that keeps its login in a file (day-4 ticket 17; the name says TOKEN, its value is a flag). */
+const SECRET_NAME_EXCEPT = new Set(["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"]);
 
 /** Environment names of agent and keyring sockets, and the GnuPG home. */
 const SECRET_EXACT = new Set(["SSH_AUTH_SOCK", "SSH_AGENT_PID", "GPG_AGENT_INFO", "GNUPGHOME"]);
@@ -69,31 +79,12 @@ export function bwrapBinary(): string | undefined {
   return onPath("bwrap");
 }
 
-/** The Project's git common dir, where a worktree's commits are written (absolute), or undefined when `dir` is no git checkout. */
-export function gitCommonDir(dir: string): string | undefined {
-  const r = spawnSync("git", ["-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" });
-  return r.status === 0 ? r.stdout.trim() : undefined;
-}
-
-/** The paths under a git common dir that stay read-only in the box: its hooks, config and info that exist, and each worktree's config.worktree that exists. */
-export function gitGuardPaths(common: string): string[] {
-  const paths = ["hooks", "config", "info"].map((name) => join(common, name)).filter((path) => existsSync(path));
-  const worktrees = join(common, "worktrees");
-  for (const name of existsSync(worktrees) ? readdirSync(worktrees) : []) {
-    const file = join(worktrees, name, "config.worktree");
-    if (existsSync(file)) paths.push(file);
-  }
-  return paths;
-}
-
-/** The writable bind of a Project's git common dir: its hooks folder made first, then marked so the box adds the read-only guards. */
-export function gitCommonBind(common: string): Bind {
-  ensureHooksFolder(common);
-  return { source: common, gitCommon: true };
-}
-
-/** The options every box starts with: the whole root read-only, /dev and /proc, and a fresh /tmp (ADR 0008). */
-export const BOX_BASE = ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"];
+/**
+ * The options every box starts with: its own PID namespace (so every process the step started, in any session or group, ends
+ * with the step: bwrap's first process is the namespace's init), the whole root read-only, /dev, a /proc of that namespace,
+ * and a fresh /tmp (ADR 0008).
+ */
+export const BOX_BASE = ["--unshare-pid", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"];
 
 /** The box's Home: $GUILD_BOX_HOME when set (a test's temp Home), else the Home repo root. */
 export function boxHome(): string {
@@ -115,33 +106,73 @@ export function maskOptions(userHome: string, home: string): string[] {
   return args;
 }
 
-/** The bwrap options for a box: the base, the masks, each writable bind (with a git common dir's read-only guards right after it), then the read-only binds, the working folder, and die with the parent. */
-export function boxOptions(binds: Bind[], cwd: string): string[] {
-  const args = [...BOX_BASE, ...maskOptions(process.env.HOME ?? "", boxHome())];
-  for (const bind of binds.filter((b) => b.readOnly !== true)) {
-    args.push("--bind", bind.source, bind.target ?? bind.source);
-    if (bind.gitCommon === true) for (const path of gitGuardPaths(bind.source)) args.push("--ro-bind", path, path);
+/** The masks for the host's session and daemon sockets: a tmpfs over /run/user/<uid> (systemd --user, D-Bus, the gnupg agent) and /dev/null over each docker and system D-Bus socket that exists. */
+export function sessionMaskOptions(): string[] {
+  const args: string[] = [];
+  const uid = process.getuid?.();
+  if (uid !== undefined && existsSync(`/run/user/${uid}`)) args.push("--tmpfs", `/run/user/${uid}`);
+  const seen = new Set<string>();
+  for (const socket of SOCKET_FILES.filter((file) => existsSync(file))) {
+    const real = realpathSync(socket);
+    if (!seen.has(real)) args.push("--ro-bind", "/dev/null", real);
+    seen.add(real);
   }
-  for (const bind of binds.filter((b) => b.readOnly === true)) args.push("--ro-bind", bind.source, bind.target ?? bind.source);
+  return args;
+}
+
+/** The PATH folders under the real home, which a throwaway home gives back read-only so the tools installed there still run. */
+function pathUnderHome(realHome: string): string[] {
+  return (process.env.PATH ?? "").split(delimiter).filter((dir) => dir.startsWith(`${realHome}/`) && existsSync(dir));
+}
+
+/** How a box differs from the default: `home` is a throwaway HOME on disk, fresh for each step, which also makes the real $HOME an empty tmpfs (Gate steps and setup), and `cache` a shared writable cache folder named to npm and pip by environment, never HOME; `emptyHome` makes the real $HOME an empty tmpfs and leaves HOME as it is (a lint run with nowhere to keep a cache). */
+export type BoxOptions = { home?: string; emptyHome?: boolean; cache?: string };
+
+/** The bwrap options for a box: the base, the session masks, the home or the private-path masks, each bind in the order given, the working folder, and die with the parent. */
+export function boxOptions(binds: Bind[], cwd: string, opts: BoxOptions = {}): string[] {
+  const realHome = process.env.HOME ?? "";
+  const args = [...BOX_BASE, ...sessionMaskOptions()];
+  if ((opts.home !== undefined || opts.emptyHome === true) && realHome !== "") {
+    args.push("--tmpfs", realHome);
+    for (const dir of pathUnderHome(realHome)) args.push("--ro-bind", dir, dir);
+    args.push(...maskOptions("", boxHome()));
+    if (opts.home !== undefined) args.push("--bind", opts.home, opts.home);
+    if (opts.cache !== undefined) args.push("--bind", opts.cache, opts.cache);
+  } else {
+    args.push(...maskOptions(realHome, boxHome()));
+  }
+  for (const bind of binds) args.push(bind.readOnly === true ? "--ro-bind" : "--bind", bind.source, bind.target ?? bind.source);
   args.push("--chdir", cwd, "--die-with-parent");
   return args;
 }
 
 /** The environment a box gets: `env` without secrets, tokens, credential names, agent sockets and cloud or forge keys (ADR 0008). PATH, HOME, XDG_*, LANG and the GUILD_* badges stay. */
 export function boxEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(env).filter(([key]) => !(SECRET_NAME.test(key) || SECRET_PREFIX.test(key) || SECRET_EXACT.has(key))));
+  return Object.fromEntries(Object.entries(env).filter(([key]) => SECRET_NAME_EXCEPT.has(key) || !(SECRET_NAME.test(key) || SECRET_PREFIX.test(key) || SECRET_EXACT.has(key))));
 }
 
-/** The writable binds a Gate run gets, computed once per Gate run: its worktree (or base checkout, under records), the Project's git common dir, and the Attempt's records folder. */
-export function gateBinds(worktree: string, records: string): Bind[] {
-  const common = gitCommonDir(worktree);
-  const binds: Bind[] = [{ source: worktree }];
-  if (common !== undefined) binds.push(gitCommonBind(common));
-  binds.push({ source: records });
-  return binds;
+/**
+ * The binds Project code runs with in one Ticket's copy (or a red-on-base checkout): that folder alone, writable. A Ticket's copy
+ * is a full clone that shares no file with the Master's copy or another Ticket's (ticket 16), so nothing else of the Project is
+ * bound: the box can write its copy and nothing more.
+ */
+export function projectBinds(copy: string): Bind[] {
+  return [{ source: copy }];
 }
 
-/** The program, arguments and environment that run `argv` inside the box: bwrap with its options, then the command, with `env` minus its secrets (boxEnv). Callers check bwrapBinary() first. */
-export function boxedCommand(argv: string[], binds: Bind[], cwd: string, env: NodeJS.ProcessEnv): { file: string; args: string[]; env: NodeJS.ProcessEnv } {
-  return { file: bwrapBinary() ?? "bwrap", args: [...boxOptions(binds, cwd), ...argv], env: boxEnv(env) };
+/** The binds a Reviewer runs with (day-4 ticket 09): the Ticket's copy, read-only, so nothing it runs can write the Project. */
+export function readOnlyBinds(copy: string): Bind[] {
+  return [{ source: copy, readOnly: true }];
+}
+
+/** The writable binds a Gate run gets, computed once per Gate run: the Ticket's copy, then the Attempt's records folder. */
+export function gateBinds(copy: string, records: string): Bind[] {
+  return [...projectBinds(copy), { source: records }];
+}
+
+/** The program, arguments and environment that run `argv` inside the box: bwrap with its options, then the command, with `env` minus its secrets (boxEnv), and HOME the throwaway home when `opts.home` is set (no XDG_* then: they would name the real one). Callers check bwrapBinary() first. */
+export function boxedCommand(argv: string[], binds: Bind[], cwd: string, env: NodeJS.ProcessEnv, opts: BoxOptions = {}): { file: string; args: string[]; env: NodeJS.ProcessEnv } {
+  const clean = boxEnv(env);
+  const boxed = opts.home === undefined ? clean : { ...Object.fromEntries(Object.entries(clean).filter(([key]) => !key.startsWith("XDG_"))), HOME: opts.home, ...(opts.cache === undefined ? {} : { npm_config_cache: join(opts.cache, "npm"), PIP_CACHE_DIR: join(opts.cache, "pip") }) };
+  return { file: bwrapBinary() ?? "bwrap", args: [...boxOptions(binds, cwd, opts), ...argv], env: boxed };
 }

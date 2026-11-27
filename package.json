@@ -14,7 +14,11 @@
     "prepare": "git config core.hooksPath .githooks",
     "typecheck": "node node_modules/typescript7/bin/tsc -p .",
     "lint": "eslint .",
-    "test": "npm run typecheck && npm run lint && node --test --test-isolation=none \"guild/test/**/*.test.ts\" \"checks/**/*.test.ts\""
+    "test": "npm run test:full",
+    "test:quick": "npm run typecheck && npm run lint && sh scripts/test-shards.sh $(npm run --silent test:quick:files)",
+    "test:quick:files": "find guild/test checks -name '*.test.ts' ! -name 'runner*' ! -name 'rail-*'",
+    "test:full": "npm run typecheck && npm run lint && sh scripts/test-shards.sh $(npm run --silent test:full:files)",
+    "test:full:files": "find guild/test checks -name '*.test.ts'"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

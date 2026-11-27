@@ -3,28 +3,27 @@
  * agy state folder. A fake `agy` and a fake `bwrap` record their argv and env, so the launch is checked without
  * the real agy (no quota) and without touching the real ~/.gemini: every HOME here is a temp folder.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runGuild, tempDir } from "./harness.ts";
+import { test, runGuild, tempDir } from "./harness.ts";
 import { queue, setup } from "./runner-setup.ts";
 import { agyArgs, bindAt, bwrapArgs, binds, envOf, fakeProgram, fixture, FAKE_AGY_BODY, FAKE_BWRAP_BODY, PROMPT_TAIL, runWorker } from "./agy-worker-fixture.ts";
 
-test("the bwrap call binds the worktree, the git common dir, the state folder and a throwaway ~/.gemini, then runs agy with the proved arguments", () => {
+test("the bwrap call binds the Ticket's copy, the state folder and a throwaway ~/.gemini, then runs agy with the proved arguments", () => {
   const f = fixture();
   const r = runWorker(f);
   assert.equal(r.status, 0, r.stderr);
   const b = binds(f);
   const copy = join(f.attemptDir, "gemini");
   assert.ok(b.some(([src, dst]) => src === copy && dst === join(f.home, ".gemini")), `the copy is bound at ~/.gemini: ${JSON.stringify(b)}`);
-  assert.ok(b.some(([src, dst]) => src === f.worktree && dst === f.worktree), "the worktree is bound at its own path");
+  assert.ok(b.some(([src, dst]) => src === f.copy && dst === f.copy), "the Ticket's copy is bound at its own path");
   assert.ok(b.some(([src, dst]) => src === f.state && dst === f.state), "GUILD_STATE is bound at its own path");
-  assert.ok(b.some(([src, dst]) => src === f.common && dst === f.common), "the Project's git common dir is bound at its own path");
+  assert.equal(b.some(([src]) => src === f.project.dir || src.startsWith(`${f.project.dir}/`)), false, "nothing of the Master's copy is bound");
   const args = bwrapArgs(f);
-  assert.deepEqual(args.slice(0, 8), ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs"], "the read-only root comes first");
-  assert.equal(args[8], "/tmp");
-  assert.deepEqual(args.slice(args.indexOf("--chdir"), args.indexOf("--chdir") + 2), ["--chdir", f.worktree]);
+  assert.deepEqual(args.slice(0, 9), ["--unshare-pid", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs"], "the PID namespace and the read-only root come first");
+  assert.equal(args[9], "/tmp");
+  assert.deepEqual(args.slice(args.indexOf("--chdir"), args.indexOf("--chdir") + 2), ["--chdir", f.copy]);
   assert.ok(args.includes("--die-with-parent"));
   const prompt = agyArgs(f).at(-1) ?? "";
   assert.deepEqual(agyArgs(f).slice(0, -1), ["agy", "--new-project", "--agent", "builder", "--model", "gemini-3.8-flash-low", "--dangerously-skip-permissions", "-p"]);
@@ -39,7 +38,7 @@ test("each GUILD_* badge reaches the fake agy, and so do the paths its hooks rea
   assert.equal(env.GUILD_ROLE, "builder");
   assert.equal(env.GUILD_TICKET, "H-02");
   assert.equal(env.GUILD_BASE, "abc123");
-  assert.equal(env.GUILD_PROJECT_DIR, f.worktree);
+  assert.equal(env.GUILD_PROJECT_DIR, f.copy);
   assert.equal(env.GUILD_TICKET_FILE, f.ticketFile);
   assert.equal(env.GUILD_MODEL, "gemini-3.8-flash-low");
   assert.equal(env.GUILD_PLAYBOOK, "feature");
@@ -124,6 +123,9 @@ test("guild run with GUILD_ADAPTER unset starts the real Adapter, so the Ticket'
   delete t.env.GUILD_ADAPTER;
   t.env.PATH = `${bin}:${process.env.PATH ?? ""}`;
   t.env.FAKE_RECORD_DIR = record;
+  t.env.HOME = tempDir("guild-login-home-");
+  mkdirSync(join(t.state, "agy-login/.gemini/antigravity-cli"), { recursive: true });
+  writeFileSync(join(t.state, "agy-login/.gemini/antigravity-cli/antigravity-oauth-token"), "login\n");
   await queue(t);
   const r = await runGuild(["run"], { env: t.env });
   assert.equal(r.code, 0, r.stderr);
@@ -132,31 +134,27 @@ test("guild run with GUILD_ADAPTER unset starts the real Adapter, so the Ticket'
   assert.equal(existsSync(join(record, "agy.args")), true, "the fake agy was started");
 });
 
-test("the box re-binds the git common dir's hooks, config and info read-only after the writable bind, and a worktree's config.worktree too", () => {
+test("the Worker's box binds the Ticket's copy writable and nothing else of the Project: no git folder is bound on its own, and the Master's copy never is", () => {
   const f = fixture();
-  const worktreeConfig = join(f.common, "worktrees", "herald--H-02", "config.worktree");
-  writeFileSync(worktreeConfig, "[core]\n");
   const r = runWorker(f);
   assert.equal(r.status, 0, r.stderr);
   const args = bwrapArgs(f);
-  const writable = bindAt(args, "--bind", f.common, f.common);
-  assert.ok(writable >= 0, "the common dir is still bound writable");
-  for (const name of ["hooks", "config", "info"]) {
-    const path = join(f.common, name);
-    assert.ok(bindAt(args, "--ro-bind", path, path) > writable, `${name} is read-only after the common dir`);
-  }
-  assert.ok(bindAt(args, "--ro-bind", worktreeConfig, worktreeConfig) > writable, "config.worktree is read-only");
+  assert.ok(bindAt(args, "--bind", f.copy, f.copy) >= 0, "the copy is writable");
+  assert.equal(bindAt(args, "--ro-bind", join(f.copy, ".git"), join(f.copy, ".git")), -1, "the copy's own git folder is not made read-only");
+  assert.equal(args.filter((a) => a.startsWith(f.project.dir)).length, 0, "no bind names the Master's copy");
 });
 
-test("a Project with no hooks folder gets an empty one before the box starts, bound read-only", () => {
+test("the Worker's box hides other agents' state, browser profiles, keyrings and shell histories, and not the harness login folder", () => {
   const f = fixture();
-  rmSync(join(f.common, "hooks"), { recursive: true, force: true });
+  const dirs = [".claude", ".copilot", ".pi", ".codex", ".cursor", ".mozilla", ".config/google-chrome", ".config/chromium", ".config/BraveSoftware", ".local/share/keyrings", ".gnupg"];
+  const files = [".claude.json", ".bash_history", ".zsh_history", ".python_history", ".node_repl_history", ".lesshst", ".wget-hsts"];
+  for (const dir of dirs) mkdirSync(join(f.home, dir), { recursive: true });
+  for (const file of files) writeFileSync(join(f.home, file), "private\n");
   const r = runWorker(f);
   assert.equal(r.status, 0, r.stderr);
-  assert.ok(existsSync(join(f.common, "hooks")), "the hooks folder was created");
   const args = bwrapArgs(f);
-  const hooks = join(f.common, "hooks");
-  assert.ok(bindAt(args, "--ro-bind", hooks, hooks) > bindAt(args, "--bind", f.common, f.common));
+  for (const dir of dirs) assert.ok(args.some((a, i) => a === "--tmpfs" && args[i + 1] === join(f.home, dir)), `${dir} is hidden`);
+  for (const file of files) assert.ok(bindAt(args, "--ro-bind", "/dev/null", join(f.home, file)) >= 0, `${file} is hidden`);
 });
 
 test("the agy Worker's environment drops tokens and the ssh agent socket, and keeps PATH and HOME", () => {
@@ -186,10 +184,24 @@ test("the box hides the private paths: ~/.ssh and ~/.netrc, and the Home's state
   const projects = args.findIndex((a, i) => a === "--tmpfs" && args[i + 1] === join(f.root, "projects"));
   const about = bindAt(args, "--ro-bind", "/dev/null", join(f.root, "ABOUT_ME.md"));
   const base = args.indexOf("/tmp");
-  const worktree = bindAt(args, "--bind", f.worktree, f.worktree);
+  const copyBind = bindAt(args, "--bind", f.copy, f.copy);
   for (const [name, at] of Object.entries({ ssh, netrc, state, projects, about })) {
-    assert.ok(at > base && at < worktree, `${name} is masked after the base and before the worktree bind`);
+    assert.ok(at > base && at < copyBind, `${name} is masked after the base and before the copy bind`);
   }
+});
+
+test("the Worker's box hides package-manager credentials and agy's desktop login folder", () => {
+  const f = fixture();
+  mkdirSync(join(f.home, ".config", "antigravity"), { recursive: true });
+  mkdirSync(join(f.home, ".config", "gcloud"), { recursive: true });
+  writeFileSync(join(f.home, ".npmrc"), "//registry/:_authToken=x\n");
+  const r = runWorker(f);
+  assert.equal(r.status, 0, r.stderr);
+  const args = bwrapArgs(f);
+  const hidden = (path: string) => args.some((a, i) => a === "--tmpfs" && args[i + 1] === path);
+  assert.ok(hidden(join(f.home, ".config", "antigravity")), "agy's desktop login folder is hidden: agy logs in from the Guild login file");
+  assert.ok(hidden(join(f.home, ".config", "gcloud")), "cloud SDK config is hidden");
+  assert.ok(bindAt(args, "--ro-bind", "/dev/null", join(f.home, ".npmrc")) >= 0, "~/.npmrc is hidden");
 });
 
 test("the Ticket file and the Gate report are read-only in the box, after the writable binds", () => {
@@ -199,9 +211,9 @@ test("the Ticket file and the Gate report are read-only in the box, after the wr
   const r = runWorker(f, { ...f.env, GUILD_GATE_REPORT: report });
   assert.equal(r.status, 0, r.stderr);
   const args = bwrapArgs(f);
-  const worktree = bindAt(args, "--bind", f.worktree, f.worktree);
-  assert.ok(bindAt(args, "--ro-bind", f.ticketFile, f.ticketFile) > worktree, "the Ticket file is read-only");
-  assert.ok(bindAt(args, "--ro-bind", report, report) > worktree, "the Gate report is read-only");
+  const copyBind = bindAt(args, "--bind", f.copy, f.copy);
+  assert.ok(bindAt(args, "--ro-bind", f.ticketFile, f.ticketFile) > copyBind, "the Ticket file is read-only");
+  assert.ok(bindAt(args, "--ro-bind", report, report) > copyBind, "the Gate report is read-only");
 });
 
 test("the copy of ~/.gemini goes under GUILD_RECORDS, not beside GUILD_STATE", () => {

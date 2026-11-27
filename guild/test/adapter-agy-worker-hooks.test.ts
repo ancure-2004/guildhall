@@ -4,12 +4,10 @@
  * workspace hooks file, and hides it from git. agy never runs: each registered
  * command is run the way agy runs it (`sh -c`, cwd = the folder holding hooks.json).
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFixtureProject, runGuild, tempDir, type FixtureProject } from "./harness.ts";
+import { runSync, test, createFixtureProject, runGuild, tempDir, type FixtureProject } from "./harness.ts";
 
 /** The shapes these tests expect guild to write and answer. */
 type Handler = { command: string };
@@ -37,14 +35,14 @@ function workerFolder(project: FixtureProject): string {
 }
 
 function git(dir: string, ...args: string[]): string {
-  const r = spawnSync("git", args, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });
+  const r = runSync("git", args, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout;
 }
 
 /** Run one registered hook command the way agy does. */
 function runHook(command: string, hooksDir: string, payload: unknown, env: Record<string, string>): HookAnswer {
-  const r = spawnSync("sh", ["-c", command], { cwd: hooksDir, input: JSON.stringify(payload), encoding: "utf8", env: { ...process.env, ...env } });
+  const r = runSync("sh", ["-c", command], { cwd: hooksDir, input: JSON.stringify(payload), encoding: "utf8", env: { ...process.env, ...env } });
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout) as HookAnswer;
 }

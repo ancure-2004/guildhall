@@ -16,6 +16,7 @@ import { linkClaudeCodeSkills } from "../claude-code/skills.ts";
 import { AGY_TOOLS } from "../../guild/src/hook/tool-call.ts";
 import { isReadOnly } from "../../guild/src/roles.ts";
 import { asObject, readJson } from "../../guild/src/json.ts";
+import { reachableWithoutLinks } from "../../guild/src/regular-file.ts";
 
 /** The hook name guild owns inside hooks.json; other names are left alone. */
 const HOOK_NAME = "guild";
@@ -33,8 +34,11 @@ export type InstallContext = {
   userHome: string;
 };
 
-/** What writing one Worker's hooks needs: only the Home, never the user's home folder. */
-export type WorkerHooksContext = Pick<InstallContext, "homeRoot">;
+/**
+ * What the Rails need: the Home; for a Worker folder given by hand, the Project's real git folder (`gitDir`), which its `.git` is
+ * checked against before git runs there; and `copy` for a Ticket's copy the Runner made, where no git runs at all (see writeAgyWorkerHooks).
+ */
+export type WorkerHooksContext = Pick<InstallContext, "homeRoot"> & { gitDir?: string; copy?: boolean };
 
 function shellQuote(s: string): string {
   return `'${s.replaceAll("'", `'\\''`)}'`;
@@ -63,20 +67,37 @@ function rails(ctx: WorkerHooksContext) {
 const WORKER_HOOKS_FILE = ".agents/hooks.json";
 
 /**
- * Write the Rails into one Worker's folder (its worktree) as agy workspace
+ * Write the Rails into one Worker's folder (its copy of the Project) as agy workspace
  * hooks: `<worker>/.agents/hooks.json`, merged with any hooks the Project
  * already has there (only the `guild` entry is guild's), and hidden from git so
  * it is never in a diff or a commit. agy runs these hooks with the folder
  * holding hooks.json as working dir (see adapters/agy/FACTS.md); guild takes the Project from
  * GUILD_PROJECT_DIR, set at launch, not from that folder or agy's `cwd`.
+ * For a Ticket's copy made by the Runner (`ctx.copy`) this runs before every Attempt, when the copy's git may have been
+ * rewritten by boxed code, so it runs no git: it writes the file, never through a link (hideWorkerHooks hid it once, when the copy was made).
  */
 export function writeAgyWorkerHooks(ctx: WorkerHooksContext, workerDir: string, log: InstallLog): void {
-  const root = checkoutRoot(workerDir);
+  if (ctx.copy === true) {
+    if (!reachableWithoutLinks(workerDir, WORKER_HOOKS_FILE, false)) throw new Error(`${join(workerDir, WORKER_HOOKS_FILE)} is a link or not a regular file, so the Rails are not written there`);
+    log.mergeJson(join(workerDir, WORKER_HOOKS_FILE), (hooks) => {
+      hooks[HOOK_NAME] = rails(ctx);
+    });
+    return;
+  }
+  const root = checkoutRoot(workerDir, ctx.gitDir);
   /** Hide first, so a failure between the two never leaves a visible file. */
-  hideFromGit(root, WORKER_HOOKS_FILE, log);
+  hideFromGit(root, WORKER_HOOKS_FILE, log, ctx.gitDir);
   log.mergeJson(join(root, WORKER_HOOKS_FILE), (hooks) => {
     hooks[HOOK_NAME] = rails(ctx);
   });
+}
+
+/**
+ * Hide the Rails file from git in a Ticket's copy the Runner has just made (once; git runs there only now, before any boxed code
+ * has touched the copy): `gitDir` is the copy's own git folder, which its `.git` is checked against.
+ */
+export function hideWorkerHooks(copy: string, gitDir: string, log: InstallLog): void {
+  hideFromGit(checkoutRoot(copy, gitDir), WORKER_HOOKS_FILE, log, gitDir);
 }
 
 /** The hook name of the Chief's Backlog Rail inside the Home's hooks.json. */

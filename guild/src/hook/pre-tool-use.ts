@@ -10,6 +10,8 @@ import { judgeWrite } from "./allowed-files.ts";
 import type { HookInput } from "./input.ts";
 import type { HookOutput } from "./index.ts";
 import { budgetDir, spentReason } from "../turn-budget.ts";
+import { parseServers, SERVERS_ENV, startsServer } from "./servers.ts";
+import { errorMessage } from "../errors.ts";
 import { shellCommand, writeTargets } from "./tool-call.ts";
 
 /** `name` as a whole path component or argument: `x/name/y`, `~/name`, `"name"`, `name;`. */
@@ -60,7 +62,31 @@ function stateFolderRules(): Array<{ pattern: RegExp; reason: string }> {
   return [{ pattern: new RegExp(state.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), reason: TURN_REASON }];
 }
 
+/** The one-line reason a shell command that starts a Project's server is denied with, for every Role (day-4 ticket 07). */
+const SERVER_REASON = "the Verifier starts the app; run the tests instead";
+
+/**
+ * The server-list rule (servers.ts): the list is GUILD_SERVERS, which the Runner read at the Ticket's base commit;
+ * the Ticket's copy's checks/servers.json is never opened, so a Worker cannot change the answer. A command that starts
+ * one of the servers is denied. No GUILD_SERVERS means no list; a GUILD_SERVERS that is not valid denies every
+ * shell command (fail closed). Undefined = no denial.
+ */
+function denyServerStart(command: string): HookOutput | undefined {
+  const value = process.env[SERVERS_ENV];
+  if (value === undefined || value === "") return undefined;
+  let servers;
+  try {
+    servers = parseServers(value);
+  } catch (err) {
+    return { decision: "deny", reason: oneLine(errorMessage(err)) };
+  }
+  return startsServer(command, servers) ? { decision: "deny", reason: SERVER_REASON } : undefined;
+}
+
 const ALLOW: HookOutput = { decision: "allow" };
+
+/** The one-line reason every shell command is denied to the Reviewer Role (day-4 ticket 09): it reads files and runs nothing. */
+const REVIEWER_REASON = "the Reviewer only reads; it never runs code from the Ticket's copy";
 
 /**
  * Every call is a turn, denied ones too; past turns.stop every tool is denied (turn-budget.ts).
@@ -73,9 +99,12 @@ export function preToolUse(input: HookInput): HookOutput {
   if (!input.toolCall) return ALLOW;
   const command = shellCommand(input.toolCall);
   if (command !== undefined) {
+    const serverDeny = denyServerStart(command);
+    if (serverDeny !== undefined) return serverDeny;
     const rules = [...DENIED_COMMANDS, { pattern: TURN_COUNTER, reason: TURN_REASON }, ...stateFolderRules()];
     const rule = rules.find((r) => r.pattern.test(command));
-    return rule ? { decision: "deny", reason: rule.reason } : ALLOW;
+    if (rule) return { decision: "deny", reason: rule.reason };
+    return input.role === "reviewer" ? { decision: "deny", reason: REVIEWER_REASON } : ALLOW;
   }
   const targets = writeTargets(input.toolCall);
   if (targets === "none") return ALLOW;

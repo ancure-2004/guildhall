@@ -2,7 +2,7 @@
  * `guild run [<ticket-id>]` (ADR 0002, ADR 0007; docs/tickets/day-3 tickets 03, 04 and 07): the Runner.
  * One Runner runs on the machine at a time: it claims runner.json exclusively before anything else, and
  * refuses when a live one holds it. It keeps up to config.workers queued Tickets in flight (runner-pool.ts),
- * each on its own worktree and branch from the Project's main (runner-ticket.ts): the setup command, the
+ * each in its own copy of the Project (a clone) on its own branch from origin/main or main (runner-ticket.ts): the setup command, the
  * Worker hooks, then Attempts, each a fresh Worker and the Gate (runner-gate.ts). The Gate's Project-code
  * steps wait in the Verifier queue (runner-queue.ts). Only after the claim, a Ticket left in flight by a
  * Runner that stopped is Blocked. The run's fingerprint alarm (runner-alarm.ts) takes one baseline after the claim;
@@ -16,12 +16,12 @@ import type { Command } from "./cli.ts";
 import { readConfig } from "./config.ts";
 import { errorMessage } from "./errors.ts";
 import { HOME_ROOT } from "./home-root.ts";
-import { interrupted, stopAllGroups } from "./process-group.ts";
+import { interrupted, STOPPED_REASON, stopAllGroups } from "./process-group.ts";
 import { claimRunner, removeRunnerLive, type RunnerLive } from "./runner-state.ts";
 import { clock } from "./runner-status.ts";
 import { runPool } from "./runner-pool.ts";
 import { newTicketsHalt, startAlarm } from "./runner-alarm.ts";
-import { blocked, recordEnd, STOPPED_REASON, type Seen } from "./runner-ticket.ts";
+import { blocked, recordEnd, type Seen } from "./runner-ticket.ts";
 import { newTally, notifyRunEnd } from "./found.ts";
 import { inFlightTickets, queuedTickets } from "./tickets.ts";
 import { readTicket } from "./ticket.ts";
@@ -41,7 +41,7 @@ function recoverStranded(): void {
  * The end-of-run notification is sent once, in the finally, and once more on an interrupt (before the exit) with
  * "interrupted" in its body; whichever comes first sends it, the other does nothing.
  */
-async function runClaimed(live: RunnerLive, options: { adapter: string; attempts: number; workers: number }, only: string | undefined): Promise<number> {
+async function runClaimed(live: RunnerLive, options: { adapter: string; attempts: number; workers: number; reviewerModel: string }, only: string | undefined): Promise<number> {
   const tally = newTally();
   const alarm = startAlarm();
   let announced = false;
@@ -66,7 +66,7 @@ async function runClaimed(live: RunnerLive, options: { adapter: string; attempts
       console.log("Nothing queued.");
       return 0;
     }
-    await runPool({ adapter: options.adapter, attempts: options.attempts, live, tally, alarm }, options.workers, only);
+    await runPool({ adapter: options.adapter, attempts: options.attempts, reviewerModel: options.reviewerModel, live, tally, alarm }, options.workers, only);
     const halt = newTicketsHalt(alarm);
     if (halt !== undefined) console.log(`guild run: ${halt}`);
     return 0;
@@ -100,13 +100,13 @@ async function runQueued(args: string[]): Promise<number> {
     console.error(`guild run: a Runner is already running since ${clock(held.startedAt)} (pid ${held.pid}); wait for it or stop it`);
     return 1;
   }
-  return runClaimed(live, { adapter, attempts: config.attempts, workers: config.workers }, only);
+  return runClaimed(live, { adapter, attempts: config.attempts, workers: config.workers, reviewerModel: config.reviewer.model }, only);
 }
 
 export const runCommand: Command = {
   name: "run",
   usage: "run [<ticket-id>]",
-  summary: "Work the queued Tickets (or one), up to config.workers at once, in worktrees: Worker, Gate, Verifier",
+  summary: "Work the queued Tickets (or one), up to config.workers at once, in Ticket copies: Worker, Gate, Verifier",
   async run(args) {
     try {
       return await runQueued(args);

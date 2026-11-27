@@ -2,11 +2,10 @@
  * The privacy check (ticket 08): `guild privacy-check` refuses staged content
  * holding a word from the Master's private list. Driven in fixture repos.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFixtureProject, HOME_ROOT, runGuild, tempDir } from "./harness.ts";
+import { test, createFixtureProject, HOME_ROOT, runGuild, tempDir } from "./harness.ts";
 
 /** A private words list file holding `lines`. */
 function wordsFile(lines: string[]): string {
@@ -58,6 +57,6 @@ test("the pre-commit hook runs the privacy check before clearing git's env and b
   const check = hook.indexOf("privacy-check");
   assert.ok(check > 0, "pre-commit runs guild privacy-check");
   assert.ok(check < hook.indexOf("unset"), "before git's env vars are cleared");
-  assert.ok(check < hook.indexOf("npm test"), "before the tests");
+  assert.ok(check < hook.indexOf("npm run test:"), "before the tests");
   assert.match(readFileSync(join(HOME_ROOT, ".gitignore"), "utf8"), /^\.private-words$/m);
 });

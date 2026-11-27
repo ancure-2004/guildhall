@@ -1,8 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { runGuild, tempDir } from "./harness.ts";
+import { test, runGuild, tempDir } from "./harness.ts";
 
 /** A temporary Home state folder and Backlog file; never the Home's real state/ or backlog/. */
 function setup(): { state: string; env: Record<string, string> } {
@@ -17,6 +16,7 @@ const VALID_HEADER = [
   "role: builder",
   "playbook: bug-fix",
   "model: gemini-3.8-flash-low",
+  "door: two-way",
   "red-on-base: yes",
   "seam-tests:",
   "  - pytest tests/backend/test_x.py::test_y",
@@ -84,9 +84,12 @@ test("each missing or invalid header field is refused with exit 1 and one line n
     ["model empty", (l) => l.map((x) => (x.startsWith("model:") ? "model:" : x)), /model: must not be empty/],
     ["model missing", (l) => l.filter((x) => !x.startsWith("model:")), /missing field: model/],
     ["red-on-base invalid", (l) => l.map((x) => (x.startsWith("red-on-base:") ? "red-on-base: maybe" : x)), /red-on-base: must be yes or no/],
-    ["seam-tests missing with red-on-base yes", (l) => l.slice(0, 5), /seam-tests: required when red-on-base is yes/],
+    ["seam-tests missing with red-on-base yes", (l) => l.slice(0, 6), /seam-tests: required when red-on-base is yes/],
     ["seam-tests not a list", (l) => l.map((x) => (x === "seam-tests:" ? "seam-tests: pytest" : x)).filter((x) => !x.startsWith("  -")), /seam-tests: must be a list/],
     ["seam-tests entry empty", (l) => [...l, "  - "], /seam-tests: an entry is empty/],
+    ["door missing", (l) => l.filter((x) => !x.startsWith("door:")), /missing field: door/],
+    ["door invalid", (l) => l.map((x) => (x.startsWith("door:") ? "door: sideways" : x)), /door: must be one-way or two-way/],
+    ["visual invalid", (l) => [...l, "visual: maybe"], /visual: must be yes or no/],
     ["unknown key", (l) => [...l, "owner: someone"], /unknown field: owner/],
     ["no front matter", () => [], /missing front matter/],
   ];
@@ -101,6 +104,21 @@ test("each missing or invalid header field is refused with exit 1 and one line n
   }
 });
 
+test("visual defaults to no and may be yes or no", async () => {
+  for (const header of [VALID_HEADER, [...VALID_HEADER, "visual: yes"], [...VALID_HEADER, "visual: no"]]) {
+    const { state, env } = setup();
+    const r = await runGuild(["ticket", "add", writeTicket(state, "herald", "H-06.md", header)], { env });
+    assert.equal(r.code, 0, r.stderr);
+  }
+});
+
+test("a Ticket may name the home-builder Role (ticket 19: building the Home in a copy of Guildhall)", async () => {
+  const { state, env } = setup();
+  const header = VALID_HEADER.map((l) => (l.startsWith("role:") ? "role: home-builder" : l));
+  const r = await runGuild(["ticket", "add", writeTicket(state, "herald", "H-07.md", header)], { env });
+  assert.equal(r.code, 0, r.stderr);
+});
+
 test("a Ticket with no # heading after the front matter is refused, naming the title", async () => {
   const { state, env } = setup();
   const path = join(state, "tickets", "herald", "H-02.md");
@@ -111,7 +129,7 @@ test("a Ticket with no # heading after the front matter is refused, naming the t
 
 test("red-on-base no needs no Seam tests and is added", async () => {
   const { state, env } = setup();
-  const header = VALID_HEADER.map((l) => (l === "red-on-base: yes" ? "red-on-base: no" : l)).slice(0, 5);
+  const header = VALID_HEADER.map((l) => (l === "red-on-base: yes" ? "red-on-base: no" : l)).slice(0, 6);
   const file = writeTicket(state, "herald", "H-05-no-red.md", header);
   const r = await runGuild(["ticket", "add", file], { env });
   assert.equal(r.code, 0, r.stderr);

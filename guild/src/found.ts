@@ -5,8 +5,9 @@
  * requests.ts). Items are list lines (`- `, `* `, `+ `, `1.`, `1)`) or plain lines; an `[urgent]` tag (possibly
  * inside `**` or `_`) notifies the Master at once; the run's counts go into one end-of-run notification
  * (notifyRunEnd). Filing failures are printed as one line and never stop the Ticket. An item is handled once per
- * Ticket, however many Attempts repeat it. The whole worker.log is read: the Adapter does not yet mark the final
- * message apart, so the last heading in the log wins.
+ * Ticket: only the last Attempt's list is filed (its Worker's worker.log, recorded as `lastLog`), once at the end of
+ * the Ticket, so an earlier Attempt's items and urgent tags never reach the Master. The whole worker.log is read:
+ * the Adapter does not yet mark the final message apart, so the last heading in the log wins.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { errorMessage } from "./errors.ts";
@@ -18,10 +19,13 @@ import { saveRequest } from "./requests.ts";
 export type FoundItem = { text: string; urgent: boolean };
 
 /** What one `guild run` counts for its end-of-run notification. `found` and `urgent` count distinct items per Ticket. */
-export type RunTally = { worked: number; held: number; blocked: number; found: number; urgent: number };
+export type RunTally = { worked: number; ready: number; held: number; blocked: number; found: number; urgent: number };
 
-/** Where one Ticket's FOUND items are tracked across its Attempts: items already handled, and the run's tally. */
-export type FoundContext = { ticket: string; project: string; handled: Set<string>; tally: RunTally };
+/**
+ * Where one Ticket's FOUND items are tracked: items already handled, the run's tally, and `lastLog`, the worker.log of
+ * the last Attempt whose Worker was not interrupted (undefined when none was, or the last one was interrupted).
+ */
+export type FoundContext = { ticket: string; project: string; handled: Set<string>; tally: RunTally; lastLog?: string };
 
 /** The heading of a FOUND section: the line holds only the heading (leading #s or **, a trailing colon or ** allowed). */
 const HEADING = /^[#*\s]*FOUND \(not fixed\)[*\s:]*$/;
@@ -46,7 +50,7 @@ const NOTHING = /^(none|nothing|n\/a)\.?$/i;
 
 /** A fresh tally for one `guild run`. */
 export function newTally(): RunTally {
-  return { worked: 0, held: 0, blocked: 0, found: 0, urgent: 0 };
+  return { worked: 0, ready: 0, held: 0, blocked: 0, found: 0, urgent: 0 };
 }
 
 /** The text inside the emphasis markers that wrap all of `text` (the inside holding no such marker), or `text` itself. */
@@ -115,12 +119,13 @@ function activeRequestWith(text: string): boolean {
 }
 
 /**
- * Read one Attempt's worker.log and handle each FOUND item it names that the Ticket has not handled yet: an
- * urgent one notifies now, then it is filed as a Request unless an active one has the same text. `say` prints
- * each filed item as a Ticket line.
+ * Read the last Attempt's worker.log (ctx.lastLog) and handle each FOUND item it names that the Ticket has not
+ * handled yet: an urgent one notifies now, then it is filed as a Request unless an active one has the same text.
+ * `say` prints each filed item as a Ticket line. Called once, when the Ticket has ended.
  */
-export function fileFound(ctx: FoundContext, logFile: string, say: (line: string) => void): void {
-  if (!existsSync(logFile)) return;
+export function fileFound(ctx: FoundContext, say: (line: string) => void): void {
+  const logFile = ctx.lastLog;
+  if (logFile === undefined || !existsSync(logFile)) return;
   let log: string;
   try {
     log = readFileSync(logFile, "utf8");
@@ -148,9 +153,10 @@ export function fileFound(ctx: FoundContext, logFile: string, say: (line: string
 }
 
 /** Count one Ticket that ended: held or Blocked, and that it was worked (for the end-of-run notification). */
-export function tallyEnd(tally: RunTally, state: "held" | "blocked"): void {
+export function tallyEnd(tally: RunTally, state: "held" | "ready" | "blocked"): void {
   tally.worked++;
-  if (state === "held") tally.held++;
+  if (state === "ready") tally.ready++;
+  else if (state === "held") tally.held++;
   else tally.blocked++;
 }
 
@@ -162,5 +168,5 @@ export function notifyRunEnd(tally: RunTally, interruptedRun: boolean): void {
   if (tally.worked === 0 && !interruptedRun) return;
   const problems = `${tally.found} ${tally.found === 1 ? "problem" : "problems"} found (${tally.urgent} urgent)`;
   const prefix = interruptedRun ? "interrupted; " : "";
-  notify("Guildhall: run finished", `${prefix}${tally.held} held, ${tally.blocked} Blocked, ${problems}`);
+  notify("Guildhall: run finished", `${prefix}${tally.ready > 0 ? `${tally.ready} ready, ` : ""}${tally.held} held, ${tally.blocked} Blocked, ${problems}`);
 }

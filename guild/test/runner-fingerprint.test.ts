@@ -1,8 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { runGuild, tempDir } from "./harness.ts";
+import { test, runGuild, tempDir } from "./harness.ts";
 import { notified, oneAtATime, outcomes, passingChange, queue, runner, setup, today, workerChanges, type Run } from "./runner-setup.ts";
 
 /** The fingerprint alarm's notifications only (every run also ends with ticket 09's "run finished" one). */
@@ -20,7 +19,7 @@ test("an unchanged Home lets the run go on: the Ticket is held and nothing is no
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /H-02: held - Gate passed/);
+  assert.match(r.stdout, /H-02: held - Reviewed/);
   assert.doesNotMatch(r.stdout, /machinery changed/);
   assert.deepEqual(alarms(t), []);
 });
@@ -73,7 +72,7 @@ test("a Worker that changes the agy plugin Blocks its Ticket, the plugin is rein
   const nextStart = r.stdout.indexOf("H-03: attempt 1 of 3");
   assert.ok(reinstalled >= 0, r.stdout);
   assert.ok(nextStart > reinstalled, "the plugin is reinstalled before the next Worker starts");
-  assert.match(r.stdout, /H-03: held - Gate passed/);
+  assert.match(r.stdout, /H-03: held - Reviewed/);
 
   assert.equal(readFileSync(agent, "utf8"), installed, "the changed file is back to what install writes");
   assert.equal(alarms(t).length, 1);

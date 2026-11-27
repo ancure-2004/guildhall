@@ -16,9 +16,11 @@ export type Config = {
   attempts: number;
   /** A Worker's turn budget: a warning at `warn`, a hard stop at `stop`. */
   turns: { warn: number; stop: number };
+  /** The Reviewer Worker (day-4 ticket 09): the model it runs on. */
+  reviewer: { model: string };
 };
 
-export const DEFAULT_CONFIG: Config = { workers: 2, attempts: 3, turns: { warn: 40, stop: 80 } };
+export const DEFAULT_CONFIG: Config = { workers: 2, attempts: 3, turns: { warn: 40, stop: 80 }, reviewer: { model: "gemini-4-hydrogen-medium" } };
 
 /** The settings file: $GUILD_CONFIG, else the Home's guild.config.json. */
 export function configFile(): string {
@@ -47,7 +49,7 @@ export function readConfig(): Config | string {
   }
   const obj = asObject(raw);
   if (!obj) return `${file} must hold a JSON object`;
-  const extra = unknownKey(obj, ["workers", "attempts", "turns"]);
+  const extra = unknownKey(obj, ["workers", "attempts", "turns", "reviewer"]);
   if (extra !== undefined) return `${file}: unknown setting ${extra}`;
 
   const workers = obj.workers === undefined ? DEFAULT_CONFIG.workers : count(obj.workers, "workers");
@@ -65,5 +67,12 @@ export function readConfig(): Config | string {
   if (typeof stop === "string") return `${file}: ${stop}`;
   if (warn >= stop) return `${file}: turns.warn (${warn}) must be below turns.stop (${stop})`;
 
-  return { workers, attempts, turns: { warn, stop } };
+  const reviewerObj = obj.reviewer === undefined ? {} : asObject(obj.reviewer);
+  if (!reviewerObj) return `${file}: reviewer must be an object with model`;
+  const extraReviewer = unknownKey(reviewerObj, ["model"]);
+  if (extraReviewer !== undefined) return `${file}: unknown setting reviewer.${extraReviewer}`;
+  const model = reviewerObj.model === undefined ? DEFAULT_CONFIG.reviewer.model : reviewerObj.model;
+  if (typeof model !== "string" || model.trim() === "") return `${file}: reviewer.model must be a model name`;
+
+  return { workers, attempts, turns: { warn, stop }, reviewer: { model: model.trim() } };
 }

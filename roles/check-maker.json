@@ -19,6 +19,8 @@
   ],
   "deny": [
     { "glob": "verifier/**", "reason": "only a Verifier-keeper Ticket may change the Verifier" },
-    { "glob": "**/skills/verify-*/**", "reason": "only a Verifier-keeper Ticket may change the Verifier" }
+    { "glob": "**/skills/verify-*/**", "reason": "only a Verifier-keeper Ticket may change the Verifier" },
+    { "glob": "verify", "reason": "the Project's root ./verify is the Verifier's entry; only a Verifier-keeper Ticket may change it" },
+    { "glob": "setup", "reason": "the Project's root ./setup runs before every Worker and Seam test; only the Master may change it" }
   ]
 }

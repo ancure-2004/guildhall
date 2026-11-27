@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test } from "./harness.ts";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -34,7 +34,7 @@ test("a Ticket under the budget is held, and its turns are in the outcome", asyn
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /H-02: held - Gate passed; Reviewer and PR come on Day 4/);
+  assert.match(r.stdout, /H-02: held - Reviewed; the Project has no origin remote, so no PR is opened/);
 
   const lines = outcomes(t);
   assert.equal(lines.length, 1);

@@ -1,13 +1,18 @@
 /** `guild today`: the day's Requests and Tickets by Project, with the Runner's live state first. */
 import type { Command } from "./cli.ts";
 import { guarded, listItems } from "./backlog.ts";
+import { copiesLine } from "./copies.ts";
+import { landedPass } from "./landed.ts";
+import { cleanEvidence } from "./landed-evidence.ts";
 import { runnerLine, verifierLines } from "./runner-status.ts";
 
 function today(): number {
   /** Active = everything not done: in flight, queued, blocked and held. */
-  const items = listItems().filter((it) => it.state !== "done");
-  const order = ["in_flight", "queued", "blocked", "held"];
-  const lines = [runnerLine(), ...verifierLines(), ""];
+  const all = listItems();
+  const landed = landedPass(all);
+  const items = (landed.changed ? listItems() : all).filter((it) => it.state !== "done");
+  const order = ["in_flight", "queued", "blocked", "ready", "held"];
+  const lines = [runnerLine(), ...verifierLines(), copiesLine(), ...landed.lines, ...cleanEvidence(), ""];
   if (items.length === 0) {
     lines.push("Nothing active in the Backlog.");
   } else {
@@ -18,9 +23,11 @@ function today(): number {
       group.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
       for (const it of group) {
         lines.push(`  ${it.state.replace("_", " ").padEnd(9)} ${it.kind.padEnd(7)} ${it.id}  ${it.title}`);
-        if ((it.state === "held" || it.state === "blocked") && it.reason !== "") {
+        if ((it.state === "held" || it.state === "blocked" || it.state === "ready") && it.reason !== "") {
           lines.push(`      ${it.reason.length > 100 ? it.reason.slice(0, 99) + "…" : it.reason}`);
         }
+        const note = landed.notes.get(it.id);
+        if (note !== undefined) lines.push(`      ${note}`);
       }
     }
   }

@@ -4,12 +4,11 @@
  * cannot forge Evidence or follow a link out of the Project, the Worker hooks are written again before every
  * Attempt, and a killed Worker leaves no agy state copy behind.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { alive, endedWithin, passingChange, queue, runner, setup, smallBudget, until, type Run } from "./runner-setup.ts";
-import { makeDiff, startGuild, tempDir, type GuildResult } from "./harness.ts";
+import { endedWithin, passingChange, queue, runner, setup, smallBudget, type Run } from "./runner-setup.ts";
+import { test, makeDiff, startGuild, tempDir, type GuildResult, alive, until } from "./harness.ts";
 
 /** A guild.config.json with the given number of Attempts (GUILD_CONFIG reaches the Runner). */
 function attempts(t: Run, n: number): void {
@@ -145,6 +144,7 @@ test("a Worker hard-stopped while it holds the agy copy leaves no gemini folder 
     assert.match(r.stdout, /H-02: blocked - too big, split it/);
     assert.equal(existsSync(join(t.state, "runs", "H-02", "attempt-1", "gemini", "x")), false, "the copy is gone");
     assert.equal(existsSync(join(t.state, "runs", "H-02", "attempt-1", "gemini")), false, "the gemini folder is gone");
+    assert.equal(existsSync(join(t.state, "runs", "H-02", "attempt-1", "agy-login")), false, "the login copy is gone");
   } finally {
     run.child.kill("SIGKILL");
     if (existsSync(pidFile)) {

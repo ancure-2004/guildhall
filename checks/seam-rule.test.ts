@@ -29,7 +29,7 @@ test("bad: a test importing guild/src or adapters/ directly fails lint, pointing
 });
 
 test("good: a test importing from ./harness.ts or node: passes", async () => {
-  const code = `import { test } from "node:test";\nimport { runGuild } from "./harness.ts";\nexport { test, runGuild };\n`;
+  const code = `import { join } from "node:path";\nimport { runGuild } from "./harness.ts";\nexport { join, runGuild };\n`;
   assert.deepEqual(await seamFindings("guild/test/cli.test.ts", code), []);
 });
 

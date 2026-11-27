@@ -4,11 +4,10 @@
  * past turns.stop every tool is denied and the Ticket is marked too big. Settings come from a temp
  * guild.config.json with warn 3 and stop 5.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFixtureProject, runGuild, tempDir } from "./harness.ts";
+import { test, createFixtureProject, runGuild, tempDir } from "./harness.ts";
 
 const project = createFixtureProject({ files: { "src/app.ts": "export {};\n" } });
 const CONFIG = join(tempDir("guild-turn-config-"), "guild.config.json");

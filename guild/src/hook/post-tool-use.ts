@@ -9,7 +9,7 @@
 import { relative, resolve, sep } from "node:path";
 import { NO_PROJECT_DIR, projectRoot } from "./allowed-files.ts";
 import type { HookInput } from "./input.ts";
-import { lintFile, readLintCommand } from "./lint.ts";
+import { hookLintBox, lintCommandFromEnv, lintFile } from "./lint.ts";
 import { saveLintNotes } from "./lint-notes.ts";
 import type { HookOutput } from "./index.ts";
 import { writeTargets } from "./tool-call.ts";
@@ -23,7 +23,7 @@ export function postToolUse(input: HookInput): HookOutput {
     console.error(`guild hook post-tool-use: ${NO_PROJECT_DIR}; nothing was linted`);
     return {};
   }
-  const command = readLintCommand(root);
+  const command = lintCommandFromEnv();
   if (!command) return {};
   const conversation = input.conversationId;
   if (!conversation) {
@@ -36,7 +36,7 @@ export function postToolUse(input: HookInput): HookOutput {
     if (rel.startsWith("..")) continue;
     const file = rel.split(sep).join("/");
     /** A clean or deleted file has nothing left to fix: its note is dropped. */
-    saveLintNotes(conversation, file, lintFile(command, root, file));
+    saveLintNotes(conversation, file, lintFile(command, root, file, hookLintBox()));
   }
   return {};
 }

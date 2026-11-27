@@ -1,9 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runGuild, tempDir } from "./harness.ts";
-import { notified, passingChange, queue, runner, setup, until, workerChanges, type Run } from "./runner-setup.ts";
+import { test, runGuild, tempDir, until } from "./harness.ts";
+import { notified, passingChange, queue, runner, setup, workerChanges, type Run } from "./runner-setup.ts";
 
 /** The agy plugin folder, relative to the user's home (the Runner's HOME). */
 const PLUGIN = ".gemini/config/plugins/guildhall";
@@ -43,7 +42,7 @@ test("two Workers at once, the plugin changed: the one that changed it is Blocke
   assert.ok(r.raised, "the alarm was raised for H-03");
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /H-03: blocked - the Home's machinery changed while this Worker ran: \.gemini\/config\/plugins\/guildhall\/agents\/builder\.md/);
-  assert.match(r.stdout, /H-02: held - Gate passed/);
+  assert.match(r.stdout, /H-02: held - Reviewed/);
   assert.doesNotMatch(r.stdout, /H-02: blocked/);
   assert.equal(readFileSync(agent, "utf8"), installed, "the plugin was reinstalled");
   assert.equal(notified(t).filter((n) => n.startsWith("Guildhall: the Home's machinery changed|")).length, 1);
@@ -55,7 +54,7 @@ test("two Workers at once, a Role file changed: the one that changed it is Block
   assert.ok(r.raised, "the alarm was raised for H-03");
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /H-03: blocked - the Home's machinery changed while this Worker ran: roles\/builder\.md/);
-  assert.match(r.stdout, /H-02: held - Gate passed/, "H-02 is not blamed for H-03's change");
+  assert.match(r.stdout, /H-02: held - Reviewed/, "H-02 is not blamed for H-03's change");
   assert.doesNotMatch(r.stdout, /H-02: blocked/);
   assert.equal(notified(t).filter((n) => n.startsWith("Guildhall: the Home's machinery changed|")).length, 1);
 });

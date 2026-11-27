@@ -1,18 +1,16 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runGuild, startGuild, tempDir, type GuildResult } from "./harness.ts";
+import { runSync, test, runGuild, startGuild, tempDir, type GuildResult } from "./harness.ts";
 import { outcomes, passingChange, queue, runner, setup, workerChanges, type Run } from "./runner-setup.ts";
 
-/** A ./verify that appends "start <ticket>" and "end <ticket>" to $STUB_VERIFY_LOG around a 0.3 s sleep. */
+/** A ./verify that appends "<ns> start <ticket>" and "<ns> end <ticket>" to verifier-marks.log in its own Evidence folder around a 0.3 s sleep (a Box writes nothing else the Tickets share; verifierMarks merges the folders by time). */
 const RECORDING_VERIFIER = `#!/bin/sh
 cd "$(dirname "$0")" || exit 2
 ticket=$(basename "$(dirname "\${VERIFY_EVIDENCE_DIR%/}")")
-echo "start $ticket" >> "$STUB_VERIFY_LOG"
+echo "$(date +%s%N) start $ticket" >> "$VERIFY_EVIDENCE_DIR/verifier-marks.log"
 sleep 0.3
-echo "end $ticket" >> "$STUB_VERIFY_LOG"
+echo "$(date +%s%N) end $ticket" >> "$VERIFY_EVIDENCE_DIR/verifier-marks.log"
 exit 0
 `;
 
@@ -23,7 +21,19 @@ while [ ! -f "$STUB_VERIFY_RELEASE" ]; do sleep 0.1; done
 exit 0
 `;
 
-/** Commit a new ./verify on the Project's main (worktrees are cut from main, so they get it), keeping its executable bit. */
+/** Every Ticket's Verifier marks (RECORDING_VERIFIER) from its Evidence folders, in time order, as "start <ticket>" and "end <ticket>" lines. */
+function verifierMarks(t: Run): string {
+  const marks: string[] = [];
+  for (const ticket of readdirSync(t.evidence)) {
+    for (const attempt of readdirSync(join(t.evidence, ticket))) {
+      const file = join(t.evidence, ticket, attempt, "verifier-marks.log");
+      if (existsSync(file)) marks.push(...readFileSync(file, "utf8").split("\n").filter((l) => l !== ""));
+    }
+  }
+  return marks.sort((a, b) => Number(a.split(" ")[0]) - Number(b.split(" ")[0])).map((m) => m.split(" ").slice(1).join(" ")).join("\n");
+}
+
+/** Commit a new ./verify on the Project's main (Ticket copies are cloned from main, so they get it), keeping its executable bit. */
 function commitVerifier(t: Run, script: string): void {
   t.fixture.write("verify", script);
   t.fixture.git("commit", "-aq", "-m", "test Verifier");
@@ -65,9 +75,10 @@ function withConfig(t: Run, config: Record<string, number>): void {
   t.env.GUILD_CONFIG = file;
 }
 
-/** Wait (up to ~30 s) for `check` to pass. */
+/** Wait (up to 90 s on the clock, not a count of polls: each poll runs guild today and gets slower under load, and the full suite runs in shards side by side, ADR 0009) for `check` to pass. */
 async function waitUntil(check: () => Promise<boolean>): Promise<void> {
-  for (let i = 0; i < 300; i++) {
+  const end = Date.now() + 90_000;
+  while (Date.now() < end) {
     if (await check()) return;
     await new Promise((done) => setTimeout(done, 100));
   }
@@ -87,8 +98,9 @@ async function todayOutput(t: Run): Promise<string> {
  */
 async function whileVerifierHeld(t: Run, body: () => Promise<void>): Promise<GuildResult> {
   commitVerifier(t, HOLDING_VERIFIER);
-  /** In the Project's git common dir, which the Gate binds for the box (the Verifier cannot see /tmp). */
-  const release = join(t.fixture.dir, ".git", "release");
+  /** Under /var/tmp: the Verifier only reads it, and its box has a fresh /tmp, which would hide a file there. */
+  const releaseDir = mkdtempSync("/var/tmp/guild-release-");
+  const release = join(releaseDir, "release");
   t.env.STUB_VERIFY_RELEASE = release;
   const running = startGuild(["run"], { env: t.env });
   try {
@@ -96,7 +108,9 @@ async function whileVerifierHeld(t: Run, body: () => Promise<void>): Promise<Gui
   } finally {
     writeFileSync(release, "");
   }
-  return running.result;
+  const result = await running.result;
+  rmSync(releaseDir, { recursive: true, force: true });
+  return result;
 }
 
 test("three queued Tickets with two Workers: at most two Workers at once, every Verifier run alone, and all three held", async () => {
@@ -111,12 +125,11 @@ test("three queued Tickets with two Workers: at most two Workers at once, every 
   const dir = tempDir("guild-parallel-");
   t.env.STUB_WORK_LOG = join(dir, "work.log");
   t.env.STUB_WORK_MS = "400";
-  t.env.STUB_VERIFY_LOG = join(t.fixture.dir, ".git", "verify.log");
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
   assert.equal(maxAtOnce(readFileSync(t.env.STUB_WORK_LOG, "utf8")), 2, "two Workers ran at once, not more");
-  assert.equal(verifierRunsAlone(readFileSync(t.env.STUB_VERIFY_LOG, "utf8")), 3, "three Verifier runs, never overlapping");
+  assert.equal(verifierRunsAlone(verifierMarks(t)), 3, "three Verifier runs, never overlapping");
   for (const id of ["H-02", "H-03", "H-04"]) assert.match(r.stdout, new RegExp(`${id}: held`));
   assert.equal(outcomes(t).filter((o) => o.state === "held").length, 3);
 });
@@ -142,7 +155,7 @@ test("a Verifier lock left by a killed Runner (its pid is dead) does not block t
   await queue(t);
   workerChanges(t, passingChange);
   mkdirSync(t.state, { recursive: true });
-  const dead = spawnSync("true").pid;
+  const dead = runSync("true", []).pid;
   writeFileSync(join(t.state, "verifier-queue.json"), JSON.stringify({ pid: dead, ticket: "H-09", since: "2026-11-25T00:00:00.000Z" }));
 
   const r = await runner(t);
@@ -159,11 +172,14 @@ test("guild today shows which Ticket holds the Verifier and which Tickets wait f
   workerChanges(t, { "src/three.ts": "export const three = 3;\n" }, "H-03");
 
   const r = await whileVerifierHeld(t, async () => {
-    await waitUntil(async () => /^waiting: H-03$/m.test(await todayOutput(t)));
+    /** Which Ticket reaches the Verifier first depends on which Worker finishes first, so the holder is read from the output. */
+    await waitUntil(async () => /^waiting: H-0[23]$/m.test(await todayOutput(t)));
     const during = await todayOutput(t);
     assert.match(during, /^Runner: running since \d\d:\d\d \(pid \d+\), in flight: H-02, H-03$/m);
-    assert.match(during, /^Verifier: H-02 since \d\d:\d\d$/m);
-    assert.match(during, /^waiting: H-03$/m);
+    const holder = /^Verifier: (H-0[23]) since \d\d:\d\d$/m.exec(during)?.[1];
+    assert.ok(holder, "one of the Tickets holds the Verifier");
+    const waiter = holder === "H-02" ? "H-03" : "H-02";
+    assert.match(during, new RegExp(`^waiting: ${waiter}$`, "m"));
   });
   assert.equal(r.code, 0, r.stderr);
   const after = await todayOutput(t);

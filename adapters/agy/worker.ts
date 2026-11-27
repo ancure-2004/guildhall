@@ -1,17 +1,30 @@
 #!/usr/bin/env node
 /**
  * The agy Adapter the Runner runs for each Worker (day-3 ticket 11; ADR 0008). The Runner starts it with no
- * arguments, cwd the worktree, and the GUILD_* badges in the environment (the stub Adapter, which tests use in its
+ * arguments, cwd the Ticket's copy of the Project, and the GUILD_* badges in the environment (the stub Adapter, which tests use in its
  * place, takes the same). It makes a throwaway agy state folder under GUILD_RECORDS (agy-state.ts), then starts agy
- * inside bwrap through sandbox.ts with the worktree, the Project's git common dir, GUILD_STATE and the state copy
+ * inside bwrap through sandbox.ts with the Ticket's copy (a clone of its own, nothing else of the Project), GUILD_STATE and the state copy
  * writable, the Ticket file and the Gate report read-only, and exits with agy's exit code. The launch is the one
- * adapters/agy/FACTS.md proves; the Role's own instructions come from --agent. Nothing here runs agy's shell outside the box.
+ * adapters/agy/FACTS.md proves; the Role's own instructions come from --agent. Before any of that it checks the Guild login (login.ts):
+ * a missing token (or one that is not a plain file) exits LOGIN_MISSING_EXIT, and the Worker gets a read-only copy of the login files (day-4 ticket 17). Nothing here runs agy's shell outside the box.
+ * A Reviewer (GUILD_ROLE=reviewer, day-4 ticket 09) gets the Ticket's copy read-only (readOnlyBinds) and the Runner's review folder (GUILD_REVIEW_DIR:
+ * the diff and the Builder's PR summary) read-only, and a prompt naming the Ticket, the standards, the diff and the PR summary.
  */
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { HOME_ROOT } from "../../guild/src/home-root.ts";
-import { boxedCommand, bwrapBinary, BWRAP_MISSING, gitCommonBind, gitCommonDir, onPath, type Bind } from "../../guild/src/sandbox.ts";
-import { makeAgyState, removeAgyState } from "./agy-state.ts";
+import { REVIEW_TEMPLATE } from "../../guild/src/review-output.ts";
+import { boxedCommand, bwrapBinary, BWRAP_MISSING, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox.ts";
+import { LOGIN_MISSING_EXIT, LOGIN_SCOPE, LOGIN_TOKEN, loginLine, tokenProblem } from "./login.ts";
+import { makeAgyState, makeLoginState, removeAgyCopies } from "./agy-state.ts";
+
+/** The read-only bind of the scope file, when the Guild login has it and the real ~/.config/antigravity exists (the box hides that folder, so the bind needs it to exist). */
+function loginScopeBinds(loginCopy: string, home: string): Bind[] {
+  const source = join(loginCopy, LOGIN_SCOPE);
+  if (!existsSync(source) || !existsSync(join(home, ".config", "antigravity"))) return [];
+  return [{ source, target: join(home, LOGIN_SCOPE), readOnly: true }];
+}
 
 /** The signals the Adapter holds while agy ends, so it stays alive to remove the throwaway copy. */
 const HELD_SIGNALS: NodeJS.Signals[] = ["SIGTERM", "SIGINT", "SIGHUP"];
@@ -26,16 +39,32 @@ function badge(name: string): string | undefined {
   return value;
 }
 
-/** The prompt: the Ticket, its Playbook, the worktree, and on a later Attempt the Gate report to read first. */
-function promptFor(role: string, ticket: string, ticketFile: string, playbook: string, worktree: string, attempt: number): string {
+/** The prompt: the Ticket, its Playbook, the Ticket's copy, and on a later Attempt the Gate report to read first. */
+function promptFor(role: string, ticket: string, ticketFile: string, playbook: string, copy: string, attempt: number): string {
   const lines = [
     `you are the ${role} Worker for Ticket ${ticket}; read the Ticket at ${ticketFile} and follow the Playbook at ${join(HOME_ROOT, "playbooks", `${playbook}.md`)}.`,
-    `You work only in ${worktree} and commit your work there. When done, end with your FOUND (not fixed) section.`,
+    `You work only in ${copy} and commit your work there. When done, end with your FOUND (not fixed) section.`,
   ];
-  if (attempt > 1) {
-    lines.push(`This is Attempt ${attempt}. The Gate refused the last Attempt; read its Gate report first: ${process.env.GUILD_GATE_REPORT ?? ""}`);
+  if (attempt > 1 && process.env.GUILD_GATE_REPORT) {
+    lines.push(`This is Attempt ${attempt}. The Gate refused the last Attempt; read its Gate report first: ${process.env.GUILD_GATE_REPORT}`);
+  }
+  if (process.env.GUILD_MUST_FIX) {
+    const open = process.env.GUILD_GATE_REPORT ? "The Reviewer's must-fix changes are still open too" : "The Gate passed the last Attempt, but the Reviewer asked for changes";
+    lines.push(`${open}; read its must-fix list first and fix every item: ${process.env.GUILD_MUST_FIX}`);
   }
   return lines.join(" ");
+}
+
+/** The Reviewer's prompt: the Ticket, the base and Project standards, the diff and the PR summary, and the read-only rule. */
+function reviewPrompt(ticket: string, ticketFile: string, copy: string, reviewDir: string): string {
+  const project = join(copy, "CODING_STANDARDS.md");
+  return [
+    `you are the reviewer Worker for Ticket ${ticket}; read the Ticket at ${ticketFile}, the Home's base standards at ${join(HOME_ROOT, "standards", "base.md")},`,
+    existsSync(project) ? `the Project's coding standards at ${project}, ` : "",
+    `the Project's AGENTS.md and GLOSSARY.md in ${copy}, the diff from the base at ${join(reviewDir, "diff.patch")} and the Builder's PR summary at ${join(reviewDir, "pr-summary.md")}.`,
+    `You are read-only: change nothing, and run no commands (a Rail denies them); read files only. When you have read enough, end your final message with this template, filled in, as plain text outside any code block, with all four headings (MUST-FIX, SUGGESTIONS, MERGE DANGER, CHECK IDEAS) and no other layout (a copy is at ${join(reviewDir, "template.md")}):`,
+    `\n${REVIEW_TEMPLATE}`,
+  ].join(" ");
 }
 
 /** Run a program with `env` and resolve with its exit code (1 when it was ended by a signal or could not start). */
@@ -56,13 +85,16 @@ async function main(): Promise<number> {
   const role = badge("GUILD_ROLE");
   const ticket = badge("GUILD_TICKET");
   const ticketFile = badge("GUILD_TICKET_FILE");
-  const playbook = badge("GUILD_PLAYBOOK");
+  const reviewing = process.env.GUILD_ROLE === "reviewer";
+  const playbook = reviewing ? "" : badge("GUILD_PLAYBOOK");
+  const reviewDir = reviewing ? badge("GUILD_REVIEW_DIR") : "";
   const model = badge("GUILD_MODEL");
-  const worktree = badge("GUILD_PROJECT_DIR");
+  const ticketCopy = badge("GUILD_PROJECT_DIR");
   const state = badge("GUILD_STATE");
   const records = badge("GUILD_RECORDS");
+  const login = badge("GUILD_LOGIN_DIR");
   const attempt = Number(badge("GUILD_ATTEMPT") ?? "1");
-  if ([role, ticket, ticketFile, playbook, model, worktree, state, records].includes(undefined)) return 1;
+  if ([role, ticket, ticketFile, playbook, reviewDir, model, ticketCopy, state, records, login].includes(undefined)) return 1;
   const home = process.env.HOME ?? "";
   if (home === "") {
     console.error("agy worker: HOME is not set, so there is no ~/.gemini to copy");
@@ -76,28 +108,32 @@ async function main(): Promise<number> {
     console.error("agy worker: agy is not installed (it must be on PATH)");
     return 1;
   }
-  const common = gitCommonDir(worktree ?? "");
-  if (common === undefined) {
-    console.error(`agy worker: ${worktree} is not a git worktree`);
-    return 1;
+  const problem = tokenProblem(login ?? "");
+  if (problem !== undefined) {
+    console.error(loginLine(login ?? "", problem));
+    return LOGIN_MISSING_EXIT;
   }
   const copy = join(records ?? "", "gemini");
+  const loginCopy = join(records ?? "", "agy-login");
   try {
     makeAgyState(join(home, ".gemini"), copy);
+    makeLoginState(login ?? "", loginCopy);
     const binds: Bind[] = [
       { source: copy, target: join(home, ".gemini") },
-      { source: worktree ?? "" },
-      gitCommonBind(common),
+      { source: join(loginCopy, LOGIN_TOKEN), target: join(home, LOGIN_TOKEN), readOnly: true },
+      ...loginScopeBinds(loginCopy, home),
+      ...(reviewing ? [...readOnlyBinds(ticketCopy ?? ""), { source: reviewDir ?? "", readOnly: true }] : projectBinds(ticketCopy ?? "")),
       { source: state ?? "" },
       { source: ticketFile ?? "", readOnly: true },
     ];
     if (process.env.GUILD_GATE_REPORT) binds.push({ source: process.env.GUILD_GATE_REPORT, readOnly: true });
-    const prompt = promptFor(role ?? "", ticket ?? "", ticketFile ?? "", playbook ?? "", worktree ?? "", attempt);
+    if (process.env.GUILD_MUST_FIX) binds.push({ source: process.env.GUILD_MUST_FIX, readOnly: true });
+    const prompt = reviewing ? reviewPrompt(ticket ?? "", ticketFile ?? "", ticketCopy ?? "", reviewDir ?? "") : promptFor(role ?? "", ticket ?? "", ticketFile ?? "", playbook ?? "", ticketCopy ?? "", attempt);
     const agy = ["agy", "--new-project", "--agent", role ?? "", "--model", model ?? "", "--dangerously-skip-permissions", "-p", prompt];
-    const boxed = boxedCommand(agy, binds, worktree ?? "", process.env);
+    const boxed = boxedCommand(agy, binds, ticketCopy ?? "", { ...process.env, GUILD_IN_BOX: "1", AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" });
     return await run(boxed.file, boxed.args, boxed.env);
   } finally {
-    removeAgyState(copy);
+    removeAgyCopies(records ?? "");
   }
 }
 

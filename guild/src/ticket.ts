@@ -7,8 +7,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { HOME_ROOT } from "./home-root.ts";
+import { isSafeRefPart } from "./ref-names.ts";
+import type { Door } from "./review-output.ts";
 
-export const TICKET_ROLES = ["builder", "check-maker", "verifier-keeper"] as const;
+export const TICKET_ROLES = ["builder", "check-maker", "verifier-keeper", "home-builder"] as const;
 export type TicketRole = (typeof TICKET_ROLES)[number];
 
 export type TicketHeader = {
@@ -17,13 +19,21 @@ export type TicketHeader = {
   playbook: string;
   model: string;
   redOnBase: boolean;
+  /** How hard a merge is to take back: `one-way` (a migration, a deletion, a published change) or `two-way`; the Reviewer may only make it stricter. */
+  door: Door;
+  /** Whether the Ticket changes what a person sees, so the Verifier's screenshots belong in its PR (default no). */
+  visual: boolean;
+  /** The Ready Ticket this one carries on (a follow-up: same branch, same PR); undefined for an ordinary Ticket (day-4 ticket 11). */
+  continues?: string;
   /** One command per Seam test; empty when red-on-base is no. */
   seamTests: string[];
   /** The text of the first `# ` heading after the front matter. */
   title: string;
 };
 
-const SCALAR_FIELDS = ["project", "role", "playbook", "model", "red-on-base"] as const;
+const SCALAR_FIELDS = ["project", "role", "playbook", "model", "door", "red-on-base"] as const;
+/** Fields a Ticket may leave out. */
+const OPTIONAL_FIELDS = ["visual", "continues"] as const;
 /** A Project name, as the Backlog tags items. */
 export const PROJECT_NAME = /^[a-z0-9][a-z0-9._-]*$/;
 const PLAYBOOK_NAME = /^[a-z0-9][a-z0-9-]*$/;
@@ -64,7 +74,7 @@ export function readTicket(file: string): TicketHeader | string {
       continue;
     }
     inSeamTests = false;
-    if (!(SCALAR_FIELDS as readonly string[]).includes(key)) return `unknown field: ${key}`;
+    if (!(SCALAR_FIELDS as readonly string[]).includes(key) && !(OPTIONAL_FIELDS as readonly string[]).includes(key)) return `unknown field: ${key}`;
     if (scalars.has(key)) return `duplicate field: ${key}`;
     if (value === "") return `${key}: must not be empty`;
     scalars.set(key, value);
@@ -77,7 +87,7 @@ export function readTicket(file: string): TicketHeader | string {
   if (!PROJECT_NAME.test(project)) return `project: not a Project name: ${project}`;
   const role = scalars.get("role") ?? "";
   if (!(TICKET_ROLES as readonly string[]).includes(role)) {
-    return `role: must be builder, check-maker or verifier-keeper, not ${role}`;
+    return `role: must be ${TICKET_ROLES.join(", ")}, not ${role}`;
   }
   const playbook = scalars.get("playbook") ?? "";
   if (!PLAYBOOK_NAME.test(playbook) || !existsSync(join(HOME_ROOT, "playbooks", `${playbook}.md`))) {
@@ -85,6 +95,12 @@ export function readTicket(file: string): TicketHeader | string {
   }
   const redOnBase = scalars.get("red-on-base");
   if (redOnBase !== "yes" && redOnBase !== "no") return `red-on-base: must be yes or no, not ${redOnBase}`;
+  const door = scalars.get("door");
+  if (door !== "one-way" && door !== "two-way") return `door: must be one-way or two-way, not ${door}`;
+  const visual = scalars.get("visual") ?? "no";
+  if (visual !== "yes" && visual !== "no") return `visual: must be yes or no, not ${visual}`;
+  const continues = scalars.get("continues");
+  if (continues !== undefined && !isSafeRefPart(continues)) return `continues: not a Ticket id: ${continues}`;
   const tests = seamTests ?? [];
   if (tests.some((t) => t === "")) return "seam-tests: an entry is empty";
   if (redOnBase === "yes" && tests.length === 0) return "seam-tests: required when red-on-base is yes";
@@ -99,6 +115,9 @@ export function readTicket(file: string): TicketHeader | string {
     playbook,
     model: scalars.get("model") ?? "",
     redOnBase: redOnBase === "yes",
+    door,
+    visual: visual === "yes",
+    ...(continues === undefined ? {} : { continues }),
     seamTests: tests,
     title,
   };

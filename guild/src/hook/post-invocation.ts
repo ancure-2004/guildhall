@@ -9,7 +9,7 @@
 import { NO_PROJECT_DIR, projectRoot } from "./allowed-files.ts";
 import type { HookOutput } from "./index.ts";
 import { messageToWorker, type HookInput } from "./input.ts";
-import { capFindings, lintFile, readLintCommand } from "./lint.ts";
+import { capFindings, hookLintBox, lintCommandFromEnv, lintFile } from "./lint.ts";
 import { takeLintNotes } from "./lint-notes.ts";
 import { budgetDir, takeWarning } from "../turn-budget.ts";
 
@@ -30,10 +30,10 @@ function lintMessage(input: HookInput): string | undefined {
     console.error(`guild hook post-invocation: ${NO_PROJECT_DIR}; noted files were not linted again, so nothing was delivered`);
     return undefined;
   }
-  const command = readLintCommand(root);
+  const command = lintCommandFromEnv();
   /** The Project dropped its lint since the edit. */
   if (!command) return undefined;
-  const findings = files.flatMap((file) => lintFile(command, root, file));
+  const findings = files.flatMap((file) => lintFile(command, root, file, hookLintBox()));
   if (findings.length === 0) return undefined;
   return `lint findings in files you edited; fix them now:\n${capFindings(findings).join("\n")}`;
 }

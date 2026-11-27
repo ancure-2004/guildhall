@@ -1,0 +1,152 @@
+{
+  "role": "home-builder",
+  "allow": [
+    "**"
+  ],
+  "deny": [
+    {
+      "glob": "roles/**",
+      "reason": "Roles are the Home's guard; a Home-builder Ticket may not weaken them, even in a copy; only the Chief changes them"
+    },
+    {
+      "glob": "playbooks/**",
+      "reason": "Playbooks are the Home's guard; only the Chief changes them, even in a copy"
+    },
+    {
+      "glob": ".githooks/**",
+      "reason": "the commit hooks guard every commit; only the Chief changes them"
+    },
+    {
+      "glob": "checks/**",
+      "reason": "Check rules and caps belong to the Chief; fix the code instead"
+    },
+    {
+      "glob": "docs/adr/**",
+      "reason": "ADRs are settled decisions; only the Master and the Chief reopen them"
+    },
+    {
+      "glob": "guild.config.json",
+      "reason": "the Home's settings (budgets, models, caps) are the Chief's, not a Worker's"
+    },
+    {
+      "glob": "AGENTS.md",
+      "reason": "AGENTS.md is the Chief's brief; note the change it needs in FOUND instead"
+    },
+    {
+      "glob": "CLAUDE.md",
+      "reason": "CLAUDE.md is the Chief's brief; note the change it needs in FOUND instead"
+    },
+    {
+      "glob": "verify",
+      "reason": "the Project's root ./verify is the Verifier's entry; only the Chief may change it"
+    },
+    {
+      "glob": "setup",
+      "reason": "the Project's root ./setup runs before every Worker; only the Chief may change it"
+    },
+    {
+      "glob": "scripts/**",
+      "reason": "scripts/ holds the test runner the hooks use; only the Chief changes it"
+    },
+    {
+      "glob": "package.json",
+      "reason": "package.json holds the hooks' test commands and dependencies; only the Chief changes it"
+    },
+    {
+      "glob": "package-lock.json",
+      "reason": "package-lock.json pins the dependencies; only the Chief changes it"
+    },
+    {
+      "glob": "**/eslint.config.*",
+      "reason": "lint config is a Check; a Home-builder Ticket may not change it, only the Chief"
+    },
+    {
+      "glob": "**/.eslintrc*",
+      "reason": "lint config is a Check; a Home-builder Ticket may not change it, only the Chief"
+    },
+    {
+      "glob": "**/tsconfig*.json",
+      "reason": "type config is a Check (./verify typechecks with it); only the Chief changes it"
+    },
+    {
+      "glob": "**/.gitignore",
+      "reason": "ignore rules decide which files ./verify and the Gate see; only the Chief changes them"
+    },
+    {
+      "glob": "node_modules/**",
+      "reason": "node_modules holds the installed tools ./verify runs; ./setup installs them, never a Worker"
+    },
+    {
+      "glob": "standards/**",
+      "reason": "the Reviewer's standards judge your work; only the Chief changes them"
+    },
+    {
+      "glob": "CODING_STANDARDS.md",
+      "reason": "the Reviewer's standards judge your work; only the Chief changes them"
+    },
+    {
+      "glob": "guild/src/hook/**",
+      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
+    },
+    {
+      "glob": "guild/src/roles.ts",
+      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
+    },
+    {
+      "glob": "guild/src/sandbox.ts",
+      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
+    },
+    {
+      "glob": "guild/src/git-safe.ts",
+      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
+    },
+    {
+      "glob": "guild/src/gate*.ts",
+      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
+    },
+    {
+      "glob": "guild/src/runner-gate.ts",
+      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
+    },
+    {
+      "glob": "guild/src/fingerprint.ts",
+      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
+    },
+    {
+      "glob": "guild/src/private-words.ts",
+      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
+    },
+    {
+      "glob": "guild/src/copy-changes.ts",
+      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
+    },
+    {
+      "glob": "guild/src/regular-file.ts",
+      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
+    },
+    {
+      "glob": "guild/src/delivery*.ts",
+      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
+    },
+    {
+      "glob": "adapters/agy/worker.ts",
+      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
+    },
+    {
+      "glob": "guild/test/harness.ts",
+      "reason": "the test harness and its stubs are what every test trusts; only the Chief changes them"
+    },
+    {
+      "glob": "guild/test/processes.ts",
+      "reason": "the test harness and its stubs are what every test trusts; only the Chief changes them"
+    },
+    {
+      "glob": "guild/test/fixtures/**",
+      "reason": "the test harness and its stubs are what every test trusts; only the Chief changes them"
+    },
+    {
+      "glob": "adapters/agy/FACTS.md",
+      "reason": "the agy facts are proved by the Chief's real runs; note a new fact in FOUND"
+    }
+  ]
+}

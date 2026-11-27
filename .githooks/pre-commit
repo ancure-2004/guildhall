@@ -1,14 +1,22 @@
 #!/bin/sh
-# Guardrail: no commit unless the whole check passes (typecheck, lint, tests).
+# Guardrail (ADR 0009): no commit unless the privacy check passes, and no commit that touches code unless the quick tests pass.
+# Docs-only commits (under docs/, or Markdown at the top of the repo) run the privacy check alone.
 # Wired by `npm install` (the prepare script sets core.hooksPath to .githooks).
 cd "$(git rev-parse --show-toplevel)" || exit 1
 # Privacy first, while GIT_INDEX_FILE still names the index this commit uses (`git commit -a` uses a temporary one).
 if ! node guild/bin/guild.ts privacy-check; then
   exit 1
 fi
+# Still before the env is cleared: the staged names come from this commit's index.
+# --no-renames lists both sides of a rename, so a move from code into docs/ still counts as code.
+# AGENTS.md and CLAUDE.md are not docs: a Check reads them.
+non_docs="$(git diff --cached --no-renames --name-only | grep -v -E '^docs/' | grep -v -E '^[^/]+\.md$'; git diff --cached --no-renames --name-only | grep -x -E 'AGENTS\.md|CLAUDE\.md')"
+if [ -z "$non_docs" ]; then
+  exit 0
+fi
 # git exports GIT_INDEX_FILE and friends to hooks; the tests' fixture repos must not inherit them.
 unset $(git rev-parse --local-env-vars)
-if ! npm test --silent; then
-  echo "pre-commit: npm test failed; commit blocked. Fix the code, never the Check." >&2
+if ! npm run test:quick --silent; then
+  echo "pre-commit: quick tests failed; commit blocked. Fix the code, never the Check." >&2
   exit 1
 fi

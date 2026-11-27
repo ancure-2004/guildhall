@@ -17,11 +17,20 @@ function backlogFile(): string {
 /** The Backlog tool's hold kind for a Ticket that passed the Gate and waits. */
 export const PASSED_HOLD = "parked";
 
+/** The Backlog tool's hold kind for a Ticket whose PR is open and waits for the Master's merge on GitHub: Ready (external: the next move is outside the Home). */
+export const READY_HOLD = "external";
+
 /** The Backlog tool's hold kind for waiting on the human; the Master in our words. A Blocked Ticket is held this way. */
 export const BLOCKED_HOLD = "captain";
 /** One Backlog item; `reason` is the hold's reason (empty when not held). */
 export type Item = { id: string; state: string; kind: string; project: string; title: string; body: string; reason: string };
 export class BacklogError extends Error {}
+
+/** A Ready Ticket's PR link, from its Backlog note `Ready: <link>`: only a `https://github.com/<owner>/<name>/pull/<n>` link counts. */
+export function prOf(item: Item): string | undefined {
+  const link = /\bhttps:\/\/\S+/.exec(item.reason)?.[0];
+  return link !== undefined && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(link) ? link : undefined;
+}
 
 /** Run tasks-axi against the Backlog file; throws BacklogError on failure. */
 export function tasksAxi(args: string[]): string {
@@ -80,9 +89,9 @@ export function listItems(): Item[] {
     if (!line.startsWith("  ")) break;
     const cells = parseRow(line.slice(2));
     const get = (f: string) => cells[fields.indexOf(f)] ?? "";
-    /** A captain hold is a Blocked Ticket; any other hold is held. */
+    /** A captain hold is a Blocked Ticket, an external hold a Ready one (its PR is open); any other hold is held. */
     const state =
-      get("held") === "yes" ? (get("hold_kind") === BLOCKED_HOLD ? "blocked" : "held") : get("blocked") === "yes" ? "blocked" : get("state");
+      get("held") === "yes" ? (get("hold_kind") === BLOCKED_HOLD ? "blocked" : get("hold_kind") === READY_HOLD ? "ready" : "held") : get("blocked") === "yes" ? "blocked" : get("state");
     items.push({ id: get("id"), state, kind: get("kind"), project: get("repo"), title: get("title"), body: get("body"), reason: get("hold_reason") });
   }
   return items;

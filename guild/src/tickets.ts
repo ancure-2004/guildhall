@@ -5,9 +5,10 @@
  */
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import type { Command } from "./cli.ts";
-import { BacklogError, guarded, listItems, tasksAxi, BLOCKED_HOLD, PASSED_HOLD, type Item } from "./backlog.ts";
+import { BacklogError, guarded, listItems, tasksAxi, BLOCKED_HOLD, PASSED_HOLD, READY_HOLD, type Item } from "./backlog.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { stateDir } from "./state.ts";
+import { readyParent } from "./follow-up.ts";
 import { checkTicketFile } from "./ticket.ts";
 
 export function queuedTickets(): Item[] {
@@ -24,10 +25,10 @@ export function startTicket(id: string): void {
 }
 
 /**
- * Hold a Ticket: PASSED_HOLD (Gate passed, waiting) or BLOCKED_HOLD (Blocked, with the reason).
+ * Hold a Ticket: PASSED_HOLD (Gate passed, no PR possible), READY_HOLD (its PR is open) or BLOCKED_HOLD (Blocked, with the reason).
  * tasks-axi refuses parentheses in a reason, so they become square brackets.
  */
-export function holdTicket(id: string, kind: typeof PASSED_HOLD | typeof BLOCKED_HOLD, reason: string): void {
+export function holdTicket(id: string, kind: typeof PASSED_HOLD | typeof BLOCKED_HOLD | typeof READY_HOLD, reason: string): void {
   tasksAxi(["hold", id, "--kind", kind, "--reason", reason.replace(/\(/g, "[").replace(/\)/g, "]")]);
 }
 
@@ -52,6 +53,8 @@ function addTicket(args: string[]): number {
   const path = resolve(args[0]);
   const header = checkTicketFile(path, join(stateDir(), "tickets"));
   if (typeof header === "string") return refuse(header);
+  const parent = header.continues === undefined ? undefined : readyParent(header);
+  if (parent !== undefined && "problem" in parent) return refuse(parent.problem);
 
   const id = basename(path, ".md");
   const body = ticketFileRef(path);

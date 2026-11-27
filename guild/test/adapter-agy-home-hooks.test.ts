@@ -4,12 +4,10 @@
  * hooks file, and hides it from git. agy never runs: the registered command is
  * run the way agy runs it (`sh -c`, cwd = the folder holding hooks.json).
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFixtureProject, HOME_ROOT, runGuild, tempDir } from "./harness.ts";
+import { runSync, test, createFixtureProject, HOME_ROOT, runGuild, tempDir } from "./harness.ts";
 
 type Handler = { command: string };
 /** A hooks file: the Chief's entry, if written, next to anything else there. */
@@ -22,7 +20,7 @@ function readHooks(dir: string): HooksFile {
 /** Run the registered command the way agy does, on one PreToolUse call. */
 function runHook(command: string, hooksDir: string, name: string, args: Record<string, unknown>): Record<string, string> {
   const payload = { hookEventName: "PreToolUse", cwd: HOME_ROOT, toolCall: { id: "1", name, args } };
-  const r = spawnSync("sh", ["-c", command], { cwd: hooksDir, input: JSON.stringify(payload), encoding: "utf8" });
+  const r = runSync("sh", ["-c", command], { cwd: hooksDir, input: JSON.stringify(payload), encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout) as Record<string, string>;
 }
@@ -45,7 +43,7 @@ test("home-hooks writes .agents/hooks.json whose PreToolUse runs the Chief's Bac
 test("the Home hooks file never shows in git status, and a second run changes nothing", async () => {
   const home = createFixtureProject().dir;
   assert.equal((await runGuild(["adapter", "home-hooks", "agy", home])).code, 0);
-  const status = spawnSync("git", ["status", "--porcelain"], { cwd: home, encoding: "utf8" });
+  const status = runSync("git", ["status", "--porcelain"], { cwd: home, encoding: "utf8" });
   assert.equal(status.stdout, "");
   const second = await runGuild(["adapter", "home-hooks", "agy", home]);
   assert.equal(second.code, 0, second.stderr);

@@ -1,0 +1,39 @@
+#!/bin/sh
+# Guildhall's Verifier (day-4 ticket 19), run by the Gate in a Ticket's copy: typecheck, lint, the quick set (every test
+# file except runner* and rail-*) and the runner*/rail-* test files changed since VERIFY_BASE (else the merge-base with
+# main), all through scripts/test-shards.sh (ADR 0009). The full suite still runs before every push.
+# Exit 0 all passed, 1 a step failed, 2 could not run. Needs ./setup first.
+cd "$(dirname "$0")" || exit 2
+if [ ! -d node_modules ]; then
+  echo "verify: node_modules is missing; run ./setup first" >&2
+  exit 2
+fi
+base=${VERIFY_BASE:-}
+if [ -z "$base" ]; then
+  for ref in main origin/main; do
+    base=$(git merge-base HEAD "$ref" 2>/dev/null) && break
+    base=""
+  done
+fi
+if [ -z "$base" ] || ! git rev-parse --verify --quiet "$base^{commit}" > /dev/null; then
+  echo "verify: no base to compare with (set VERIFY_BASE, or have a main branch)" >&2
+  exit 2
+fi
+
+failed=0
+step() {
+  name=$1; shift
+  if "$@"; then echo "verify: $name passed"; else echo "verify: $name FAILED"; failed=1; fi
+}
+
+step typecheck npm run --silent typecheck
+step lint npm run --silent lint
+
+quick=$(npm run --silent test:quick:files)
+changed=$( { git diff --name-only --no-renames --diff-filter=d "$base"; git ls-files --others --exclude-standard; } |
+  grep -E '(^|/)(runner|rail-)[^/]*\.test\.ts$' | sort -u)
+echo "verify: heavy test files changed since ${base}: ${changed:-none}"
+# shellcheck disable=SC2086 # the file names hold no spaces
+step tests sh scripts/test-shards.sh $quick $changed
+
+exit "$failed"

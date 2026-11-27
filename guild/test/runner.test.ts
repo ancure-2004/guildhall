@@ -1,9 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { startGuild, runGuild, tempDir } from "./harness.ts";
+import { runSync, test, startGuild, runGuild, tempDir } from "./harness.ts";
 import { outcomes, passingChange, queue, runner, setup, today, workerChanges } from "./runner-setup.ts";
 
 test("a queued Ticket whose stub diff passes ends held with the note, its branch holds the diff, and one outcome line is written", async () => {
@@ -13,16 +11,16 @@ test("a queued Ticket whose stub diff passes ends held with the note, its branch
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /H-02: worktree /);
+  assert.match(r.stdout, /H-02: copy /);
   assert.match(r.stdout, /H-02: Worker exited 0/);
   assert.match(r.stdout, /H-02: Verifier exit 0/);
-  assert.match(r.stdout, /H-02: held - Gate passed; Reviewer and PR come on Day 4/);
+  assert.match(r.stdout, /H-02: held - Reviewed; the Project has no origin remote, so no PR is opened/);
 
-  assert.equal(t.fixture.git("show", "guild/H-02:src/new.ts"), "export const n = 2;");
+  assert.equal(t.fixture.git("-C", join(t.projects, "herald--H-02"), "show", "guild/H-02:src/new.ts"), "export const n = 2;");
 
   const board = await today(t.env, "herald");
   assert.match(board.section, /held +ticket +H-02 +H-02: Add a constant/);
-  assert.match(board.section, /^ {6}Gate passed; Reviewer and PR come on Day 4$/m);
+  assert.match(board.section, /^ {6}Reviewed; the Project has no origin remote, so no PR is opened$/m);
 
   const lines = outcomes(t);
   assert.equal(lines.length, 1);
@@ -33,7 +31,7 @@ test("a queued Ticket whose stub diff passes ends held with the note, its branch
   assert.equal(lines[0].attempts, 1);
   assert.deepEqual(lines[0].verifierExits, [0]);
   assert.equal(lines[0].state, "held");
-  assert.equal(lines[0].reason, "Gate passed; Reviewer and PR come on Day 4");
+  assert.equal(lines[0].reason, "Reviewed; the Project has no origin remote, so no PR is opened");
 });
 
 test("the Verifier sees VERIFY_BASE and VERIFY_EVIDENCE_DIR, and its Evidence lands in evidence/<ticket>/attempt-<n>/", async () => {
@@ -49,7 +47,7 @@ test("the Verifier sees VERIFY_BASE and VERIFY_EVIDENCE_DIR, and its Evidence la
   assert.ok(env.includes(`VERIFY_EVIDENCE_DIR=${dir}/\n`), env);
 });
 
-test("the worktree has the Worker hooks file, git status there is clean, and the worktree is kept after the run", async () => {
+test("the Ticket's copy has the Worker hooks file, git status there is clean, and the copy is kept after the run", async () => {
   const t = setup();
   await queue(t);
   workerChanges(t, passingChange);
@@ -59,7 +57,7 @@ test("the worktree has the Worker hooks file, git status there is clean, and the
   const wt = join(t.projects, "herald--H-02");
   const hooks = JSON.parse(readFileSync(join(wt, ".agents/hooks.json"), "utf8")) as Record<string, unknown>;
   assert.ok(hooks.guild !== undefined);
-  const status = spawnSync("git", ["-C", wt, "status", "--porcelain"], { encoding: "utf8" });
+  const status = runSync("git", ["-C", wt, "status", "--porcelain"], { encoding: "utf8" });
   assert.equal(status.stdout, "");
   assert.ok(existsSync(join(wt, "src/new.ts")));
 });
@@ -97,13 +95,13 @@ test("guild today reads a planted runner.json: a live pid is running, a dead pid
   const live = await runGuild(["today"], { env: t.env });
   assert.match(live.stdout, new RegExp(`^Runner: running since \\d\\d:\\d\\d \\(pid ${process.pid}\\), in flight: H-02$`, "m"));
 
-  const dead = spawnSync(process.execPath, ["-e", ""]).pid;
+  const dead = runSync(process.execPath, ["-e", ""]).pid;
   writeFileSync(runnerFile, JSON.stringify({ pid: dead, startedAt: "2026-11-25T00:00:00.000Z", inFlight: ["H-02"] }));
   const stale = await runGuild(["today"], { env: t.env });
   assert.match(stale.stdout, /^Runner: not running$/m);
 });
 
-test("a Verifier exit 1 on every Attempt ends the Ticket blocked after three, its worktree kept", async () => {
+test("a Verifier exit 1 on every Attempt ends the Ticket blocked after three, its copy kept", async () => {
   const t = setup();
   await queue(t);
   workerChanges(t, passingChange);

@@ -1,9 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { startGuild, tempDir } from "./harness.ts";
-import { endedWithin, killRecorded, notified, passingChange, queue, runner, setup, until, workerChanges } from "./runner-setup.ts";
+import { test, startGuild, tempDir, until } from "./harness.ts";
+import { endedWithin, killRecorded, notified, passingChange, queue, runner, setup, workerChanges } from "./runner-setup.ts";
 
 const ENDS = (t: Parameters<typeof notified>[0]) => notified(t).filter((n) => n.startsWith("Guildhall: run finished|"));
 

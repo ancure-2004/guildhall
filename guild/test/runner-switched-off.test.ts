@@ -1,8 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { makeDiff } from "./harness.ts";
+import { test, makeDiff } from "./harness.ts";
 import { outcomes, queue, runner, setup, type Run } from "./runner-setup.ts";
 
 /**

@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { createFixtureProject, makeDiff, runGuild, stubAdapterCommand, tempDir, type FixtureProject, type GuildResult } from "./harness.ts";
+import { delimiter, dirname, join } from "node:path";
+import { createFixtureProject, makeDiff, runGuild, runSync, stubAdapterCommand, tempDir, type FixtureProject, type GuildResult } from "./harness.ts";
 
 /** Shared setup for the runner tests: a fixture Project, the Ticket and Worker helpers, and guild today and outcome readers. */
 export type Run = {
@@ -28,7 +27,15 @@ const MACHINERY_FILES = [
   "skills/tdd/SKILL.md",
 ];
 
-/** Temp state, Backlog, Projects, Evidence and machinery folders, a notification recorder, and a fixture Project named herald. */
+/** A folder holding a `gh` that is the stub (fixtures/stub-gh.ts): it records its calls in $STUB_GH_LOG and fails as $STUB_GH_FAIL says. */
+export function stubGhBin(): string {
+  const bin = tempDir("guild-gh-bin-");
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\nexec '${process.execPath}' '${join(import.meta.dirname, "fixtures/stub-gh.ts")}' "$@"\n`);
+  chmodSync(join(bin, "gh"), 0o755);
+  return bin;
+}
+
+/** Temp state, Backlog, Projects, Evidence and machinery folders, a notification recorder, a `gh` that fails (no test reaches the real one), and a fixture Project named herald. */
 export function setup(): Run {
   const root = tempDir("guild-run-");
   const state = join(root, "state");
@@ -39,6 +46,7 @@ export function setup(): Run {
   mkdirSync(diffs, { recursive: true });
   const fixture = createFixtureProject({ files: { "src/a.ts": "export const a = 1;\n" } });
   symlinkSync(fixture.dir, join(projects, "herald"));
+  fixture.watchCopies(projects);
   const machinery = join(root, "machinery");
   for (const file of MACHINERY_FILES) {
     mkdirSync(dirname(join(machinery, file)), { recursive: true });
@@ -58,8 +66,35 @@ export function setup(): Run {
     GUILD_NOTIFY: notifier,
     GUILD_NOTES: notes,
     STUB_DIFF_DIR: diffs,
+    PATH: `${stubGhBin()}${delimiter}${process.env.PATH ?? ""}`,
+    STUB_GH_FAIL: "all",
   };
   return { state, projects, evidence, diffs, machinery, notes, fixture, env };
+}
+
+/** Give the fixture Project a local bare repo as its `origin` (main pushed and fetched), the stand-in for GitHub; returns that repo's folder. */
+export function withOrigin(t: Run): string {
+  const bare = tempDir("guild-origin-");
+  const init = runSync("git", ["init", "-q", "--bare", "-b", "main", bare], { encoding: "utf8" });
+  assert.equal(init.status, 0, init.stderr);
+  t.fixture.git("remote", "add", "origin", bare);
+  t.fixture.git("push", "-q", "origin", "main");
+  t.fixture.git("fetch", "-q", "origin");
+  return bare;
+}
+
+/** A commit made on the remote only (as a merge on GitHub would be): `files` added on top of its main, which the Master's copy has not fetched. Returns the new commit. */
+export function commitOnOrigin(t: Run, bare: string, files: Record<string, string>): string {
+  const work = join(tempDir("guild-origin-work-"), "w");
+  t.fixture.git("clone", "-q", bare, work);
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(work, path)), { recursive: true });
+    writeFileSync(join(work, path), content);
+  }
+  t.fixture.git("-C", work, "add", "-A");
+  t.fixture.git("-C", work, "commit", "-q", "-m", "merged on the remote");
+  t.fixture.git("-C", work, "push", "-q", "origin", "main");
+  return t.fixture.git("-C", work, "rev-parse", "HEAD");
 }
 
 /** The notifications the Runner sent, each "<title>|<body>", in order. */
@@ -75,8 +110,8 @@ export function oneAtATime(t: Run): void {
   t.env.GUILD_CONFIG = file;
 }
 
-/** A Ticket header's Seam settings: red-on-base (default no) and the Seam test commands (default none). */
-export type SeamHeader = { redOnBase?: boolean; seamTests?: string[] };
+/** A Ticket header's settings: continues (a follow-up of a Ready Ticket), red-on-base (default no), the Seam test commands (default none), door (default two-way) and visual (left out by default). */
+export type SeamHeader = { redOnBase?: boolean; seamTests?: string[]; door?: "one-way" | "two-way"; visual?: boolean; continues?: string };
 
 /** Queue a Ticket through `guild ticket add`, from a Ticket file in the state folder. */
 export async function queue(t: Run, id = "H-02", role = "builder", seams: SeamHeader = {}): Promise<void> {
@@ -88,8 +123,11 @@ export async function queue(t: Run, id = "H-02", role = "builder", seams: SeamHe
     `role: ${role}`,
     "playbook: feature",
     "model: gemini-3.8-flash-low",
+    `door: ${seams.door ?? "two-way"}`,
     `red-on-base: ${seams.redOnBase ? "yes" : "no"}`,
   ];
+  if (seams.visual !== undefined) header.push(`visual: ${seams.visual ? "yes" : "no"}`);
+  if (seams.continues !== undefined) header.push(`continues: ${seams.continues}`);
   if (seams.seamTests?.length) header.push("seam-tests:", ...seams.seamTests.map((c) => `  - ${c}`));
   writeFileSync(file, [...header, "---", `# ${id}: Add a constant`, "free text", ""].join("\n"));
   const add = await runGuild(["ticket", "add", file], { env: t.env });
@@ -114,32 +152,12 @@ export function smallBudget(env: Record<string, string>): void {
   env.GUILD_CONFIG = file;
 }
 
-/** Whether `check` holds within `ms` (polled every 50 ms): true when it does, false when the time is up. */
-export async function until(check: () => boolean, ms: number): Promise<boolean> {
-  const end = Date.now() + ms;
-  while (!check()) {
-    if (Date.now() > end) return false;
-    await new Promise((done) => setTimeout(done, 50));
-  }
-  return true;
-}
-
 /** A guild run's result, or undefined when it has not ended within `ms`, so a hung run fails its test instead of the suite. */
 export function endedWithin(result: Promise<GuildResult>, ms: number): Promise<GuildResult | undefined> {
   return Promise.race([
     result,
     new Promise<undefined>((done) => setTimeout(() => done(undefined), ms).unref()),
   ]);
-}
-
-/** Whether a process with this pid exists (a zombie counts until it is reaped). */
-export function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "EPERM";
-  }
 }
 
 /** guild today's output, and the section of one Project. */
@@ -162,7 +180,7 @@ export function outcomes(t: Run): Array<Record<string, unknown>> {
 
 /** Run tasks-axi on a Backlog file directly, to plant a state guild itself would not leave (start). */
 export function tasksAxi(file: string, ...args: string[]): void {
-  const r = spawnSync("tasks-axi", [...args, "--file", file], {
+  const r = runSync("tasks-axi", [...args, "--file", file], {
     encoding: "utf8",
     env: { ...process.env, HOME: tempDir("ta-home-") },
   });
@@ -175,12 +193,29 @@ export function finalMessage(t: Run, text: string, id = "H-02", attempt?: number
   writeFileSync(join(t.diffs, name), text);
 }
 
-/** The Project's ./verify sleeps for `seconds` and first writes its pid to the Attempt's Evidence folder (verify.pid); committed to main, so the worktrees have it. */
-export function sleepyVerifier(t: Run, seconds: number): void {
-  t.fixture.write("verify", `#!/bin/sh\necho $$ > "$VERIFY_EVIDENCE_DIR/verify.pid"\nsleep ${seconds}\n`);
+/** A `sleep` duration no other process uses, so a test can find that one sleeper from outside the Box (its pids are the Box's own, not the host's). */
+export function uniqueSleep(seconds: number): string {
+  return `${seconds}.${Math.floor(100000 + Math.random() * 899999)}`;
+}
+
+/** Whether a `sleep <duration>` process is running on the host. */
+export function sleeperAlive(duration: string): boolean {
+  return runSync("pgrep", ["-f", `sleep ${duration}`]).status === 0;
+}
+
+/** Kill any `sleep <duration>` process on the host, so a failing test leaves nothing behind. */
+export function killSleeper(duration: string): void {
+  runSync("pkill", ["-f", `sleep ${duration}`]);
+}
+
+/** The Project's ./verify first writes verify.started to the Attempt's Evidence folder, then sleeps for the returned unique duration (sleeperAlive); committed to main, so the worktrees have it. */
+export function sleepyVerifier(t: Run, seconds: number): string {
+  const duration = uniqueSleep(seconds);
+  t.fixture.write("verify", `#!/bin/sh\ntouch "$VERIFY_EVIDENCE_DIR/verify.started"\nsleep ${duration}\n`);
   chmodSync(join(t.fixture.dir, "verify"), 0o755);
   t.fixture.git("add", "-A");
   t.fixture.git("commit", "-q", "-m", "sleepy verifier");
+  return duration;
 }
 
 /** The Verifier queue's lock file in a test's state folder. */

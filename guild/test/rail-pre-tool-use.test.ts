@@ -2,11 +2,10 @@
  * PreToolUse Rail (ticket 07): `guild hook pre-tool-use` reads agy's hook JSON
  * on stdin and answers allow or deny on stdout, always exiting 0.
  */
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
-import { createFixtureProject, HOME_ROOT, runGuild } from "./harness.ts";
+import { test, createFixtureProject, HOME_ROOT, runGuild } from "./harness.ts";
 
 const project = createFixtureProject({ files: { "src/app.ts": "export {};\n" } });
 
@@ -123,6 +122,18 @@ test("a Builder may not edit the Verifier", async () => {
   assertDenied(await edit("builder", join(project.dir, "verifier/run.ts")), /Verifier/);
 });
 
+test("a Builder and a Check-maker may not edit the Project's root ./verify or ./setup, though a nested file of that name is fine", async () => {
+  for (const role of ["builder", "check-maker"]) {
+    for (const file of ["verify", "setup"]) assertDenied(await edit(role, join(project.dir, file)), /Verifier|setup|Master/);
+  }
+  assert.equal((await edit("builder", join(project.dir, "src/setup"))).decision, "allow");
+});
+
+test("a Verifier-keeper may edit the Project's root ./verify, but not ./setup", async () => {
+  assert.equal((await edit("verifier-keeper", join(project.dir, "verify"))).decision, "allow");
+  assertDenied(await edit("verifier-keeper", join(project.dir, "setup")), /outside the verifier-keeper Role's allowed files/);
+});
+
 test("a Reviewer is read-only", async () => {
   assertDenied(await edit("reviewer", join(project.dir, "src/app.ts")), /read-only/);
 });
@@ -232,7 +243,6 @@ test("other shell commands are allowed", async () => {
   assert.deepEqual(await run("builder", "git commit -m 'wire the agents page'"), { decision: "allow" });
   assert.deepEqual(await run("builder", "ls src/agents/"), { decision: "allow" });
   assert.deepEqual(await run("builder", "npm test"), { decision: "allow" });
-  assert.deepEqual(await preToolUse("reviewer", "run_command", { CommandLine: "git log --oneline" }), { decision: "allow" });
 });
 
 test("an unknown hook event exits 1 and names the known ones", async () => {
@@ -276,7 +286,9 @@ test("with GUILD_HOOK_LOG set, a Worker's hook call appends the raw input, event
   assert.equal(lines[0].event, "pre-tool-use");
   assert.equal(lines[0].input, input, "raw input is recorded exactly as received");
   assert.deepEqual(lines[0].output, { decision: "allow" });
-  assert.deepEqual(lines[0].env, { GUILD_TICKET: "T-9", GUILD_ROLE: "builder", GUILD_BASE: "abc" });
+  const logged = { ...lines[0].env };
+  delete logged.GUILD_PROJECTS_DIR;
+  assert.deepEqual(logged, { GUILD_TICKET: "T-9", GUILD_ROLE: "builder", GUILD_BASE: "abc" }, "the harness's own GUILD_PROJECTS_DIR aside");
   assert.equal(lines[1].input, "not json");
   assert.equal(lines[1].output.decision, "deny");
 });

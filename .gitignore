@@ -3,13 +3,14 @@ ABOUT_ME.md
 cards/
 backlog/
 evidence/
+ideas/
 projects/
 state/
 .env
 .private-words
 
 # Build output
-node_modules/
+node_modules
 dist/
 coverage/
 

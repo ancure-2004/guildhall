@@ -69,7 +69,7 @@ test("a Ticket queued while the Runner works another is picked up, and both end 
   const t = setup();
   await queue(t, "H-02");
   const file3 = join(t.state, "tickets", "herald", "H-03.md");
-  writeFileSync(file3, `---\nproject: herald\nrole: builder\nplaybook: feature\nmodel: gemini-3.8-flash-low\nred-on-base: no\n---\n# H-03: Second\nfree text\n`);
+  writeFileSync(file3, `---\nproject: herald\nrole: builder\nplaybook: feature\nmodel: gemini-3.8-flash-low\ndoor: two-way\nred-on-base: no\n---\n# H-03: Second\nfree text\n`);
   workerChanges(t, passingChange);
   t.env.STUB_QUEUE_FOR = "H-02";
   t.env.STUB_QUEUE_CMD = `GUILD_STATE=${t.state} GUILD_BACKLOG=${t.env.GUILD_BACKLOG} ${process.execPath} ${GUILD_BIN} ticket add ${file3}`;

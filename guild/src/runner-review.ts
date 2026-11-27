@@ -9,7 +9,7 @@
  *   round 2 is the last review. Must-fix in round 2 Blocks the Ticket with the findings; there is never a third review.
  * - Output that cannot be read, or a Reviewer that fails to run: Blocked "the Reviewer could not run".
  * `state/runs/<ticket>/review.json` keeps every round's findings, the Merge Danger, the check ideas and the PR summary for the
- * delivery step (ticket 10); the Ticket's header has no door yet, so the Ticket's door is two-way and the Reviewer may only tighten it.
+ * delivery step (delivery.ts); the door is the Ticket header's, which the Reviewer may only tighten.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -32,20 +32,17 @@ import { readTurns } from "./turn-budget.ts";
 /** The Blocked reason's start when the Reviewer could not give a readable review. */
 export const COULD_NOT_RUN = "the Reviewer could not run";
 
-/** The Ticket's door until its header has one (ticket 10): the Reviewer may tighten it, never loosen it. */
-const TICKET_DOOR: Door = "two-way";
-
 /** What the outcome line records of the review: the Reviewer's model once one was started, and the must-fix count of each round read. */
 export type ReviewLog = { model: string; mustFix: number[] };
 
 /** One round in the Ticket's records. */
 type Round = { round: number; attempt: number; mustFix: string[]; suggestions: string[]; mergeDanger: MergeDanger; checkIdeas: string[]; turns: number };
 
-/** The Ticket's records for ticket 10 (review.json): the Reviewer's model, whether the last round passed, the door (never looser than the Ticket's), the Builder's PR summary, and every round. */
+/** The Ticket's records for the delivery step (review.json): the Reviewer's model, whether the last round passed, the door (never looser than the Ticket's), the Builder's PR summary, and every round. */
 type Records = { ticket: string; model: string; passed: boolean; door: Door; prSummary: string; rounds: Round[] };
 
 /** One Ticket's review so far: the round count, the outcome line's part, and the records. */
-export type ReviewState = { round: number; log: ReviewLog; records: Records };
+export type ReviewState = { round: number; log: ReviewLog; ticketDoor: Door; records: Records };
 
 /** What one Gate-passed Attempt's review decided; `end` is how the Attempt's record ends. */
 export type Verdict = { kind: "passed" } | { kind: "must-fix"; findings: string[] } | { kind: "blocked"; reason: string; end: string };
@@ -65,9 +62,9 @@ export type ReviewInput = {
   say: (line: string) => void;
 };
 
-/** A new review state for one Ticket, on `model`. */
-export function newReview(ticket: string, model: string): ReviewState {
-  return { round: 0, log: { model: "", mustFix: [] }, records: { ticket, model, passed: false, door: TICKET_DOOR, prSummary: "", rounds: [] } };
+/** A new review state for one Ticket, on `model`; `door` is the Ticket's own (its header), which the Reviewer may tighten, never loosen. */
+export function newReview(ticket: string, model: string, door: Door): ReviewState {
+  return { round: 0, log: { model: "", mustFix: [] }, ticketDoor: door, records: { ticket, model, passed: false, door, prSummary: "", rounds: [] } };
 }
 
 /** The folder one round keeps its inputs, state and log in. */
@@ -169,7 +166,7 @@ export async function reviewAttempt(state: ReviewState, input: ReviewInput): Pro
   const review = parseReview(ran.text);
   if (typeof review === "string") return couldNot(review);
   state.log.mustFix.push(review.mustFix.length);
-  save(state, { round: state.round, attempt: input.attempt, ...review, turns: readTurns(join(dir, "state")).used }, stricterDoor(TICKET_DOOR, review.mergeDanger.door), review.mustFix.length === 0);
+  save(state, { round: state.round, attempt: input.attempt, ...review, turns: readTurns(join(dir, "state")).used }, stricterDoor(state.ticketDoor, review.mergeDanger.door), review.mustFix.length === 0);
   if (review.mustFix.length === 0) return { kind: "passed" };
   if (state.round >= 2) return { kind: "blocked", reason: `the Reviewer still asks for changes after its second review: ${review.mustFix.join("; ")}`, end: "must-fix" };
   return { kind: "must-fix", findings: review.mustFix };

@@ -80,7 +80,7 @@ function evidenceDir(): string {
 /** One Ticket from start to finish: its Attempts and reviews, then the FOUND items of its last Attempt are filed (found.ts). */
 async function work(item: Item, header: TicketHeader, options: RunOptions, say: (line: string) => void): Promise<Finish> {
   const found = foundContext(item.id, header.project, options.tally);
-  const review = newReview(item.id, options.reviewerModel);
+  const review = newReview(item.id, options.reviewerModel, header.door);
   const finish = await workTicket(item, header, options, say, found, review);
   fileFound(found, say);
   return { ...finish, review: review.log };

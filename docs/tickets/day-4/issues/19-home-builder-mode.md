@@ -24,7 +24,7 @@
 
 **Blocked by:** 10, 11 (delivery and copies). The Master chose to build it before 13; 13 then proves the whole path last.
 
-**Status:** ready-for-agent (approved by the Master 2026-11-27)
+**Status:** ready-for-human (built; awaiting the Chief's review)
 
 **Model hint:** sonnet for the Runner-side pieces (the Role, the Home-copy test); the Chief writes `./setup`, `./verify`, the Playbook and the Card.
 
@@ -46,9 +46,9 @@
 
 **Misses:** a real Home Ticket run (the first one after 13).
 
-- [ ] In a fresh Guildhall clone, `./setup` then `./verify` passes, and `git status` is clean
-- [ ] `./verify` runs the quick set plus the changed or named `runner*`/`rail-*` files; times noted in the Card
-- [ ] The `home-builder` Role is denied every guarded path above, in a copy under `projects/`
-- [ ] The Home-wide denies still block the real Home and do not block a copy
-- [ ] `playbooks/home-ticket.md` exists within the Playbook cap; `checks/lint.json` names eslint
+- [x] In a fresh Guildhall clone, `./setup` then `./verify` passes, and `git status` is clean
+- [x] `./verify` runs the quick set plus the changed or named `runner*`/`rail-*` files; times noted in the Card (times for the Card: the Chief)
+- [x] The `home-builder` Role is denied every guarded path above, in a copy under `projects/`
+- [x] The Home-wide denies still block the real Home and do not block a copy
+- [x] `playbooks/home-ticket.md` exists within the Playbook cap; `checks/lint.json` names eslint
 - [ ] `npm test` passes

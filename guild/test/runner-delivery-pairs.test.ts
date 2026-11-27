@@ -94,3 +94,17 @@ test("visual: no uploads nothing and its body has no pair table", async () => {
   assert.match(body, /Screenshots:\*\* off for this Ticket/);
   assert.equal(body.includes("| Journey |"), false);
 });
+
+test("a pipe in a journey name is escaped in its table cell, so it stays one cell", async () => {
+  const t = setup();
+  const { log } = withDelivery(t);
+  deliverySettings(t, { evidenceRepo: "evidence-owner/evidence-store" });
+  pairVerifier(t, ["a|b.png"], ["a|b.png"]);
+  await queue(t, "H-02", "builder", { visual: true });
+  workerChanges(t, passingChange);
+
+  const r = await runner(t);
+  assert.match(r.stdout, /H-02: ready - /);
+  const body = prCreates(log)[0].bodyFile ?? "";
+  assert.ok(body.includes("| a\\|b | [before/a_b.png]"), body);
+});

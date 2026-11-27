@@ -22,26 +22,56 @@ export function githubActions(message: string): boolean {
   return /#\d|\bGH-\d|(?:^|[^\w])@\w/i.test(message) || new RegExp(CLOSING.source, "i").test(message);
 }
 
-/** Worker text made safe for the body: paths stripped (the Home's and any `extra` folder too), then quoted line by line with markdown structure escaped. */
-export function slot(text: string, extra: string[] = []): string {
+/** A fence line: three or more backticks or tildes at the start of a line. */
+const FENCE = /^\s*(`{3,}|~{3,})/;
+
+/** One line of Worker prose with markdown structure escaped, so it never becomes a heading, link, image, tag, mention or issue reference. */
+function escapeLine(line: string): string {
+  return line
+    .replace(/[\\<>[\]`]/g, (c) => `\\${c}`)
+    .replace(/@/g, "@\u200b")
+    .replace(/#(?=\d)/g, "#\u200b")
+    .replace(/\bGH-(?=\d)/gi, (gh) => `${gh.slice(0, 2)}\u200b-`)
+    .replace(/^(\s*)([#=~-]|\d+[.)]|\*|\+)/, "$1\\$2");
+}
+
+/**
+ * Worker lines with each fenced block kept as code (GitHub renders no link, mention, issue reference or heading inside one) and
+ * the rest escaped. A block's fence is one backtick longer than any backtick run inside it (at least three), and its info
+ * string is dropped, so the Worker's own backticks can never close it early; an unclosed block runs to the end.
+ */
+function withCodeBlocks(lines: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const open = FENCE.exec(lines[i])?.[1][0];
+    if (open === undefined) {
+      out.push(escapeLine(lines[i]));
+      continue;
+    }
+    const code: string[] = [];
+    let j = i + 1;
+    while (j < lines.length && FENCE.exec(lines[j])?.[1][0] !== open) code.push(lines[j++]);
+    const longest = Math.max(2, ...code.map((l) => Math.max(0, ...(l.match(/`+/g) ?? []).map((run) => run.length))));
+    const fence = "`".repeat(longest + 1);
+    out.push(fence, ...code, fence);
+    i = j;
+  }
+  return out;
+}
+
+/** Worker text made safe for the body: paths stripped (the Home's and any `extra` folder too), then quoted line by line, fenced blocks kept as code and the rest with markdown structure escaped (`code` false: no blocks, for one-line text). */
+export function slot(text: string, extra: string[] = [], code = true): string {
   let clean = [...text.replace(/\r/g, "")].filter((c) => c === "\n" || c === "\t" || (c.charCodeAt(0) >= 32 && c.charCodeAt(0) !== 127)).join("");
   for (const folder of [HOME_ROOT, ...extra]) if (folder.length > 1) clean = clean.split(folder).join("(path removed)");
   clean = clean.replace(CLOSING, (word) => `${word[0]}\u200b${word.slice(1)}`).replace(/file:\/\/\S*/gi, "(path removed)").replace(ABSOLUTE_PATH, "(path removed)");
   if (clean.length > SLOT_LIMIT) clean = `${clean.slice(0, SLOT_LIMIT)} ... (cut)`;
-  const lines = clean.split("\n").map((line) =>
-    line
-      .replace(/[\\<>[\]`]/g, (c) => `\\${c}`)
-      .replace(/@/g, "@\u200b")
-      .replace(/#(?=\d)/g, "#\u200b")
-      .replace(/\bGH-(?=\d)/gi, (gh) => `${gh.slice(0, 2)}\u200b-`)
-      .replace(/^(\s*)([#=~-]|\d+[.)]|\*|\+)/, "$1\\$2"),
-  );
+  const lines = code ? withCodeBlocks(clean.split("\n")) : clean.split("\n").map(escapeLine);
   return lines.map((line) => `> ${line}`.trimEnd()).join("\n");
 }
 
 /** One-line Worker text (a title, a criterion), escaped like a slot but kept on one line, without the quote mark. */
 export function inline(text: string, extra: string[] = []): string {
-  return slot(text.replace(/\s+/g, " ").trim(), extra).replace(/^> ?/, "").replace(/\n> ?/g, " ");
+  return slot(text.replace(/\s+/g, " ").trim(), extra, false).replace(/^> ?/, "").replace(/\n> ?/g, " ");
 }
 
 /** What the body is built from. */

@@ -60,12 +60,25 @@ test("the PR body has its sections in the fixed order, with the Reviewer's door 
   assert.match(body, /Blast radius:\*\* low/);
   assert.match(body, /name the constant clearly/);
   assert.match(body, /evidence\/H-02\/attempt-1/);
-  assert.match(body, /^> \\# Fake heading$/m, "a heading in Worker text is escaped, inside a quote");
+  assert.match(body, /^> ```\n> # Fake heading\n> ```$/m, "a fenced block in Worker text stays a code block (no heading renders inside one), quoted");
   assert.doesNotMatch(body, /\/home\/someone/, "absolute paths are stripped");
   assert.match(body, /\(path removed\)/);
   assert.doesNotMatch(body, /!\[x\]\(/, "no image or link markup from a Worker");
   assert.doesNotMatch(body, /@everyone/);
   assert.doesNotMatch(body, /^[^>\n]*`rm -rf`/m);
+});
+
+test("a Worker's fenced block is kept as code that its own backticks cannot close, and text after it is escaped as before", async () => {
+  const t = setup();
+  const { log } = withDelivery(t);
+  await queue(t);
+  workerChanges(t, passingChange);
+  finalMessage(t, "Done.\n\n## PR summary\n\n```ts\nsrc/\n└── new.ts   # adds n, see #12 and @someone\n` `` ````\n```\n- [a link](http://evil.example) for @someone\n\nFOUND (not fixed)\n- none\n");
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  const body = bodyOf(log);
+  assert.match(body, /^> `````\n> src\/\n> └── new\.ts {3}# adds n, see #12 and @someone\n> ` `` ````\n> `````$/m, "a fence longer than any backtick run inside, content kept as code");
+  assert.match(body, /^> \\- \\\[a link\\\]\(http:\/\/evil\.example\) for @\u200bsomeone$/m, "text after the block is escaped as before");
 });
 
 test("the Reviewer can make a two-way door one-way, and the body says so", async () => {

@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Model hint:** cloud agent; the Chief checks it locally: `npm test`, the diff, the criteria, one Claude review
 
@@ -12,7 +12,16 @@
 
 **Seam:** `guild stats` against a temp Home with a hand-written `outcomes.jsonl` (Landed, Blocked, held, two Projects, lines older than 7 days, one malformed line). Catches: wrong averages or rates, old lines counted in the default period, a malformed line crashing it. Misses: nothing.
 
-- [ ] Default period is 7 days; `--since 30` and `--all` change it; numbers match the fixture's hand-worked values
-- [ ] Revert rate prints "not recorded yet", never 0%
-- [ ] A malformed line is skipped and counted in one note line; an empty or missing log prints "no outcomes yet"
-- [ ] `npm test` passes
+- [x] Default period is 7 days; `--since 30` and `--all` change it; numbers match the fixture's hand-worked values
+- [x] Revert rate prints "not recorded yet", never 0%
+- [x] A malformed line is skipped and counted in one note line; an empty or missing log prints "no outcomes yet"
+- [x] `npm test` passes
+
+## Comments
+
+- Default period, `--since <days>`, `--all`: `parseArgs` and `inPeriod` in `guild/src/stats.ts`. Test: `guild/test/stats.test.ts` ("default period ... hand-worked numbers" and "--since 30 and --all"), numbers worked by hand in the fixture's doc comment.
+- Revert rate: a fixed "Revert rate: not recorded yet (reverts are not in the log)" line, never a percentage. Test: "the revert rate says not recorded yet".
+- Malformed lines: `readOutcomeLog` in `guild/src/outcomes-read.ts` now counts the non-blank lines it skips; `readOutcomes` keeps its behaviour on top of it. `statsReport` prints one note line for them, and an empty or missing log prints "no outcomes yet". Test: the malformed-line and missing-log tests.
+- Measures: Landed counts each Ticket's Landed line once; its turns and attempts come from its last Ready line (`lastReady`). Blocked rate = Blocked over Ready plus Blocked lines in the period. Must-fix sums `reviewMustFix` over those end lines.
+- Command: `guild/src/commands/stats.ts` re-exports `statsCommand` from `guild/src/stats.ts`; `guild/test/cli.test.ts` help list updated. Bad arguments exit 1 with the usage line (test: "a bad period is refused").
+- `AGENTS.md` still lists `guild stats` under "Not built yet"; left for the Chief to move with the board's line.

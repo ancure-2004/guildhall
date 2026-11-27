@@ -29,3 +29,11 @@ Existing violations, if any, go on an allowed list that can only shrink (story 6
 - Criterion 3: `docs/tickets/day-5/test-diet.md`. Honest result: the rules make one assertion redundant (the gh-callers scan in a delivery test) and 11 tests could merge into 5, about 18 s of test time. The hostile-.git tests prove hardening inside git-safe and the Box, which lint cannot see, so they stay.
 - Criterion 4: no test deleted.
 - Note: my first files were committed inside another builder's commit (`feat(guild): request show and ticket close`) because the checkout's index is shared.
+
+### Review fixes
+
+- One record per door in `eslint-doors.js` (`DOORS`: id, doors, allowed, cap, message built from the record), read by `eslint.config.js` and the test.
+- Calls are followed through `import { spawnSync as run }`, `const run = spawnSync`, namespace members and `{ file: "git" }` command objects; `/re/.exec(...)` and other `.exec` calls are not flagged. Re-exports, `export *`, `process.getBuiltinModule` and `createRequire(...)(...)` are flagged.
+- Shrink-only is real: the test runs the actual rule on every allowed file (it must still report), `cap` must equal the list length, and each door file must itself report (a door that does not do the thing is refused). `sandbox.ts` and `process-group.ts` left the process doors (no child_process value import).
+- test-diet.md count corrected: 8 tests into 4, plus the optional row.
+- Known limits (the Box covers them): a program name in a variable or built at runtime; `sh -c`, `env` or other wrappers, and packages other than child_process; an alias made after its first use or by destructuring.

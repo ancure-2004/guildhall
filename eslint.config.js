@@ -6,7 +6,7 @@
 import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
-import { doorRules, GH_ALLOWED, GH_DOORS, GIT_ALLOWED, GIT_DOORS, PROCESS_ALLOWED, PROCESS_DOORS } from "./eslint-doors.js";
+import { DOORS, doorRules } from "./eslint-doors.js";
 
 /**
  * The seam (spec, Testing Decisions): tests drive `guild` only through guild/test/harness.ts,
@@ -160,14 +160,10 @@ export default defineConfig(
     ignores: Object.keys(FILE_OWNERS),
     rules: { "no-restricted-imports": oneWriterRule, "no-restricted-syntax": oneWriterDynamicRule },
   },
-  ...[
-    ["guild/git-door", GIT_DOORS, GIT_ALLOWED],
-    ["guild/gh-door", GH_DOORS, GH_ALLOWED],
-    ["guild/process-door", PROCESS_DOORS, PROCESS_ALLOWED],
-  ].map(([rule, doors, allowed]) => ({
+  ...Object.values(DOORS).map((door) => ({
     files: ["guild/src/**/*.ts", "adapters/**/*.ts"],
-    ignores: [...doors, ...allowed],
-    rules: { [rule]: "error" },
+    ignores: [...door.doors, ...door.allowed],
+    rules: { [door.id]: "error" },
   })),
   {
     files: ["guild/test/**/*.ts"],

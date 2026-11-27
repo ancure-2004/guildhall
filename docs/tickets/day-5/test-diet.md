@@ -43,8 +43,8 @@ fake-git scenario; it runs a different code path from the two merged above).
 ## Totals
 
 - Tests removed outright: 0 (one assertion trimmed, section A).
-- Tests merged: 11 into 5 (section B); the last row is optional.
-- Estimated time saved: about 18 s of test time across the suite (about 4 to 5 s of wall clock on 4 shards).
+- Tests merged: 8 into 4 (the first four rows of section B), plus the optional fifth row (2 or 3 more into 1).
+- Estimated time saved: about 16 s of test time for the four firm merges, 18 s with the optional one (about 4 to 5 s of wall clock on 4 shards).
 
 The honest reading: the three rules are a safety gain far more than a test-time gain. The large savings in the Day 5 plan
 have to come from elsewhere (ticket 09 and the Runner test setup cost), not from these rules.

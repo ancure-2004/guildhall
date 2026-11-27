@@ -75,9 +75,9 @@ function withConfig(t: Run, config: Record<string, number>): void {
   t.env.GUILD_CONFIG = file;
 }
 
-/** Wait (up to 30 s on the clock, not a count of polls: each poll runs guild today and gets slower under load) for `check` to pass. */
+/** Wait (up to 90 s on the clock, not a count of polls: each poll runs guild today and gets slower under load, and the full suite runs in shards side by side, ADR 0009) for `check` to pass. */
 async function waitUntil(check: () => Promise<boolean>): Promise<void> {
-  const end = Date.now() + 30_000;
+  const end = Date.now() + 90_000;
   while (Date.now() < end) {
     if (await check()) return;
     await new Promise((done) => setTimeout(done, 100));

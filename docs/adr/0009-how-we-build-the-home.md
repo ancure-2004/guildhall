@@ -8,7 +8,7 @@ What we do instead:
 
 - **Docs-only commits** run only the privacy check. "Docs" means files under `docs/` and the Markdown files at the top of the repo, except `AGENTS.md` and `CLAUDE.md`, which a Check reads (`checks/size-caps.test.ts`). It does not cover `roles/`, `playbooks/`, `skills/` or `adapters/`, because the code reads those.
 - **Every other commit** runs typecheck, lint and the quick tests (every test file except `runner*` and `rail-*`), about 70 s on a quiet machine (measured 2026-11-26; slower when another suite runs alongside). A new test joins whichever set its name puts it in.
-- **The full suite** runs once when a ticket is finished, before the Chief reviews it. A pre-push hook also refuses `git push` unless the full suite passes. Commits that have not been pushed exist only on the Master's machine, so a slip between those two points is cheap to undo.
+- **The full suite** runs before every push: a pre-push hook refuses `git push` unless it passes. Since 2026-11-27 the Master pushes after every two finished tickets, so the full suite runs once per pair, not once per ticket. Commits that have not been pushed exist only on the Master's machine, so a slip between those two points is cheap to undo.
 - **Reviews stay as they are.** Each ticket gets the standards review and the spec review, plus a security review when it touches the Box, the Rails or secrets. They did not cost much time, and they caught real problems on Day 3.
 - **Models:** builders use Haiku by default. The Chief writes `model: sonnet` into a ticket that is tricky (concurrency, locking, security, the Box). When the Master approves the ticket, that choice is approved too.
 - **Parallel builders** run only on tickets whose file lists have nothing in common. Otherwise one waits for the other, because merging overlapping work cost more than waiting. Heavy tickets (many test files, long test runs) also run one at a time, even on separate files. On Day 4, two builders running full suites side by side on 8 GB made every run about 30% slower and pushed a load-sensitive test past its limit, which blocked 6 commits.
@@ -16,4 +16,20 @@ What we do instead:
 - **Builders stop and report when something fails.** They do not start wait loops or retry on their own. The Chief decides what happens next.
 - **Ticket size counts files touched.** A ticket that changes dozens of files is not small, even when each change is mechanical.
 
-Reopen this if the quick set grows past about 2 minutes, or if a Runner break gets through to a push.
+## Reopened 2026-11-27: the hooks run the tests in shards
+
+By the end of Day 4 the full suite had grown to 514 tests and took about 10-12 minutes in one process, and the quick set about 2.5 minutes. That was past the "about 2 minutes" line above. Most of the new tests were Runner tests that build throwaway git repos and run guild for real. Timing each file showed no single culprit, just a long tail. The tests mostly wait: on process starts, git and clocks. The load average stayed near 2 on 8 cores with one process.
+
+So the hooks now run the test files in shards side by side (`scripts/test-shards.sh`, `TEST_SHARDS`, default 4). The heavy `runner*` and `rail-*` files are dealt round the shards first, then the rest.
+
+| Run | Time | Lowest free memory |
+|---|---|---|
+| One process | about 11.5 min | |
+| 2 shards | 8.5 min | |
+| 4 shards | 6 min (358 s, all 514 tests passed) | 3.4 GB |
+
+This is not the 6-process case turned down above. That case was two builders each running test files. These shards run only inside the hooks, and builders still run single files. The one load-sensitive test (runner-parallel's Verifier-holder wait) now waits up to 90 s on the clock instead of 30 s.
+
+Next, not done yet: lint rules for the safe doors (git only through `git-safe.ts`, processes only through the exec and Box modules, `gh` only from the delivery modules). Then the tests those rules make redundant can be removed, and tests that repeat one scenario can be merged. That is a measured ticket the Master approves first.
+
+Reopen this if the full suite passes about 8 minutes on 4 shards, if memory runs short, or if a Runner break gets through to a push.

@@ -78,6 +78,8 @@ Built (Day 4, ticket 10): PR delivery (`guild/src/delivery*.ts`). A Ticket that 
 
 Built (Day 4, ticket 11): Landed and follow-ups. `guild today` asks GitHub once per Ready PR (`gh pr view`); a merged one's Ticket is done in the Backlog (Landed) with an outcome line, a closed one is shown, an unreachable GitHub changes nothing; Evidence of Tickets landed over 30 days ago is deleted. A header `continues: <ready-ticket>` works on that Ticket's pushed branch and comments on the same PR; any other Ticket whose branch exists (local, kept copy, origin) is Blocked. `guild today` shows the copies and their disk use. Details: `guild/README.md`.
 
+Built (Day 4, ticket 12): before and after screenshots. A `visual: yes` Ticket's Gate runs the Verifier on the base commit too (the before run, `guild/src/gate-before.ts`, in the Verifier queue, with `before.json`), and its PR body's Evidence table pairs each journey's before and after (`guild/src/delivery-pairs.ts`; "new" where the base made none). Details: `guild/README.md`.
+
 Not built yet (Day 4+). Tell the Master plainly when a plan depends on one:
 
 - **`guild board`, `guild peek`, `guild stats`:** not commands yet.

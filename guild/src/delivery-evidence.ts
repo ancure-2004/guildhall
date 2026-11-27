@@ -1,7 +1,7 @@
 /**
  * Screenshots in a PR (day-4 ticket 10): the image files the Verifier left in the passing Attempt's Evidence folder are uploaded
  * to the private Evidence repo named in the Home's private `<state>/delivery.json` (`{"evidenceRepo": "owner/name"}`) with
- * `gh api` (the contents API), and the PR body links them. None is committed to the Project. The folder is written by boxed code,
+ * `gh api` (the contents API), and the PR body links them; the base run's `before/` folder goes up too (ticket 12, part B). None is committed to the Project. The folder is written by boxed code,
  * so it is read without following a link: only regular image files of a sane size count.
  */
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";

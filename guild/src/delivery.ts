@@ -8,7 +8,7 @@
  * 3. the private list and the local folder paths are looked for in every blob of every commit, each commit's identity and message,
  *    the raw Worker text, the PR title, the finished body and the screenshots' bytes; a hit names a place, never the word, and Blocks with nothing pushed;
  * 4. the Master's copy pushes the branch to `origin` (login from the Home, delivery-git.ts), the screenshots go to the Evidence repo
- *    (delivery-evidence.ts), and `gh pr create` opens the PR against main. The Runner never merges.
+ *    (delivery-evidence.ts; a `visual: yes` Ticket's base-run screenshots too, paired in the body by delivery-pairs.ts), and `gh pr create` opens the PR against main. The Runner never merges.
  * A follow-up Ticket (`continues:`) pushes to its parent's branch after `gh pr view` shows the PR still open, and adds its body as a `gh pr comment` on that PR: the PR's own text and title stay, and no second PR is opened.
  * A Project with no `origin` is held as before (no PR is possible). Any failure Blocks with its reason and keeps the copy.
  */

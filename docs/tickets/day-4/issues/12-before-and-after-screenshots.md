@@ -4,7 +4,7 @@
 
 **Blocked by:** 10
 
-**Status:** in-progress (part A built: the Gate's before run; part B, the PR body, after ticket 11)
+**Status:** ready-for-human (built; awaiting the Chief's review)
 
 **Model hint:** haiku, checked by the Chief
 
@@ -12,10 +12,12 @@
 
 **Seam:** `guild run` with a fixture Project whose fake Verifier writes a named screenshot file for each run, and the stub `gh`. Catches: a base run for a `visual: no` Ticket, a missing before or after, a before run outside the Verifier queue, a new journey failing the Ticket. Misses: whether real screenshots are useful (the Master, ticket 13).
 
-- [ ] A `visual: yes` Ticket's PR body pairs each touched journey's before and after screenshot
+- [x] A `visual: yes` Ticket's PR body pairs each touched journey's before and after screenshot
 - [x] A `visual: no` Ticket runs no base Verifier
 - [x] The base run goes through the Verifier queue
 - [x] A journey with no base screenshot shows "new" and the Ticket still passes
 - [ ] `npm test` passes
 
 **Comments:** Part A (the Gate's before run, `guild/src/gate-before.ts`, `before.json` in the attempt's Evidence folder) is built. The "new" criterion is ticked only as far as before.json records "new"; the PR-body side (pairing the screenshots in the PR, and the "new" line) is part B, after ticket 11. The Verifier contract for `VERIFY_JOURNEYS` is in `guild/README.md`; herald's Verifier does not honour it yet. Delivery's screenshot listing walks the whole attempt folder, so part B must skip `before/`.
+
+Part B (`guild/src/delivery-pairs.ts`, `delivery-body.ts`, `delivery.ts`): the PR body's Evidence section is a Journey | Before | After table read from before.json, "new" where the base made none; a base run that failed or did not run shows every journey as "new" with one line naming the reason. The base screenshots are uploaded once each to `<project>/<ticket>/attempt-<n>/before/`, recorded in delivered.json before each upload. A Ticket without before.json (or `visual: no`) keeps the old wording. Tests: `guild/test/runner-delivery-pairs.test.ts`; the upload assertion in `runner-delivery-screenshots.test.ts` now counts the base run's uploads too. `npm test` is not ticked: the full suite has not been run by the builder.

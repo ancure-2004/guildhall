@@ -7,7 +7,7 @@
 
 **Blocked by:** 07 (for the server list's file format); `./setup` and `.gitignore` can land earlier
 
-**Status:** ready-for-human (built; PR open, waiting for the Master's merge)
+**Status:** done (herald PR #13 merged 2026-11-27)
 
 **Model hint:** the Chief in Claude Code, the Master watching
 
@@ -19,7 +19,7 @@
 - [x] `./setup` installs no engine dependencies, and its time and disk use are noted in the herald Card
 - [x] herald's server list matches ticket 07's format and names every way herald's apps are started
 - [x] The herald Card's delivery line says "Guild script" instead of `no-mistakes`
-- [ ] The Master merged the branch; the egg-info Request is closed
+- [x] The Master merged the branch; the egg-info Request is closed
 
 ## Comments
 

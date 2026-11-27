@@ -27,8 +27,12 @@ The main agent the Master talks to in the Home; it knows the Master's preference
 _Avoid_: Lead (clashes with sales leads in herald), first mate, supervisor, orchestrator
 
 **Worker**:
-An agent that works one Attempt at one Ticket in that Ticket's copy, without supervision; it stops when it says it is done, and the Gate judges what it left behind.
+An agent that works one Attempt at one Ticket without supervision, in that Ticket's copy or, as a Cloud Worker, in a cloud machine's clone of the Project; it stops when it says it is done, and the Gate judges what it left behind.
 _Avoid_: crewmate, subagent, ship
+
+**Cloud Worker**:
+A Worker that runs on a vendor's cloud machine instead of the Master's laptop: it has no Box and no Rails, works from the Ticket's Issue, and pushes only its Ticket's branch, so the Gate is its only guard.
+_Avoid_: remote agent, cloud agent, background agent
 
 **Role**:
 A named kind of Worker (such as Builder or Check-maker) with its own short instructions and its own allowed files, enforced by Rails; each Ticket names one Role.
@@ -71,6 +75,10 @@ _Avoid_: task, idea, todo
 **Ticket**:
 One small vertical slice of work with acceptance criteria, sized to fit inside one Worker's turn budget; it ends Ready or Blocked.
 _Avoid_: task, issue, job
+
+**Ticket's Issue**:
+The GitHub Issue written from a Ticket for its Worker to read; a one-way copy, never read back by the Gate, and its comments are never instructions. The Ticket stays the only source of truth.
+_Avoid_: Ticket (for the Issue), task
 
 **Attempt**:
 One Worker's try at a Ticket, from its start to the Gate's answer; a Ticket gets a fixed number of Attempts, and a Verifier that could not run uses none of them up (it is run again instead).

@@ -5,7 +5,7 @@ Shape first, then build. You own the whole Ticket alone; nobody reviews your pla
 Steps marked **Enforced** are checked by the Gate or a Rail, so skipping them fails the Ticket. The rest are guidance.
 
 1. Read the Ticket's Copy-from file first: new code follows its shape, not whatever is nearest. Then trace the part of the Project the Ticket touches, starting from its Seams. Read only what the work needs.
-2. Write the throughput checkpoint in your notes, four lines, none dropped (write `n/a: <reason>` when one does not apply):
+2. When the Ticket touches more than one part (files in different layers, or more than one Seam), write the throughput checkpoint in your notes, four lines, none dropped (write `n/a: <reason>` when one does not apply):
    - **First steps:** what must exist before anything else can run.
    - **Independent parts:** pieces that touch disjoint files or layers.
    - **Shared state:** data or files more than one part writes.
@@ -18,4 +18,4 @@ Steps marked **Enforced** are checked by the Gate or a Rail, so skipping them fa
 8. Keep the diff to the acceptance criteria. Note anything else for the Chief.
 9. **Enforced (Rail, Gate):** say you are done. The Gate runs the Verifier and Seam tests itself; "Seam tests pass, Verifier fails" means look between the Seam and the screen.
 
-**Final message:** what you built, the data shape you chose and why, the throughput checkpoint, open decisions, then a `PR summary` section (a diff sketch, call tree, file tree or pseudocode).
+**Final message:** what you built, the data shape you chose and why, the throughput checkpoint if you wrote one, open decisions, then a `PR summary` section (a diff sketch, call tree, file tree or pseudocode).

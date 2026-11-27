@@ -55,6 +55,24 @@ export type CopyChanges = {
 /** A line the copy added to a file, by its number in the copy and its text. */
 export type AddedLine = { line: number; text: string };
 
+/**
+ * Whether the Project's drive keeps the executable bit: the Master's copy's own core.fileMode (git sets it false when it
+ * clones onto a drive like NTFS, where every file shows executable). Read from the Master's copy, never the Ticket's.
+ */
+function keepsExecBit(master: string): boolean {
+  const r = gitSync(master, trustedGitDir(master), ["config", "--get", "core.fileMode"], MAX_GIT_OUTPUT);
+  return r.stdout?.trim().toLowerCase() !== "false";
+}
+
+/** On a drive that keeps no executable bit, a file's mode is not on the drive to read: like git, take the base's mode for a file the base has, and 100644 for a new one, so content alone decides. */
+function takeBaseModes(entries: Map<string, CopyEntry>, tree: Map<string, BaseEntry>): void {
+  for (const [path, entry] of entries) {
+    if (entry.kind !== "file") continue;
+    const was = tree.get(path)?.mode;
+    entries.set(path, { ...entry, mode: was === "100755" ? "100755" : "100644" });
+  }
+}
+
 /** The base commit's tree, every file by path with its size (`git ls-tree -r -l`, run in the Master's copy); undefined when git fails. */
 function baseTree(master: string, base: string): Map<string, BaseEntry> | undefined {
   const r = gitSync(master, trustedGitDir(master), ["ls-tree", "-r", "-l", "-z", "--full-tree", base], MAX_GIT_OUTPUT);
@@ -164,6 +182,7 @@ export function copyChanges(master: string, copy: string, base: string): CopyCha
   const tree = baseTree(master, base);
   const entries = copyEntries(copy);
   if (tree === undefined || entries === undefined) return undefined;
+  if (!keepsExecBit(master)) takeBaseModes(entries, tree);
   const added = [...entries.keys()].filter((p) => !tree.has(p) && !RUNNER_FILES.includes(p));
   const ignored = ignoredByBase(master, tree, added);
   if (ignored === undefined) return undefined;

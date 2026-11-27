@@ -5,7 +5,7 @@
  * attempts inside the Worker's Box (STUB_BOXED_CMD).
  */
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { commitOnOrigin, queue, setup, withOrigin, workerChanges, passingChange, type Run } from "./runner-setup.ts";
 import { oneAttempt, passingWorker, runBounded, snapshot } from "./runner-box-helpers.ts";
@@ -232,6 +232,32 @@ test("a changed file's mode alone is reported", async () => {
   t.env.STUB_BOXED_CMD = "chmod -x verify";
   const r = await ended(t);
   assert.match(r.stdout, /H-02: attempt 1 failed at allowed files and lint: .*verify/);
+});
+
+/** A Ticket H-02 run where the Worker also makes `checks/rules.txt` (a file outside the Builder's allowed files, stored non-executable) executable, as an NTFS drive shows every file; `fileMode` is the Project's own core.fileMode. */
+async function runWithExecBit(fileMode: string | undefined) {
+  const t = setup();
+  oneAttempt(t);
+  mkdirSync(join(t.fixture.dir, "checks"), { recursive: true });
+  writeFileSync(join(t.fixture.dir, "checks", "rules.txt"), "a Check's rules\n");
+  t.fixture.git("add", "checks/rules.txt");
+  t.fixture.git("commit", "-q", "-m", "a Check");
+  if (fileMode !== undefined) t.fixture.git("config", "core.fileMode", fileMode);
+  await queue(t);
+  passingWorker(t);
+  t.env.STUB_BOXED_CMD = "chmod +x checks/rules.txt";
+  return ended(t);
+}
+
+test("on a drive that keeps no executable bit (the Project's own core.fileMode is false, as git sets on NTFS), a file showing executable is not a change", async () => {
+  const r = await runWithExecBit("false");
+  assert.doesNotMatch(r.stdout, /failed at allowed files and lint/, r.stdout);
+  assert.match(r.stdout, /H-02: held/, r.stdout);
+});
+
+test("where the drive keeps the executable bit, a file made executable outside the Role's files is still refused", async () => {
+  const r = await runWithExecBit(undefined);
+  assert.match(r.stdout, /H-02: attempt 1 failed at allowed files and lint: .*checks\/rules\.txt/);
 });
 
 test("the Master's copy is the same after an ordinary run, and the Ticket's copy is kept", async () => {

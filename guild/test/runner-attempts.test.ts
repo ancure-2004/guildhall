@@ -43,7 +43,7 @@ test("exit codes 1, 1, 0: three Attempts and the Ticket is held; Attempts 2 and 
   assert.match(r.stdout, /H-02: attempt 1 of 3/);
   assert.match(r.stdout, /H-02: attempt 2 of 3/);
   assert.match(r.stdout, /H-02: attempt 3 of 3/);
-  assert.match(r.stdout, /H-02: held - Reviewed; PR comes with ticket 10/);
+  assert.match(r.stdout, /H-02: held - Reviewed; the Project has no origin remote, so no PR is opened/);
 
   const lines = outcomes(t);
   assert.equal(lines.length, 1);

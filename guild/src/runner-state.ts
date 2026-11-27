@@ -200,6 +200,11 @@ export function removeBaseFolder(checkout: string): void {
   rmSync(checkout, { recursive: true, force: true });
 }
 
+/** Remove a delivered Ticket's copy (day-4 ticket 10: its PR is open and its branch is on the remote); nothing else refers to it. */
+export function removeTicketCopy(copy: string): void {
+  rmSync(copy, { recursive: true, force: true });
+}
+
 /**
  * Open one Verifier run's verify.log in the Attempt's Evidence folder (appended, so a re-run follows the
  * first run), with a header line. Returns its fd: appendLog as the output arrives, then closeLog.

@@ -39,7 +39,7 @@ export type ReviewLog = { model: string; mustFix: number[] };
 type Round = { round: number; attempt: number; mustFix: string[]; suggestions: string[]; mergeDanger: MergeDanger; checkIdeas: string[]; turns: number };
 
 /** The Ticket's records for the delivery step (review.json): the Reviewer's model, whether the last round passed, the door (never looser than the Ticket's), the Builder's PR summary, and every round. */
-type Records = { ticket: string; model: string; passed: boolean; door: Door; prSummary: string; rounds: Round[] };
+export type Records = { ticket: string; model: string; passed: boolean; door: Door; prSummary: string; rounds: Round[] };
 
 /** One Ticket's review so far: the round count, the outcome line's part, and the records. */
 export type ReviewState = { round: number; log: ReviewLog; ticketDoor: Door; records: Records };

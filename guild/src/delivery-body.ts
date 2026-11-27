@@ -1,0 +1,105 @@
+/**
+ * The PR body (day-4 ticket 10), filled into a fixed template whose sections come in this order: Summary, Evidence, Merge Danger,
+ * Acceptance criteria, Reviewer suggestions, Local Evidence (the shape of Matt's `pr` skill). Text a Worker wrote (the Builder's PR
+ * summary, the Reviewer's findings) enters only through `slot`: absolute paths stripped, every line quoted and every character that
+ * could make a heading, a link, an image, an HTML tag, a code fence or a mention escaped, so it can never become structure or a command.
+ */
+import { HOME_ROOT } from "./home-root.ts";
+import type { Door, MergeDanger } from "./review-output.ts";
+
+/** The most characters one Worker slot keeps. */
+const SLOT_LIMIT = 4000;
+
+/** An absolute path of two or more parts (`/home/x/y`), not part of a longer word or relative path. */
+const ABSOLUTE_PATH = /(?<![\w.~:/-])\/(?:[\w.@+=,-]+\/)+[\w.@+=,-]*/g;
+
+/** Worker text made safe for the body: paths stripped (the Home's and any `extra` folder too), then quoted line by line with markdown structure escaped. */
+export function slot(text: string, extra: string[] = []): string {
+  let clean = [...text.replace(/\r/g, "")].filter((c) => c === "\n" || c === "\t" || (c.charCodeAt(0) >= 32 && c.charCodeAt(0) !== 127)).join("");
+  for (const folder of [HOME_ROOT, ...extra]) if (folder.length > 1) clean = clean.split(folder).join("<path>");
+  clean = clean.replace(ABSOLUTE_PATH, "<path>");
+  if (clean.length > SLOT_LIMIT) clean = `${clean.slice(0, SLOT_LIMIT)} ... (cut)`;
+  const lines = clean.split("\n").map((line) =>
+    line
+      .replace(/[\\<>[\]`]/g, (c) => `\\${c}`)
+      .replace(/@/g, "@​")
+      .replace(/^(\s*)([#=~-]|\d+[.)]|\*|\+)/, "$1\\$2"),
+  );
+  return lines.map((line) => `> ${line}`.trimEnd()).join("\n");
+}
+
+/** One-line Worker text (a title, a criterion), escaped like a slot but kept on one line, without the quote mark. */
+export function inline(text: string, extra: string[] = []): string {
+  return slot(text.replace(/\s+/g, " ").trim(), extra).replace(/^> ?/, "").replace(/\n> ?/g, " ");
+}
+
+/** What the body is built from. */
+export type BodyInput = {
+  ticket: string;
+  attempt: number;
+  prSummary: string;
+  redOnBase: boolean;
+  seamTests: string[];
+  verifierExit: number | undefined;
+  /** Screenshot name and link, one each; `more` is how many were left out. */
+  screenshots: Array<{ name: string; url: string }>;
+  moreScreenshots: number;
+  door: Door;
+  mergeDanger: MergeDanger | undefined;
+  criteria: string[];
+  suggestions: string[];
+  /** Folders to strip from Worker text besides the Home (the Ticket's copy, the Master's copy). */
+  strip: string[];
+};
+
+/** The Evidence section's lines: red-on-base before and after, the screenshots, the Verifier result. */
+function evidenceLines(i: BodyInput): string[] {
+  const red = i.redOnBase
+    ? [`- **Red on base:** before, the Seam tests fail on the base; after, they pass on the branch (${i.seamTests.length} ${i.seamTests.length === 1 ? "test" : "tests"}).`]
+    : ["- **Red on base:** not asked for by this Ticket."];
+  const shots =
+    i.screenshots.length === 0
+      ? ["- **Screenshots:** none."]
+      : ["- **Screenshots:**", ...i.screenshots.map((s) => `  - [${s.name.replace(/[[\]\\]/g, "_")}](${s.url})`), ...(i.moreScreenshots > 0 ? [`  - and ${i.moreScreenshots} more in the local Evidence`] : [])];
+  const verifier = i.verifierExit === 0 ? "passed (exit 0)" : `exit ${i.verifierExit ?? "unknown"}`;
+  return [...red, ...shots, `- **Verifier:** ${verifier}.`];
+}
+
+/** The Merge Danger section's lines. */
+function dangerLines(i: BodyInput): string[] {
+  const d = i.mergeDanger;
+  if (d === undefined) return [`- **Door:** ${i.door}`, "- The Reviewer gave no Merge Danger."];
+  return [`- **Door:** ${i.door}`, `- **Blast radius:** ${inline(d.blastRadius, i.strip)}`, `- **Could break:** ${inline(d.couldBreak, i.strip)}`, `- **Safe because:** ${inline(d.safeBecause, i.strip)}`];
+}
+
+/** The whole body, sections in the fixed order. */
+export function prBody(i: BodyInput): string {
+  const criteria = i.criteria.length === 0 ? ["The Ticket lists no acceptance criteria."] : ["Each passed: the Gate and the Reviewer passed this Ticket.", "", ...i.criteria.map((c) => `- pass: ${inline(c, i.strip)}`)];
+  const suggestions = i.suggestions.length === 0 ? ["None."] : i.suggestions.map((s) => `- ${inline(s, i.strip)}`);
+  return [
+    "## Summary",
+    "",
+    i.prSummary.trim() === "" ? "The Builder wrote no PR summary." : slot(i.prSummary, i.strip),
+    "",
+    "## Evidence",
+    "",
+    ...evidenceLines(i),
+    "",
+    "## Merge Danger",
+    "",
+    ...dangerLines(i),
+    "",
+    "## Acceptance criteria",
+    "",
+    ...criteria,
+    "",
+    "## Reviewer suggestions",
+    "",
+    ...suggestions,
+    "",
+    "## Local Evidence",
+    "",
+    `evidence/${i.ticket}/attempt-${i.attempt} in the Home (not published).`,
+    "",
+  ].join("\n");
+}

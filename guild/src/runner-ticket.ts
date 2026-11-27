@@ -1,7 +1,7 @@
 /**
  * One Ticket's run (day-3 tickets 03, 04, 07): the Ticket's copy (a clone of the Master's copy, branch from origin/main or main; ticket 16), the
  * Project's setup (runner-steps.ts runSetup), the Worker hooks, then Attempts (up to config.attempts): a fresh Worker on the
- * same copy, then the Gate (runner-gate.ts) and, once it passes, the Reviewer (runner-review.ts). A Ticket that passes both is held; a failed
+ * same copy, then the Gate (runner-gate.ts) and, once it passes, the Reviewer (runner-review.ts). A Ticket that passes both is delivered (delivery.ts: pushed, a PR opened, the copy deleted: Ready), or held when its Project has no origin; a failed
  * Attempt starts the next with the Gate report, a must-fix review starts one with the list; any other end is Blocked. Its outcome line and Backlog
  * hold are written at the end (recordEnd). Several of these run at once (runner-pool.ts). A Worker's output
  * streams to its worker.log as it arrives, and the Runner stops a Worker that ignores the hard stop (runner-workers.ts).
@@ -10,7 +10,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { removeAgyCopies } from "../../adapters/agy/agy-state.ts";
-import { BLOCKED_HOLD, PASSED_HOLD, type Item } from "./backlog.ts";
+import { BLOCKED_HOLD, PASSED_HOLD, READY_HOLD, type Item } from "./backlog.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { startTicket, holdTicket } from "./tickets.ts";
 import { enterVerifierQueue } from "./runner-queue.ts";
@@ -31,16 +31,14 @@ import { readTicket, type TicketHeader } from "./ticket.ts";
 import { configFile } from "./config.ts";
 import { readTurns, turnBudget } from "./turn-budget.ts";
 import { fileFound, foundContext, tallyEnd, type FoundContext, type RunTally } from "./found.ts";
+import { handOver } from "./runner-deliver.ts";
 import { newReview, reviewAttempt, writeMustFix, type ReviewLog, type ReviewState } from "./runner-review.ts";
-
-/** The note a Ticket that passed the Gate and the Reviewer is held with, until PRs exist (ticket 10). */
-const PASSED_NOTE = "Reviewed; PR comes with ticket 10";
 
 /** Added to a Blocked reason when every Attempt was a planning miss (red-on-base, or the Verifier after the Seam tests passed). */
 const PLANNING_FLAG = "; likely a planning mistake: check the Seam";
 
-/** How one Ticket ended: its state, the reason, every Verifier exit code in order, the Attempts started, the turns its Workers used, and each Attempt's record (perAttempt). */
-export type Finish = { state: "held" | "blocked"; reason: string; verifierExits: number[]; attempts: number; turns: number; perAttempt: AttemptRecord[]; review?: ReviewLog };
+/** How one Ticket ended: its state (ready: its PR is open, `pr` is the link), the reason, every Verifier exit code in order, the Attempts started, the turns its Workers used, and each Attempt's record (perAttempt). */
+export type Finish = { state: "held" | "ready" | "blocked"; reason: string; pr?: string; verifierExits: number[]; attempts: number; turns: number; perAttempt: AttemptRecord[]; review?: ReviewLog };
 
 /** The Ticket's role and model, once its file is read (empty when it never was). */
 export type Seen = { role: string; model: string };
@@ -157,18 +155,12 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     turns += budget.used;
     found.lastLog = interrupted() ? undefined : join(dir, "worker.log");
     const alarm = raiseAlarmIfChanged(options.alarm, id, say, "while this Worker ran");
-    if (alarm !== undefined) {
-      closeAttempt(record, started, "alarm");
-      return blocked(alarm, verifierExits, attempt, turns, perAttempt);
-    }
+    if (alarm !== undefined) { closeAttempt(record, started, "alarm"); return blocked(alarm, verifierExits, attempt, turns, perAttempt); }
     if (interrupted()) {
       closeAttempt(record, started, "interrupted");
       return blocked(STOPPED_REASON, verifierExits, attempt, turns, perAttempt);
     }
-    if (worker.error !== undefined) {
-      closeAttempt(record, started, "adapter could not start");
-      return blocked(`the Adapter could not start: ${worker.error}`, verifierExits, attempt, turns, perAttempt);
-    }
+    if (worker.error !== undefined) { closeAttempt(record, started, "adapter could not start"); return blocked(`the Adapter could not start: ${worker.error}`, verifierExits, attempt, turns, perAttempt); }
     const login = loginProblem(worker.status, join(dir, "worker.log"));
     if (login !== undefined) { closeAttempt(record, started, "login"); return blocked(login, verifierExits, attempt, turns, perAttempt); }
     say(`Worker ${worker.status !== null ? `exited ${worker.status}` : `ended by ${worker.signal}`}`);
@@ -191,8 +183,11 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     if (gate.kind === "passed") {
       const verdict = await reviewAttempt(review, { adapter: options.adapter, ticket: id, ticketFile, projectDir, copy, base, attempt, builderLog: found.lastLog, alarm: options.alarm, say });
       if (verdict.kind === "passed") {
-        closeAttempt(record, started, "held");
-        return { state: "held", reason: PASSED_NOTE, verifierExits, attempts: attempt, turns, perAttempt };
+        const handed = await handOver({ ticket: id, header, ticketFile, projectDir, copy, base, attempt, checked: gate.changes, verifierExit: verifierExits[verifierExits.length - 1], review: review.records, evidence, say }, options.alarm);
+        closeAttempt(record, started, handed.kind === "blocked" ? handed.end : handed.kind);
+        if (handed.kind === "blocked") return blocked(handed.reason, verifierExits, attempt, turns, perAttempt);
+        const ended = { verifierExits, attempts: attempt, turns, perAttempt };
+        return handed.kind === "held" ? { state: "held", reason: handed.reason, ...ended } : { state: "ready", reason: handed.pr, pr: handed.pr, ...ended };
       }
       if (verdict.kind === "blocked") {
         closeAttempt(record, started, verdict.end);
@@ -228,7 +223,8 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
 export function recordEnd(item: Item, finish: Finish, seen: Seen): void {
   let failure = "";
   try {
-    if (finish.state === "held") holdTicket(item.id, PASSED_HOLD, finish.reason);
+    if (finish.state === "ready") holdTicket(item.id, READY_HOLD, `Ready: ${finish.pr ?? finish.reason}`);
+    else if (finish.state === "held") holdTicket(item.id, PASSED_HOLD, finish.reason);
     else holdTicket(item.id, BLOCKED_HOLD, `Blocked: ${finish.reason}`);
   } catch (err) {
     failure = `; recording the end failed: ${errorMessage(err)}`;
@@ -247,6 +243,7 @@ export function recordEnd(item: Item, finish: Finish, seen: Seen): void {
       reviewer: finish.review?.model ?? "",
       reviewMustFix: finish.review?.mustFix ?? [],
       state: finish.state,
+      ...(finish.pr === undefined ? {} : { pr: finish.pr }),
       reason: finish.reason + failure,
     });
   } catch (err) {

@@ -19,7 +19,7 @@ import { saveRequest } from "./requests.ts";
 export type FoundItem = { text: string; urgent: boolean };
 
 /** What one `guild run` counts for its end-of-run notification. `found` and `urgent` count distinct items per Ticket. */
-export type RunTally = { worked: number; held: number; blocked: number; found: number; urgent: number };
+export type RunTally = { worked: number; ready: number; held: number; blocked: number; found: number; urgent: number };
 
 /**
  * Where one Ticket's FOUND items are tracked: items already handled, the run's tally, and `lastLog`, the worker.log of
@@ -50,7 +50,7 @@ const NOTHING = /^(none|nothing|n\/a)\.?$/i;
 
 /** A fresh tally for one `guild run`. */
 export function newTally(): RunTally {
-  return { worked: 0, held: 0, blocked: 0, found: 0, urgent: 0 };
+  return { worked: 0, ready: 0, held: 0, blocked: 0, found: 0, urgent: 0 };
 }
 
 /** The text inside the emphasis markers that wrap all of `text` (the inside holding no such marker), or `text` itself. */
@@ -153,9 +153,10 @@ export function fileFound(ctx: FoundContext, say: (line: string) => void): void 
 }
 
 /** Count one Ticket that ended: held or Blocked, and that it was worked (for the end-of-run notification). */
-export function tallyEnd(tally: RunTally, state: "held" | "blocked"): void {
+export function tallyEnd(tally: RunTally, state: "held" | "ready" | "blocked"): void {
   tally.worked++;
-  if (state === "held") tally.held++;
+  if (state === "ready") tally.ready++;
+  else if (state === "held") tally.held++;
   else tally.blocked++;
 }
 
@@ -167,5 +168,5 @@ export function notifyRunEnd(tally: RunTally, interruptedRun: boolean): void {
   if (tally.worked === 0 && !interruptedRun) return;
   const problems = `${tally.found} ${tally.found === 1 ? "problem" : "problems"} found (${tally.urgent} urgent)`;
   const prefix = interruptedRun ? "interrupted; " : "";
-  notify("Guildhall: run finished", `${prefix}${tally.held} held, ${tally.blocked} Blocked, ${problems}`);
+  notify("Guildhall: run finished", `${prefix}${tally.ready > 0 ? `${tally.ready} ready, ` : ""}${tally.held} held, ${tally.blocked} Blocked, ${problems}`);
 }

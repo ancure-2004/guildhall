@@ -37,8 +37,8 @@ export const SEAM_NOTE = "The Seam tests pass but the Verifier fails, so the bug
 /** A failed Attempt: the step it failed at, the reason in one line, the output of the command that failed when one ran, and a note for the report. */
 export type Failure = { step: string; reason: string; output?: string; note?: string };
 
-/** How the Gate ended one Attempt: passed, failed (the next Attempt follows), or Blocked the Ticket. */
-export type GateResult = { kind: "passed" } | { kind: "failed"; failure: Failure } | { kind: "blocked"; reason: string };
+/** How the Gate ended one Attempt: passed (with what it checked, `changes`, for delivery to compare the pushed branch with), failed (the next Attempt follows), or Blocked the Ticket. */
+export type GateResult = { kind: "passed"; changes?: CopyChanges } | { kind: "failed"; failure: Failure } | { kind: "blocked"; reason: string };
 
 /** What the Gate needs of one Attempt: the Ticket and its Project, its Role, the Ticket's copy, the base commit, the Attempt's Evidence and records folders, and its Seam tests and red-on-base. */
 export type GateInput = {
@@ -118,7 +118,7 @@ function unchangedSince(input: GateInput, before: CopyChanges): GateResult {
   const after = copyChanges(input.projectDir, input.copy, input.base);
   if (after === undefined) return { kind: "blocked", reason: `the Gate could not list what the Worker changed in ${input.copy} after its last step; nothing passes` };
   const moved = changesBetween(before, after);
-  if (moved.length === 0) return { kind: "passed" };
+  if (moved.length === 0) return { kind: "passed", changes: before };
   return { kind: "failed", failure: { step: TAMPER_STEP, reason: `a Gate step changed the Ticket's files: ${moved.slice(0, 10).join(", ")}${moved.length > 10 ? `, and ${moved.length - 10} more` : ""}` } };
 }
 

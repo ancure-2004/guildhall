@@ -1,4 +1,4 @@
-/** One Attempt in an outcome line of state/outcomes.jsonl (written by runner-state.ts): its number, the tool calls its Worker made, how it ended (the Gate step that failed, "Verifier exit n", "held", "must-fix" (the Reviewer asked for changes), "hard stop", "alarm", "interrupted", "adapter could not start", "gate blocked") and the seconds from its start to its end. */
+/** One Attempt in an outcome line of state/outcomes.jsonl (written by runner-state.ts): its number, the tool calls its Worker made, how it ended (the Gate step that failed, "Verifier exit n", "held", "ready" (its PR is open), "delivery blocked", "must-fix" (the Reviewer asked for changes), "hard stop", "alarm", "interrupted", "adapter could not start", "gate blocked") and the seconds from its start to its end. */
 export type AttemptRecord = { attempt: number; turns: number; end: string; seconds: number };
 
 export type Outcome = {
@@ -18,6 +18,8 @@ export type Outcome = {
   /** The model the Reviewer ran on ("" when no Reviewer was started), and its must-fix count in each review round it read, in order (day-4 ticket 09). */
   reviewer: string;
   reviewMustFix: number[];
-  state: "held" | "blocked";
+  state: "held" | "ready" | "blocked";
+  /** The PR link of a Ready Ticket (day-4 ticket 10). */
+  pr?: string;
   reason: string;
 };

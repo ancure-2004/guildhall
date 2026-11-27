@@ -41,7 +41,7 @@ test("a Gate-passed Ticket gets one Reviewer run, on the configured model, with 
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /H-02: held - Reviewed; PR comes with ticket 10/);
+  assert.match(r.stdout, /H-02: held - Reviewed; the Project has no origin remote, so no PR is opened/);
   const env = reviewEnv(envDir, 1);
   assert.ok(env, "the Reviewer started");
   assert.equal(env.GUILD_ROLE, "reviewer");
@@ -108,7 +108,7 @@ test("must-fix: a fresh Builder gets the must-fix list, the whole Gate runs agai
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /H-02: held - Reviewed; PR comes with ticket 10/);
+  assert.match(r.stdout, /H-02: held - Reviewed; the Project has no origin remote, so no PR is opened/);
   const first = JSON.parse(readFileSync(join(envDir, "H-02.attempt-1.json"), "utf8")) as Record<string, string>;
   assert.equal(first.GUILD_MUST_FIX, undefined);
   const second = JSON.parse(readFileSync(join(envDir, "H-02.attempt-2.json"), "utf8")) as Record<string, string>;

@@ -43,6 +43,8 @@ export type ExecOptions = {
   onSpawn?: (child: ChildProcess) => void;
   /** Stop the group when the program's own process exits, so what it left running ends too (the pipes then close). */
   stopGroupOnExit?: boolean;
+  /** Text written to the program's stdin (then closed); without it stdin is empty. */
+  input?: string;
 };
 
 /** Characters of each output stream kept in memory (the last ones): what a Gate report quotes, 1 MB at most. */
@@ -56,7 +58,7 @@ const keepTail = (kept: string, piece: string): string => {
 
 /**
  * Run a program to its end, in `cwd`, with `env`. Never rejects: a program that cannot start says why in
- * `error`, and a group-run program is not started at all once guild run is interrupted. Its stdin is empty.
+ * `error`, and a group-run program is not started at all once guild run is interrupted. Its stdin is empty unless `opts.input` is given.
  * Its output goes to `opts.log` as it arrives; `output` keeps only the last KEEP_OUTPUT characters of each
  * stream (stdout, then stderr). At `timeoutMs` its group is stopped and `timedOut` says how long was allowed.
  */
@@ -69,12 +71,13 @@ export function exec(file: string, args: string[], cwd: string, env: NodeJS.Proc
     }
     let child: ChildProcess;
     try {
-      child = spawn(file, args, { cwd, env, detached: group, stdio: ["ignore", "pipe", "pipe"] });
+      child = spawn(file, args, { cwd, env, detached: group, stdio: [opts.input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
     } catch (err) {
       done({ status: null, signal: null, output: "", error: errorMessage(err) });
       return;
     }
     if (group) trackGroup(child);
+    if (opts.input !== undefined) child.stdin?.on("error", () => undefined).end(opts.input);
     opts.onSpawn?.(child);
     let stdout = "";
     let stderr = "";

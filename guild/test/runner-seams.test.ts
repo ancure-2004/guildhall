@@ -88,7 +88,7 @@ test("with red-on-base no, step 3 is skipped: a Seam test that also passes on th
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
   assert.doesNotMatch(r.stdout, /red-on-base/);
-  assert.match(r.stdout, /H-02: held - Reviewed; PR comes with ticket 10/);
+  assert.match(r.stdout, /H-02: held - Reviewed; the Project has no origin remote, so no PR is opened/);
   assert.equal(existsSync(join(t.state, "runs", "H-02", "base-attempt-1")), false);
   const lines = outcomes(t);
   assert.equal(lines[0].state, "held");
@@ -128,7 +128,7 @@ test("happy path: a test the Worker adds fails on the base and passes on the bra
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /H-02: Verifier exit 0/);
-  assert.match(r.stdout, /H-02: held - Reviewed; PR comes with ticket 10/);
+  assert.match(r.stdout, /H-02: held - Reviewed; the Project has no origin remote, so no PR is opened/);
   assert.ok(existsSync(join(t.evidence, "H-02", "attempt-1", "verify.log")));
   const lines = outcomes(t);
   assert.equal(lines[0].state, "held");

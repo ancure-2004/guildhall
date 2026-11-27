@@ -8,7 +8,7 @@ Use the real log in the Comments of this ticket as a test fixture (with paths re
 
 **Blocked by:** 09
 
-**Status:** ready-for-human (built, reviewed, proved by PROOF-05; `npm test` runs with the push)
+**Status:** done
 
 **Model hint:** sonnet, checked by the Chief; the Chief reruns the real agy check after it (once ticket 17 lets agy log in without the session bus)
 
@@ -20,7 +20,7 @@ Use the real log in the Comments of this ticket as a test fixture (with paths re
 - [x] The real PROOF-03 output, replayed through the stub, is readable once it includes MERGE DANGER, and is still unreadable without it
 - [x] The Reviewer is given the exact format in a way a model copies (a template), and the prompt says plainly to end with it
 - [x] Ticket 09's fence-proof and one-review-only rules still hold
-- [ ] `npm test` passes
+- [x] `npm test` passes (444 tests, 2026-11-27)
 
 ## Comments
 

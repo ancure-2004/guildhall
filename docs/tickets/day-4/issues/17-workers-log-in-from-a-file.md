@@ -8,7 +8,7 @@ The desktop keyring and the session bus stay hidden. This is also how cloud Work
 
 **Blocked by:** 14
 
-**Status:** ready-for-human (built, reviewed, proved by PROOF-05; `npm test` runs with the push)
+**Status:** done
 
 **Model hint:** haiku, checked by the Chief, plus a security review (it handles a login token)
 
@@ -22,7 +22,7 @@ The desktop keyring and the session bus stay hidden. This is also how cloud Work
 - [x] The login file never appears in Evidence, logs, the Ticket's copy or anything committed
 - [x] FACTS.md records where agy keeps a file login and how the switch behaves, with evidence
 - [x] The Chief's rerun of PROOF-02 with real agy is held, with a readable review (noted in the Comments)
-- [ ] `npm test` passes
+- [x] `npm test` passes (444 tests, 2026-11-27)
 
 ## Comments
 

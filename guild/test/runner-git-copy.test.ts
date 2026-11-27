@@ -45,7 +45,7 @@ for (const variant of VARIANTS) {
     await queue(t);
     passingWorker(t);
     const r = await ended(t);
-    assert.match(r.stdout, /H-02: held/);
+    assert.match(r.stdout, /H-02: (held|blocked)/);
 
     const copy = copyOf(t);
     assert.ok(lstatSync(join(copy, ".git")).isDirectory(), "its .git is a folder of its own, not a pointer to the Master's");
@@ -78,7 +78,7 @@ test("with an origin, the base is origin/main after a fetch: a merge made on the
   await queue(t);
   passingWorker(t);
   const r = await ended(t);
-  assert.match(r.stdout, /H-02: held/);
+  assert.match(r.stdout, /H-02: blocked - gh pr create failed/);
 
   const copy = copyOf(t);
   assert.equal(t.fixture.git("-C", copy, "rev-parse", "guild/H-02~1"), merged, "the Ticket starts at the remote's main");

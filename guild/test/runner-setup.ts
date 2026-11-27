@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { createFixtureProject, makeDiff, runGuild, runSync, stubAdapterCommand, tempDir, type FixtureProject, type GuildResult } from "./harness.ts";
 
 /** Shared setup for the runner tests: a fixture Project, the Ticket and Worker helpers, and guild today and outcome readers. */
@@ -27,7 +27,15 @@ const MACHINERY_FILES = [
   "skills/tdd/SKILL.md",
 ];
 
-/** Temp state, Backlog, Projects, Evidence and machinery folders, a notification recorder, and a fixture Project named herald. */
+/** A folder holding a `gh` that is the stub (fixtures/stub-gh.ts): it records its calls in $STUB_GH_LOG and fails as $STUB_GH_FAIL says. */
+export function stubGhBin(): string {
+  const bin = tempDir("guild-gh-bin-");
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\nexec '${process.execPath}' '${join(import.meta.dirname, "fixtures/stub-gh.ts")}' "$@"\n`);
+  chmodSync(join(bin, "gh"), 0o755);
+  return bin;
+}
+
+/** Temp state, Backlog, Projects, Evidence and machinery folders, a notification recorder, a `gh` that fails (no test reaches the real one), and a fixture Project named herald. */
 export function setup(): Run {
   const root = tempDir("guild-run-");
   const state = join(root, "state");
@@ -58,6 +66,8 @@ export function setup(): Run {
     GUILD_NOTIFY: notifier,
     GUILD_NOTES: notes,
     STUB_DIFF_DIR: diffs,
+    PATH: `${stubGhBin()}${delimiter}${process.env.PATH ?? ""}`,
+    STUB_GH_FAIL: "all",
   };
   return { state, projects, evidence, diffs, machinery, notes, fixture, env };
 }

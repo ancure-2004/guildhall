@@ -1,19 +1,15 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import { tempDir } from "./harness.ts";
 import { withOrigin, type Run } from "./runner-setup.ts";
 
 /** One call the stub `gh` recorded. */
 export type GhCall = { argv: string[]; cwd: string; stdin: string; bodyFile?: string };
 
-/** The stub `gh` in a folder on the Runner's PATH, a bare `origin` for the fixture Project, and the log the stub writes; returns the bare repo and the log. */
+/** The stub `gh` (already on the Runner's PATH by setup, now no longer failing), a bare `origin` for the fixture Project, and the log the stub writes; returns the bare repo and the log. */
 export function withDelivery(t: Run): { bare: string; log: string } {
-  const bin = tempDir("guild-gh-bin-");
-  const stub = join(import.meta.dirname, "fixtures/stub-gh.ts");
-  writeFileSync(join(bin, "gh"), `#!/bin/sh\nexec '${process.execPath}' '${stub}' "$@"\n`);
-  chmodSync(join(bin, "gh"), 0o755);
   const log = join(tempDir("guild-gh-log-"), "gh.jsonl");
-  t.env.PATH = `${bin}${delimiter}${process.env.PATH ?? ""}`;
+  delete t.env.STUB_GH_FAIL;
   t.env.STUB_GH_LOG = log;
   privateWords(t, "zzz-no-such-word");
   return { bare: withOrigin(t), log };

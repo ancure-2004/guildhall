@@ -24,7 +24,7 @@
 
 **Blocked by:** 10, 11 (delivery and copies). The Master chose to build it before 13; 13 then proves the whole path last.
 
-**Status:** ready-for-human (built, reviewed; `npm test` runs with the next push)
+**Status:** done
 
 **Model hint:** sonnet for the Runner-side pieces (the Role, the Home-copy test); the Chief writes `./setup`, `./verify`, the Playbook and the Card.
 
@@ -51,4 +51,4 @@
 - [x] The `home-builder` Role is denied every guarded path above, in a copy under `projects/`
 - [x] The Home-wide denies still block the real Home and do not block a copy
 - [x] `playbooks/home-ticket.md` exists within the Playbook cap; `checks/lint.json` names eslint
-- [ ] `npm test` passes
+- [x] `npm test` passes (full suite in shards, 2026-11-27)

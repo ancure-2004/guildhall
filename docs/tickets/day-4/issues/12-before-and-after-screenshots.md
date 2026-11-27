@@ -4,7 +4,7 @@
 
 **Blocked by:** 10
 
-**Status:** ready-for-human (built, reviewed; `npm test` runs with the next push)
+**Status:** done
 
 **Model hint:** haiku, checked by the Chief
 
@@ -16,7 +16,7 @@
 - [x] A `visual: no` Ticket runs no base Verifier
 - [x] The base run goes through the Verifier queue
 - [x] A journey with no base screenshot shows "new" and the Ticket still passes
-- [ ] `npm test` passes
+- [x] `npm test` passes (full suite in shards, 2026-11-27)
 
 **Comments:** Part A (the Gate's before run, `guild/src/gate-before.ts`, `before.json` in the attempt's Evidence folder) is built. The "new" criterion is ticked only as far as before.json records "new"; the PR-body side (pairing the screenshots in the PR, and the "new" line) is part B, after ticket 11. The Verifier contract for `VERIFY_JOURNEYS` is in `guild/README.md`; herald's Verifier does not honour it yet. Delivery's screenshot listing walks the whole attempt folder, so part B must skip `before/`.
 

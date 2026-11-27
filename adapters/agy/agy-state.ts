@@ -6,6 +6,7 @@
  */
 import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { LOGIN_SCOPE, LOGIN_TOKEN } from "./login.ts";
 
 /** What agy needs from ~/.gemini: the config folder and these antigravity-cli entries. */
 const CONFIG = "config";
@@ -21,6 +22,15 @@ export function makeAgyState(userGemini: string, dir: string): void {
     if (!existsSync(source)) continue;
     mkdirSync(join(dir, "antigravity-cli"), { recursive: true });
     cpSync(source, join(dir, "antigravity-cli", entry), { recursive: true });
+  }
+}
+
+/** Copy the Guild login files present in `login` (the token, and the scope file when there is one) into `dir`, at the same paths; nothing else of the login folder. */
+export function makeLoginState(login: string, dir: string): void {
+  for (const file of [LOGIN_TOKEN, LOGIN_SCOPE]) {
+    if (!existsSync(join(login, file))) continue;
+    mkdirSync(join(dir, file, ".."), { recursive: true });
+    cpSync(join(login, file), join(dir, file));
   }
 }
 

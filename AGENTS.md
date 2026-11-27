@@ -82,6 +82,8 @@ Built (Day 4, ticket 12): before and after screenshots. A `visual: yes` Ticket's
 
 Built (Day 4, ticket 19): Home builder mode. Guildhall can be a Project (`projects/guildhall`): its own `./setup` (`npm ci --ignore-scripts`), `./verify` (typecheck, lint, the quick set and the `runner*`/`rail-*` files changed since `VERIFY_BASE`, in shards) and `checks/lint.json`. Home Tickets name the `home-builder` Role (never Roles, Playbooks, lint config, hooks, Checks, ADRs, settings, `scripts/`, `package.json`, `./verify` or `./setup`) and the `home-ticket` Playbook. The Home-wide denies cover the real Home, never a Ticket's copy. Details: `guild/README.md`.
 
+Proved (Day 4, ticket 13, 2026-11-27): two real herald Tickets went the whole way (real agy in the Box, Gate, Reviewer, PR with before and after screenshots, the Master's merge, Landed): herald PRs #15 and #16. Day 4 is closed; what is open is in `docs/tickets/day-4/README.md`.
+
 Not built yet (Day 4+). Tell the Master plainly when a plan depends on one:
 
 - **`guild board`, `guild peek`, `guild stats`:** not commands yet.

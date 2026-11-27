@@ -31,3 +31,25 @@ Frontier at the start: 01 and 02. Frontier now: 03, 04, 06, 08, H.
 01 and 02 done: built in parallel by Haiku builders, both reviews each, fixes from review, merged on `feat/day-4`. Measured on the Master's machine: a docs-only commit runs only the privacy check; a code commit runs the quick set in about 70 s (was 5-7 min); the full suite takes about 5.6 min (305 tests) and runs before each push. No test process is left after a full run. One known slow test (runner-parallel, "guild today shows which Ticket holds the Verifier") times out only when two suites run at once; it never failed alone.
 
 03 added 2026-11-26 after the Day 4 retro with the Master (ADR 0009 updated the same day).
+
+## Day 4 closed (2026-11-27)
+
+Every ticket is done: 01-19 and H. Ticket 13 proved the whole path on herald with two real Tickets. H-13A2 (a Verifier-keeper journey) became PR #15, and H-13B (a Builder label fix, with before and after screenshots) became PR #16. The Master merged both, and `guild today` marked them Landed. The run found three Guild bugs, and all three were fixed the same day:
+- NTFS file modes made every file look changed.
+- Verifier-keepers re-ran the whole `./verify`.
+- The PR Summary escaped code blocks.
+
+It also found three smaller problems, each now a Request. The details are in ticket 13's Comments.
+
+Also on this day:
+- The full suite went from about 11.5 to 6 minutes, by running in 4 shards (ADR 0009, reopened).
+- Home builder mode was added (ticket 19).
+- The private-words list now exists.
+- The PR Summary now opens with the Ticket's own "why and what".
+
+Open for Day 5:
+- **The test diet** (ADR 0009, "Next"): lint rules for the safe doors, then remove the tests those rules make redundant.
+- **The Gate re-running `./setup`** before `./verify` (Request).
+- **The three ticket-13 Requests.**
+- **herald's first unattended Tickets:** its safety Checks and eslint, written with their Seams.
+- **`guild board`, `guild peek` and `guild stats`.**

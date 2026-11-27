@@ -19,3 +19,21 @@ Source: the Master's grilling at the start of Day 5, 2026-11-27 (spec `docs/spec
 Blocking: 02, 03 and 04 after 01; 09 after 08 and the Master's approval of its list.
 
 Lanes: Claude 1: 01, 02, 04. Claude 2: 08, 05, then 09. Cloud (3 slots): 06, 07, 03 first, then herald's three Tickets, then herald step 3 if there is time. Models: Sonnet for 01, 02, 04, 05, 08 (02 also gets a security review); Haiku for 09; cloud agents for 03, 06, 07. Builders share one checkout: each stages only its own files by name.
+
+## Day 5 results (2026-11-27, evening)
+
+- **Home: every ticket done** (01-08; 09 skipped by the Master, about 5 s gain). Reviewed (standards and spec; security for 02, twice) and fixed. Pushed with the full suite green; guildhall PR #3.
+- **How the day really ran:**
+  - Builders were Claude subagents spawned by the Chief, at most 2 at a time. Five at once, plus herald clones under `/tmp` (tmpfs, so RAM), filled the laptop's memory and killed herdr mid-day. Heavy work now lives on the big disk.
+  - The shared git index swept one builder's staged files into another's commit. Builders now commit with explicit paths in one command.
+- **Cloud agents (`agy --remote-agent`):** interactive only, so the Runner can't start them. The Chief drove them through herdr, after the Master gave the Antigravity for GitHub app access to the repo and attached it to the remote project (`adapters/agy/FACTS.md`). They run off-machine and survived the laptop crash.
+- **Their work needed the Gate.** Each cloud branch got a local check (fresh clone, `./setup`, `./verify --full`) and a Claude review. Between them these caught:
+  - a test fixture that only passed where agy is not installed
+  - a write-on-read moved from the wrong endpoint
+  - a list speed-up that would have blanked the UI
+  - a lint that passed when its tool was missing
+  - a "broken safety rule" that came from a test using a status the app never uses
+- **herald outcome:**
+  - PRs #17 (UI and docs) and #18 (safety Checks; its do-not-contact test is being corrected to real statuses before merge).
+  - H-14 (test hygiene), H-15 (backend bugs, plus the Master's auto-close button) and H-18 (eslint) were finishing their last round at the close.
+  - H-19 was dropped (false alarm).

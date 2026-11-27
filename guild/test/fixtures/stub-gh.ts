@@ -3,7 +3,9 @@
  * Stub `gh` for the delivery tests: it never touches GitHub. Every call is appended as one JSON line to $STUB_GH_LOG
  * ({argv, cwd, stdin, bodyFile: the text of a --body-file argument}). `pr create` prints a PR link; `api` prints "{}";
  * `pr merge` and any other `pr` or `repo` subcommand besides create fail, and `merge` is also recorded under "merge" so a test can
- * assert it never happened. STUB_GH_FAIL=<pr-create|api|all> makes that call (all: both) exit 1 with a message. Every runner test puts this stub on PATH failing (setup in runner-setup.ts), so no test can reach the real gh.
+ * assert it never happened. `pr view <url> --json state,mergedAt` reports the PR as $STUB_GH_PR_STATE says (open, merged, closed, or unreachable:
+ * exit 1; default open; a merged one's time is $STUB_GH_MERGED_AT, default now), `pr comment` succeeds, and `api` with `--jq` (the file's sha
+ * lookup) prints "stub-sha". STUB_GH_FAIL=<pr-create|api|all> makes that call (all: both) exit 1 with a message. Every runner test puts this stub on PATH failing (setup in runner-setup.ts), so no test can reach the real gh.
  */
 import { appendFileSync, readFileSync } from "node:fs";
 
@@ -16,7 +18,17 @@ if (log) appendFileSync(log, JSON.stringify({ argv, cwd: process.cwd(), stdin, b
 
 const [group, verb] = argv;
 const fail = process.env.STUB_GH_FAIL;
-if (group === "pr" && verb === "create") {
+if (group === "pr" && verb === "view") {
+  const state = process.env.STUB_GH_PR_STATE ?? "open";
+  if (state === "unreachable") {
+    console.error("stub gh: error connecting to api.github.com");
+    process.exit(1);
+  }
+  const mergedAt = state === "merged" ? (process.env.STUB_GH_MERGED_AT ?? new Date().toISOString()) : null;
+  console.log(JSON.stringify({ state: state.toUpperCase(), mergedAt }));
+} else if (group === "pr" && verb === "comment") {
+  console.log("https://github.com/stub-owner/stub-repo/pull/7#issuecomment-1");
+} else if (group === "pr" && verb === "create") {
   if (fail === "pr-create" || fail === "all") {
     console.error("stub gh: pr create refused");
     process.exit(1);
@@ -27,7 +39,7 @@ if (group === "pr" && verb === "create") {
     console.error("stub gh: api refused");
     process.exit(1);
   }
-  console.log("{}");
+  console.log(argv.includes("--jq") ? "stub-sha" : "{}");
 } else {
   console.error(`stub gh: ${argv.join(" ")} is not allowed`);
   process.exit(99);

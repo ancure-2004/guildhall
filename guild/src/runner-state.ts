@@ -12,10 +12,10 @@ import { dirname, join, relative } from "node:path";
 import { asObject } from "./json.ts";
 import { isLiveGuild } from "./live-guild.ts";
 import { reachableWithoutLinks } from "./regular-file.ts";
-import type { Outcome } from "./outcome-types.ts";
+import type { LandedOutcome, Outcome } from "./outcome-types.ts";
 import { stateDir } from "./state.ts";
 
-export type { AttemptRecord, Outcome } from "./outcome-types.ts";
+export type { AttemptRecord, LandedOutcome, Outcome } from "./outcome-types.ts";
 
 export type RunnerLive = {
   pid: number;
@@ -234,7 +234,7 @@ export function closeLog(fd: number, tail = ""): void {
 }
 
 /** Append one finished Ticket to the outcome log. */
-export function appendOutcome(outcome: Outcome): void {
+export function appendOutcome(outcome: Outcome | LandedOutcome): void {
   mkdirSync(stateDir(), { recursive: true });
   appendFileSync(join(stateDir(), "outcomes.jsonl"), JSON.stringify(outcome) + "\n");
 }

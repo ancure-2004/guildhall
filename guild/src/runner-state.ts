@@ -6,7 +6,7 @@
  * `review-<n>/` (worker.log, diff.patch, pr-summary.md) and the Ticket's `review.json`, all written without following a link, the copies
  * a red-on-base checkout gets (`runs/<ticket>/base-attempt-<n>`), and its verify.log under evidence/. Status reads for `guild today` are in runner-status.ts.
  */
-import { appendFileSync, closeSync, constants, copyFileSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { appendFileSync, closeSync, constants, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname, join, relative } from "node:path";
 import { asObject } from "./json.ts";
@@ -193,6 +193,11 @@ export function copyIntoBaseCheckout(copy: string, checkout: string, rel: string
   mkdirSync(dirname(join(checkout, rel)), { recursive: true });
   copyFileSync(join(copy, rel), join(checkout, rel));
   return true;
+}
+
+/** Remove the `delivery-*` folders under an Attempt's records that a stopped delivery left behind. */
+export function removeDeliveryLeftovers(records: string): void {
+  for (const name of existsSync(records) ? readdirSync(records) : []) if (name.startsWith("delivery-")) rmSync(join(records, name), { recursive: true, force: true });
 }
 
 /** Remove a folder the Runner made and nothing else refers to: a red-on-base checkout (a clone of its own), a delivery folder (makeDeliveryFolder) or a delivered Ticket's copy (day-4 ticket 10: its PR is open and its branch is on the remote). */

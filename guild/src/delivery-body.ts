@@ -14,20 +14,25 @@ const SLOT_LIMIT = 4000;
 const ABSOLUTE_PATH = /(?<![\w.~:/-])\/(?:[\w.@+=,-]+\/)+[\w.@+=,-]*/g;
 
 /** A GitHub closing keyword followed by an issue reference or an issue link: it would close that issue when the PR merges. */
-const CLOSING = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?=:?\s+(?:[\w.-]+\/[\w.-]+)?#|:?\s+https?:\/\/)/gi;
+const CLOSING = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?=[\s:]+(?:[\w.-]+\/[\w.-]+)?#|[\s:]+https?:\/\/)/gi;
+
+/** Whether a commit message would act on GitHub: a closing keyword before a reference or link, `#<digit>`, `GH-<digit>` or an @mention. */
+export function githubActions(message: string): boolean {
+  return /#\d|\bGH-\d|(?:^|[^\w])@\w/i.test(message) || new RegExp(CLOSING.source, "i").test(message);
+}
 
 /** Worker text made safe for the body: paths stripped (the Home's and any `extra` folder too), then quoted line by line with markdown structure escaped. */
 export function slot(text: string, extra: string[] = []): string {
   let clean = [...text.replace(/\r/g, "")].filter((c) => c === "\n" || c === "\t" || (c.charCodeAt(0) >= 32 && c.charCodeAt(0) !== 127)).join("");
   for (const folder of [HOME_ROOT, ...extra]) if (folder.length > 1) clean = clean.split(folder).join("(path removed)");
-  clean = clean.replace(/file:\/\/\S*/gi, "(path removed)").replace(ABSOLUTE_PATH, "(path removed)");
+  clean = clean.replace(CLOSING, (word) => `${word[0]}\u200b${word.slice(1)}`).replace(/file:\/\/\S*/gi, "(path removed)").replace(ABSOLUTE_PATH, "(path removed)");
   if (clean.length > SLOT_LIMIT) clean = `${clean.slice(0, SLOT_LIMIT)} ... (cut)`;
   const lines = clean.split("\n").map((line) =>
     line
       .replace(/[\\<>[\]`]/g, (c) => `\\${c}`)
       .replace(/@/g, "@\u200b")
-      .replace(CLOSING, (word) => `${word[0]}\u200b${word.slice(1)}`)
       .replace(/#(?=\d)/g, "#\u200b")
+      .replace(/\bGH-(?=\d)/gi, (gh) => `${gh.slice(0, 2)}\u200b-`)
       .replace(/^(\s*)([#=~-]|\d+[.)]|\*|\+)/, "$1\\$2"),
   );
   return lines.map((line) => `> ${line}`.trimEnd()).join("\n");

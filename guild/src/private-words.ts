@@ -50,3 +50,12 @@ export function hitLines(matchers: RegExp[], text: string): number[] {
 export function holdsWord(matchers: RegExp[], text: string): boolean {
   return matchers.some((m) => m.test(text));
 }
+
+/** The note put in place of git's or gh's output when that output names a private word. */
+export const OUTPUT_WITHHELD = "(git output withheld: it names a private word)";
+
+/** `tail` (the part of a program's `output` a reason quotes), or OUTPUT_WITHHELD when any of `output` holds a word of the private list. */
+export function tailOrWithheld(output: string, tail: string): string {
+  const matchers = privateMatchers();
+  return matchers !== undefined && holdsWord(matchers, output) ? OUTPUT_WITHHELD : tail;
+}

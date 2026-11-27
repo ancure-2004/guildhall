@@ -15,16 +15,16 @@ import { readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { changesBetween, copyChanges, type CopyChanges } from "./copy-changes.ts";
-import { prBody } from "./delivery-body.ts";
-import { bundleTip, commitTexts, dropTip, entriesBetween, fetchBundle, originUrl, pushTip } from "./delivery-git.ts";
-import { scanHistory, textHits, tipProblem, type Privacy } from "./delivery-scan.ts";
+import { githubActions, prBody } from "./delivery-body.ts";
+import { bundleTip, commitObjects, dropTip, entriesBetween, fetchBundle, originUrl, pushTip } from "./delivery-git.ts";
+import { bytesHits, scanHistory, textHits, tipProblem, type Privacy } from "./delivery-scan.ts";
 import { deliverySettings, EVIDENCE_REPO_HELP, MAX_SHOTS, screenshotsIn, shotTarget, uploadShot } from "./delivery-evidence.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { noListWarning, privateMatchers } from "./private-words.ts";
 import type { Records } from "./runner-review.ts";
 import type { StepHomes } from "./runner-home.ts";
-import { exec, howItEnded, reasonTail } from "./runner-steps.ts";
-import { bytesHits } from "./delivery-scan.ts";
+import { exec, howItEnded } from "./runner-steps.ts";
+import { safeTail } from "./delivery-git.ts";
 import { writeRunFile } from "./runner-state.ts";
 import type { TicketHeader } from "./ticket.ts";
 
@@ -140,9 +140,13 @@ export async function deliver(input: DeliveryInput): Promise<Delivery> {
     const history = scanHistory(input.projectDir, input.base, fetched.commits, input.checked, privacy);
     if ("problem" in history) return blocked(history.problem);
     const hits = [...history.hits];
-    const commits = commitTexts(input.projectDir, fetched.commits);
+    const commits = commitObjects(input.projectDir, fetched.commits);
     if (commits === undefined) return blocked("the commits could not be read for the privacy check");
-    hits.push(...placesIn(privacy, commits.map(([id, text]): [string, string] => [`commit ${id} (identity or message)`, text])));
+    for (const [id, raw] of commits) {
+      const found = bytesHits(privacy, raw);
+      if (found.lines.length > 0 || found.root) hits.push(`commit ${id} (identity, headers or message)`);
+      if (githubActions(raw.toString("utf8").split("\n\n").slice(1).join("\n\n"))) hits.push(`commit ${id} (its message would close an issue, link a reference or mention someone on GitHub)`);
+    }
 
     const listed = shots.slice(0, MAX_SHOTS).map((file) => ({ file, ...shotTarget(settings.evidenceRepo ?? "", input.header.project, ticket, input.attempt, file) }));
     const last = input.review.rounds[input.review.rounds.length - 1];
@@ -177,7 +181,7 @@ export async function deliver(input: DeliveryInput): Promise<Delivery> {
       if (failed !== undefined) return blocked(`${failed}${pushed(ticket)}`);
     }
     const created = await exec("gh", ["pr", "create", "--repo", repo, "--base", "main", "--head", `guild/${ticket}`, "--title", title, "--body-file", bodyFile], tmpdir(), { ...process.env, GH_PROMPT_DISABLED: "1" }, { timeoutMs: GH_PR_TIMEOUT_MS });
-    if (created.status !== 0 || created.error !== undefined) return blocked(`gh pr create failed: ${reasonTail(created.output || howItEnded(created))}${pushed(ticket)}`);
+    if (created.status !== 0 || created.error !== undefined) return blocked(`gh pr create failed: ${safeTail(created.output || howItEnded(created))}${pushed(ticket)}`);
     const link = created.output.match(/https?:\/\/\S+/g)?.pop();
     return link === undefined ? blocked(`gh pr create printed no PR link${pushed(ticket)}`) : { kind: "ready", pr: link };
   } finally {

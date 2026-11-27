@@ -1,6 +1,6 @@
 /** Delivery checks every commit of the branch, not only its tip (day-4 ticket 10 review): the Worker's small commits are kept, so each one is held to what the Gate checked. */
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { chmodSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "./harness.ts";
 import { ghCalls, privateWords, remoteBranches, withDelivery } from "./delivery-setup.ts";
@@ -56,4 +56,56 @@ test("a branch with a merge commit is refused: the history must be a line from t
   const r = await runner(t);
   assert.match(r.stdout, /H-02: blocked - .*(merge commit|not a straight line)/);
   assertNothingLeft(t, bare, log);
+});
+
+for (const message of ["Fixes #7", "see GH-12", "thanks @someone", "Closes\nowner/repo#3"]) {
+  test(`a commit message that would act on GitHub (${JSON.stringify(message)}) Blocks, naming the commit and not the text`, async () => {
+    const t = setup();
+    const { bare, log } = withDelivery(t);
+    await queue(t);
+    workerChanges(t, passingChange);
+    t.env.STUB_BOXED_CMD = `echo '// more' >> src/new.ts && ${COMMIT} -qam '${message}'`;
+    const r = await runner(t);
+    assert.match(r.stdout, /H-02: blocked - .* in commit [0-9a-f]{8} \(its message would close an issue, link a reference or mention someone on GitHub\)/);
+    assert.equal(r.stdout.includes(message.split("\n")[0]), false);
+    assertNothingLeft(t, bare, log);
+  });
+}
+
+test("a branch of more than 100 commits Blocks with a split-the-Ticket reason", async () => {
+  const t = setup();
+  const { bare, log } = withDelivery(t);
+  await queue(t);
+  workerChanges(t, passingChange);
+  t.env.STUB_BOXED_CMD = `for i in $(seq 101); do echo "// $i" >> src/new.ts; ${COMMIT} -qam "step $i"; done`;
+  const r = await runner(t);
+  assert.match(r.stdout, /H-02: blocked - the branch has 102 commits, over the 100 a PR may hold: split the Ticket/);
+  assertNothingLeft(t, bare, log);
+});
+
+test("a private word in a commit header other than the author and the message (the encoding line) is found in the raw commit object", async () => {
+  const t = setup();
+  const { bare, log } = withDelivery(t);
+  privateWords(t, "bluebird");
+  await queue(t);
+  workerChanges(t, passingChange);
+  t.env.STUB_BOXED_CMD = `echo '// more' >> src/new.ts && git -c i18n.commitEncoding=Bluebird -c user.name=x -c user.email=x@example.invalid commit -qam enc`;
+  const r = await runner(t);
+  assert.match(r.stdout, /H-02: blocked - .* commit [0-9a-f]{8} \(identity, headers or message\)/);
+  assert.equal(r.stdout.toLowerCase().includes("bluebird"), false);
+  assertNothingLeft(t, bare, log);
+});
+
+test("git's own output that names a private word is withheld from the Block reason", async () => {
+  const t = setup();
+  const { bare } = withDelivery(t);
+  privateWords(t, "bluebird");
+  const hook = join(bare, "hooks", "pre-receive");
+  writeFileSync(hook, "#!/bin/sh\necho 'Bluebird refuses this' >&2\nexit 1\n");
+  chmodSync(hook, 0o755);
+  await queue(t);
+  workerChanges(t, passingChange);
+  const r = await runner(t);
+  assert.match(r.stdout, /H-02: blocked - the push failed: \(git output withheld: it names a private word\)/);
+  assert.equal(r.stdout.toLowerCase().includes("bluebird"), false);
 });

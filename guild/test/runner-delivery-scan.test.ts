@@ -73,3 +73,17 @@ test("a file:// path in Worker text is stripped", async () => {
   assert.match(r.stdout, /H-02: ready - /);
   assert.doesNotMatch(prCreates(log)[0].bodyFile ?? "", /srv\/data/);
 });
+
+test("a closing keyword on one line and its reference on the next, and GH-<digit>, are neutralised", async () => {
+  const t = setup();
+  const { log } = withDelivery(t);
+  await queue(t);
+  workerChanges(t, passingChange);
+  finalMessage(t, "Done.\n\n## PR summary\n\nCloses\nowner/repo#3 and GH-12 too\n\nFOUND (not fixed)\n- none\n");
+  const r = await runner(t);
+  assert.match(r.stdout, /H-02: ready - /);
+  const body = prCreates(log)[0].bodyFile ?? "";
+  assert.doesNotMatch(body, /closes\s+owner\/repo#/i);
+  assert.doesNotMatch(body, /GH-\d/);
+  assert.doesNotMatch(body, /#\d/);
+});

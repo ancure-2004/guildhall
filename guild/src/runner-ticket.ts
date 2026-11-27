@@ -16,7 +16,7 @@ import { startTicket, holdTicket } from "./tickets.ts";
 import { enterVerifierQueue } from "./runner-queue.ts";
 import { failureLine, gateReport, planningMiss, runGate, VERIFIER_STEP, type Failure } from "./runner-gate.ts";
 import { ticketHomes } from "./runner-home.ts";
-import { appendLog, appendOutcome, attemptDir, closeLog, openWorkerLog, writeGateReport, writeRunnerLive, type AttemptRecord, type RunnerLive } from "./runner-state.ts";
+import { appendLog, appendOutcome, removeDeliveryLeftovers, attemptDir, closeLog, openWorkerLog, writeGateReport, writeRunnerLive, type AttemptRecord, type RunnerLive } from "./runner-state.ts";
 import { trustedGitDir } from "./git-safe.ts";
 import { hideHooks, writeHooks } from "./runner-hooks.ts";
 import { addCopy, baseOf, branchExists, inheritedEnv, runSetup } from "./runner-steps.ts";
@@ -150,6 +150,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     const log = openWorkerLog(id, attempt);
     const worker = await runWorker(options.adapter, copy, env, join(dir, "state"), (text) => appendLog(log, text)).finally(() => closeLog(log));
     removeAgyCopies(dir);
+    removeDeliveryLeftovers(dir);
     const budget = readTurns(join(dir, "state"));
     record.turns = budget.used;
     turns += budget.used;

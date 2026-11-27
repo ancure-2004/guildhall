@@ -9,7 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { errorMessage } from "./errors.ts";
 import { asObject, readJson } from "./json.ts";
-import { exec, howItEnded, reasonTail } from "./runner-steps.ts";
+import { exec, howItEnded } from "./runner-steps.ts";
+import { safeTail } from "./delivery-git.ts";
 import { stateDir } from "./state.ts";
 
 /** How long one screenshot upload may take: 2 minutes. */
@@ -88,5 +89,5 @@ export function shotTarget(repo: string, project: string, ticket: string, attemp
 export async function uploadShot(repo: string, path: string, file: string, ticket: string): Promise<string | undefined> {
   const body = JSON.stringify({ message: `Evidence for ${ticket}`, content: readFileSync(file).toString("base64") });
   const r = await exec("gh", ["api", "--method", "PUT", `repos/${repo}/contents/${path}`, "--input", "-"], tmpdir(), { ...process.env, GH_PROMPT_DISABLED: "1" }, { timeoutMs: UPLOAD_TIMEOUT_MS, input: body });
-  return r.status === 0 && r.error === undefined ? undefined : `uploading a screenshot failed: ${reasonTail(r.output || howItEnded(r))}`;
+  return r.status === 0 && r.error === undefined ? undefined : `uploading a screenshot failed: ${safeTail(r.output || howItEnded(r))}`;
 }

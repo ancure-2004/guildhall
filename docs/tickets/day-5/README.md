@@ -4,6 +4,8 @@ Source: the Master's decisions at the close of Day 4, 2026-11-27. Day 5 must be 
 
 **This is a starting list, not the plan.** The Master grills the Day 5 plan at the start of the Day 5 session (the grilling skill). Write the tickets from that grilling, not from this page; keep the order below unless the grilling changes it.
 
+**This is a starting list, not the plan.** The Master grills the Day 5 plan at the start of the Day 5 session (the grilling skill). Write the tickets from that grilling, not from this page; keep the order below unless the grilling changes it.
+
 ## The Master's order (do not reorder without asking)
 
 1. **First: every open Request from earlier days.** Run `guild today` for the live list. As of the close of Day 4:

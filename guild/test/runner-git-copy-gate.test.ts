@@ -74,13 +74,13 @@ test("a dangling link where the Ticket's copy would go is refused, and what it p
   }
 });
 
-test("a Seam test that rewrites ./verify fails the Attempt: a Gate step changed the Ticket's files", async () => {
+test("a Seam test that rewrites ./verify Blocks the Ticket: a Seam step changed the Ticket's files (day-5 ticket 02)", async () => {
   const t = setup();
   oneAttempt(t);
   await queue(t, "H-02", "builder", { seamTests: ["echo '# rewritten by a Seam test' >> verify"] });
   passingWorker(t);
   const r = await ended(t);
-  assert.match(r.stdout, /H-02: attempt 1 failed at .*a Gate step changed the Ticket's files: verify/);
+  assert.match(r.stdout, /H-02: blocked - a Seam step changed the Ticket's files: verify/);
 });
 
 test("a Gate step that changes nothing the Worker had not changed does not trip the check: a Seam test that only reads passes", async () => {

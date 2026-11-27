@@ -54,7 +54,10 @@ export function deliverySettings(): DeliverySettings | string {
 /** The one line that says how to turn screenshots on. */
 export const EVIDENCE_REPO_HELP = 'the Verifier left screenshots but no Evidence repo is set: put {"evidenceRepo": "owner/name"} (a private repo) in state/delivery.json';
 
-/** The screenshots under `dir` (relative paths, sorted): regular image files whose first bytes match their extension, never following a link; the Verifier's own folders are walked. */
+/** The before run's folder in an Attempt's Evidence (gate-before.ts, ticket 12): its screenshots are the base's, never uploaded as the branch's. */
+const BEFORE_FOLDER = "before";
+
+/** The screenshots under `dir` (relative paths, sorted): regular image files whose first bytes match their extension, never following a link; the Verifier's own folders are walked, except the before run's. */
 export function screenshotsIn(dir: string): string[] {
   const found: string[] = [];
   const walk = (rel: string): void => {
@@ -66,7 +69,7 @@ export function screenshotsIn(dir: string): string[] {
     }
     for (const n of names) {
       const path = rel === "" ? n.name : `${rel}/${n.name}`;
-      if (n.isDirectory()) walk(path);
+      if (n.isDirectory()) { if (path !== BEFORE_FOLDER) walk(path); }
       else if (n.isFile() && IMAGE.test(n.name) && lstatSync(join(dir, path)).size <= MAX_SHOT_BYTES && hasMagic(readFileSync(join(dir, path)).subarray(0, 12), n.name)) found.push(path);
     }
   };

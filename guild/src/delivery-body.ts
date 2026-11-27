@@ -16,8 +16,8 @@ const ABSOLUTE_PATH = /(?<![\w.~:/-])\/(?:[\w.@+=,-]+\/)+[\w.@+=,-]*/g;
 /** Worker text made safe for the body: paths stripped (the Home's and any `extra` folder too), then quoted line by line with markdown structure escaped. */
 export function slot(text: string, extra: string[] = []): string {
   let clean = [...text.replace(/\r/g, "")].filter((c) => c === "\n" || c === "\t" || (c.charCodeAt(0) >= 32 && c.charCodeAt(0) !== 127)).join("");
-  for (const folder of [HOME_ROOT, ...extra]) if (folder.length > 1) clean = clean.split(folder).join("<path>");
-  clean = clean.replace(ABSOLUTE_PATH, "<path>");
+  for (const folder of [HOME_ROOT, ...extra]) if (folder.length > 1) clean = clean.split(folder).join("(path removed)");
+  clean = clean.replace(ABSOLUTE_PATH, "(path removed)");
   if (clean.length > SLOT_LIMIT) clean = `${clean.slice(0, SLOT_LIMIT)} ... (cut)`;
   const lines = clean.split("\n").map((line) =>
     line

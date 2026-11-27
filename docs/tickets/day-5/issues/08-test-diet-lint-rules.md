@@ -8,7 +8,7 @@ Existing violations, if any, go on an allowed list that can only shrink (story 6
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Model hint:** sonnet, checked by the Chief (it edits `eslint.config.js` and `checks/`, which Workers may never touch: Claude-built only)
 
@@ -16,7 +16,16 @@ Existing violations, if any, go on an allowed list that can only shrink (story 6
 
 **Seam:** each rule's test lints a bad and a good example file. Catches: a rule that flags nothing or flags the door itself. Misses: a door reached a way the rule does not see (dynamic imports are covered as in the one-writer rule).
 
-- [ ] Three rules, each with a bad and a good example, and `rules-have-examples` passes
-- [ ] `npm run lint` passes on the Home (with the allowed list if needed)
-- [ ] `docs/tickets/day-5/test-diet.md` lists each test to remove or merge, with the covering rule or the test it merges into
-- [ ] No test is deleted; `npm test` passes
+- [x] Three rules, each with a bad and a good example, and `rules-have-examples` passes
+- [x] `npm run lint` passes on the Home (with the allowed list if needed)
+- [x] `docs/tickets/day-5/test-diet.md` lists each test to remove or merge, with the covering rule or the test it merges into
+- [x] No test is deleted; `npm test` passes
+
+## Comments
+
+- Criterion 1 (three rules with bad and good examples): `guild/git-door`, `guild/process-door`, `guild/gh-door` in `eslint-doors.js` (plugin `guild` in `eslint.config.js`); examples in `checks/door-rules.test.ts`; `rules-have-examples` passes unchanged because it reads the real resolved config. Dynamic imports and `require` are covered for node:child_process; git and gh are matched as the first argument (or first argv item) of spawn, exec, boxedCommand and the like, as `git`, a path ending in it, or a shell string starting with it. Misses: a program name held in a variable or built at runtime.
+- Doors: git is `guild/src/git-safe.ts`; processes are `runner-steps.ts` (exec), `git-safe.ts`, `sandbox.ts` and `process-group.ts`; gh is `guild/src/delivery*.ts`. Type-only imports are fine anywhere.
+- Criterion 2 (lint passes): allowed lists, which `checks/door-rules.test.ts` holds shrink-only (each listed file must still break its rule; each list has a cap). Git: `delivery-git.ts` (boxed `git bundle`), `commands/privacy-check.ts`. gh: `landed.ts`, `landed-evidence.ts`. Processes: 11 files (`backlog`, `copies`, `copy-changes`, `delivery-git`, `landed-evidence`, `landed`, `notify`, `neutral-repo`, `commands/privacy-check`, `hook/lint`, `adapters/agy/worker`).
+- Criterion 3: `docs/tickets/day-5/test-diet.md`. Honest result: the rules make one assertion redundant (the gh-callers scan in a delivery test) and 11 tests could merge into 5, about 18 s of test time. The hostile-.git tests prove hardening inside git-safe and the Box, which lint cannot see, so they stay.
+- Criterion 4: no test deleted.
+- Note: my first files were committed inside another builder's commit (`feat(guild): request show and ticket close`) because the checkout's index is shared.

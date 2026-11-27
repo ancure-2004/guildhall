@@ -35,6 +35,13 @@ function escapeLine(line: string): string {
     .replace(/^(\s*)([#=~-]|\d+[.)]|\*|\+)/, "$1\\$2");
 }
 
+/** Whether a code block is a diff (a hunk header, file headers, or most lines starting with + or -): Guild, never the Worker, then marks it `diff` so GitHub colours removed lines red and added lines green. */
+function looksLikeDiff(code: string[]): boolean {
+  if (code.some((l) => l.startsWith("@@")) || (code.some((l) => l.startsWith("--- ")) && code.some((l) => l.startsWith("+++ ")))) return true;
+  const marked = code.filter((l) => /^[+-]/.test(l)).length;
+  return marked > 0 && marked * 2 >= code.filter((l) => l.trim() !== "").length;
+}
+
 /**
  * Worker lines with each fenced block kept as code (GitHub renders no link, mention, issue reference or heading inside one) and
  * the rest escaped. A block's fence is one backtick longer than any backtick run inside it (at least three), and its info
@@ -53,7 +60,7 @@ function withCodeBlocks(lines: string[]): string[] {
     while (j < lines.length && FENCE.exec(lines[j])?.[1][0] !== open) code.push(lines[j++]);
     const longest = Math.max(2, ...code.map((l) => Math.max(0, ...(l.match(/`+/g) ?? []).map((run) => run.length))));
     const fence = "`".repeat(longest + 1);
-    out.push(fence, ...code, fence);
+    out.push(`${fence}${looksLikeDiff(code) ? "diff" : ""}`, ...code, fence);
     i = j;
   }
   return out;
@@ -78,6 +85,8 @@ export function inline(text: string, extra: string[] = []): string {
 export type BodyInput = {
   ticket: string;
   attempt: number;
+  /** The Ticket's title and its "What to fix" lines: the plain "why and what" the Summary opens with. */
+  about: { title: string; what: string };
   prSummary: string;
   redOnBase: boolean;
   seamTests: string[];
@@ -137,6 +146,8 @@ export function prBody(i: BodyInput): string {
   const suggestions = i.suggestions.length === 0 ? ["None."] : i.suggestions.map((s) => `- ${inline(s, i.strip)}`);
   return [
     "## Summary",
+    "",
+    `**${inline(i.about.title, i.strip).replace(/[.!?]$/, "")}.**${i.about.what === "" ? "" : ` ${inline(i.about.what, i.strip)}`}`,
     "",
     i.prSummary.trim() === "" ? "The Builder wrote no PR summary." : slot(i.prSummary, i.strip),
     "",

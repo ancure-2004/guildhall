@@ -82,6 +82,17 @@ function criteriaOf(ticketFile: string): string[] {
   return text.slice(end + 1).map((l) => /^\s*- \[[ xX]\] (.+)$/.exec(l)?.[1]).filter((c): c is string => c !== undefined);
 }
 
+/** The Ticket's own "What to fix" / "What to build" paragraph, up to three sentences, first letter capital: the plain "why and what" the Summary opens with ("" when the Ticket has none). */
+function whatOf(ticketFile: string): string {
+  const lines = readFileSync(ticketFile, "utf8").split("\n");
+  const start = lines.findIndex((l) => /^\*\*What to (fix|build):\*\*/i.test(l));
+  if (start < 0) return "";
+  const end = lines.findIndex((l, i) => i > start && l.trim() === "");
+  const text = lines.slice(start, end < 0 ? undefined : end).join(" ").replace(/^\*\*What to (fix|build):\*\*\s*/i, "").trim();
+  const three = text.split(/(?<=[.!?])\s+/).slice(0, 3).join(" ");
+  return three.charAt(0).toUpperCase() + three.slice(1);
+}
+
 /** The PR title: the Ticket's id and its heading (the heading is not prefixed again when it starts with the id). */
 function titleOf(ticket: string, heading: string): string {
   const one = heading.replace(/\s+/g, " ").trim();
@@ -179,7 +190,7 @@ export async function deliver(input: DeliveryInput): Promise<Delivery> {
       ["the PR title", title],
     ]));
     const body = prBody({
-      ticket, attempt: input.attempt, prSummary: input.review.prSummary, redOnBase: input.header.redOnBase, seamTests: input.header.seamTests, verifierExit: input.verifierExit,
+      ticket, attempt: input.attempt, about: { title, what: whatOf(input.ticketFile) }, prSummary: input.review.prSummary, redOnBase: input.header.redOnBase, seamTests: input.header.seamTests, verifierExit: input.verifierExit,
       screenshots: listed.map((s) => ({ name: s.name, url: s.url })), moreScreenshots: shots.length - listed.length, screenshotsOn: input.header.visual, pairs,
       door: input.review.door, mergeDanger: danger, criteria: criteria.slice(0, MAX_CRITERIA), moreCriteria: Math.max(0, criteria.length - MAX_CRITERIA),
       suggestions: last?.suggestions ?? [], strip: [input.copy, input.projectDir],

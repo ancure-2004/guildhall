@@ -96,6 +96,22 @@ test("the Reviewer can make a two-way door one-way, and the body says so", async
   assert.match(bodyOf(log), /Safe because:\*\* it is a migration/);
 });
 
+test("the Summary opens with the Ticket's title and its What to fix lines in plain words, then the Builder's picture; a diff-shaped block is marked diff so GitHub colours it", async () => {
+  const t = setup();
+  const { log } = withDelivery(t);
+  await queue(t);
+  const file = join(t.state, "tickets", "herald", "H-02.md");
+  writeFileSync(file, readFileSync(file, "utf8").replace("free text", "**What to fix:** the menu says Day Schedule where every other view says Evening Sprint. Rename the label. Change nothing else. A fourth sentence is cut.\n\n**Seam:** the journey."));
+  workerChanges(t, passingChange);
+  finalMessage(t, "Done.\n\n## PR summary\n\n```\n--- a/src/menu.tsx\n+++ b/src/menu.tsx\n@@ -1 +1 @@\n-Day Schedule\n+Evening Sprint\n```\n\nFOUND (not fixed)\n- none\n");
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  const summary = bodyOf(log).split("## Evidence")[0];
+  assert.match(summary, /^## Summary\n\n\*\*H-02: Add a constant\.\*\* The menu says Day Schedule where every other view says Evening Sprint\. Rename the label\. Change nothing else\.\n/, summary);
+  assert.doesNotMatch(summary, /fourth sentence/, "at most three sentences");
+  assert.match(summary, /^> ```diff\n> --- a\/src\/menu\.tsx\n/m, "a diff-shaped block is marked diff");
+});
+
 test("acceptance criteria from the Ticket file are listed with pass", async () => {
   const t = setup();
   const { log } = withDelivery(t);

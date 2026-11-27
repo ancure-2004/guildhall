@@ -4,7 +4,7 @@
 
 **Blocked by:** 10
 
-**Status:** ready-for-human (built; awaiting the Chief's review)
+**Status:** ready-for-human (built, reviewed; `npm test` runs with the next push)
 
 **Model hint:** haiku, checked by the Chief
 

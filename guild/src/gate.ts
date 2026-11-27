@@ -15,6 +15,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { stateDir } from "./state.ts";
 import { gitSync } from "./git-safe.ts";
+import { changedSinceBaseline, readBaseline } from "./review-baseline.ts";
 import { RUNNER_FILES } from "./copy-changes.ts";
 import { judgeWrite, NO_PROJECT_DIR, projectRoot } from "./hook/allowed-files.ts";
 import { capFindings, hookLintBox, lintCommandFromEnv, lintFile, type LintBox } from "./hook/lint.ts";
@@ -27,6 +28,8 @@ export type GateRequest = {
   /** The commit the Worker's branch started from (GUILD_BASE); undefined when unset. */
   base: string | undefined;
   conversationId?: string;
+  /** The Reviewer's review folder (GUILD_REVIEW_DIR) with the Runner's baseline of what the copy held when it started (review-baseline.ts); only the Reviewer Role's stop uses it. */
+  reviewDir?: string;
   /** The lint command and the box it runs in, when the Runner judges (it read the command at the base commit, runner-lint.ts); absent for the Worker's own Stop hook, which uses GUILD_LINT inside the Worker's box. */
   lint?: { command: string[]; box: Exclude<LintBox, "inside"> } | "none";
 };
@@ -69,7 +72,20 @@ export function judgeCheckout(req: GateRequest): GateVerdict {
   if (!req.base) return { status: "not checked", reason: "GUILD_BASE is not set, so the Gate can't see what the Worker changed; nothing passes" };
   const files = changedFiles(root, req.base);
   if (!files) return { status: "not checked", reason: `GUILD_BASE (${req.base}) is not a commit in ${root}, so the Gate can't see what the Worker changed; nothing passes` };
+  if (req.role === "reviewer") return judgeReviewer(req, root, files);
   return judgeChangedFiles(req, root, files);
+}
+
+/**
+ * A Reviewer's stop (ticket 18): the copy holds the Builder's diff, so only what changed since the Runner's baseline counts, and any such
+ * change is refused (a Reviewer may change nothing). Without a baseline nothing is judged: "not checked", never a pass.
+ */
+function judgeReviewer(req: GateRequest, root: string, files: string[]): GateVerdict {
+  const baseline = req.reviewDir ? readBaseline(req.reviewDir) : undefined;
+  if (!baseline) return { status: "not checked", reason: "GUILD_REVIEW_DIR has no baseline, so the Gate can't see what the Reviewer changed; nothing passes" };
+  const changed = changedSinceBaseline(root, baseline, files);
+  if (changed.length === 0) return { status: "gate requested" };
+  return { status: "refused", reason: `the Gate refused: the Reviewer is read-only but changed: ${changed.join(", ")}; undo those changes and stop again` };
 }
 
 /** Judge a list of changed files (relative to `root`): each inside the Role's allowed files, then clean under the Project's lint. The Runner's Gate step after a Worker exits, with the list copyChanges made. */

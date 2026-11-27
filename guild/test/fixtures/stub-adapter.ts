@@ -27,7 +27,7 @@
  * adapters/agy/worker.ts binds it), for the Ticket named by STUB_BOXED_FOR or for every Ticket when that is unset:
  * a Worker's forgery attempts. Its exit status is ignored.
  * Reviewer mode (GUILD_ROLE=reviewer): it ignores every knob above except STUB_ENV_DIR, which gets <ticket>.review-<round>.json (its env),
- * .diff and .pr.md (copies of the diff and the Builder's PR summary it was given). STUB_REVIEW chooses its canned message: pass (the
+ * .diff, .pr.md, .baseline.json and .template.md (copies of the diff, the Builder's PR summary, the copy's baseline and the output template it was given). STUB_REVIEW chooses its canned message: pass (the
  * default), fix-then-pass, fix-twice, garbage, or fail (exit 3, no message); STUB_REVIEW_FILE names a file printed as the message instead. STUB_REVIEW_BOXED_CMD is a shell script it runs first
  * inside the read-only Box (readOnlyBinds, as adapters/agy/worker.ts binds a Reviewer's copy).
  */
@@ -65,7 +65,7 @@ function reviewer(): never {
   const inputs = process.env.GUILD_REVIEW_DIR ?? "";
   if (dir) {
     writeFileSync(join(dir, `${ticket}.review-${round}.json`), JSON.stringify(process.env));
-    for (const [from, to] of [["diff.patch", "diff"], ["pr-summary.md", "pr.md"]]) {
+    for (const [from, to] of [["diff.patch", "diff"], ["pr-summary.md", "pr.md"], ["baseline.json", "baseline.json"], ["template.md", "template.md"]]) {
       if (existsSync(join(inputs, from))) copyFileSync(join(inputs, from), join(dir, `${ticket}.review-${round}.${to}`));
     }
   }

@@ -18,7 +18,8 @@ import { configFile } from "./config.ts";
 import { copyChanges } from "./copy-changes.ts";
 import { interrupted, STOPPED_REASON } from "./process-group.ts";
 import { reviewDiff } from "./review-diff.ts";
-import { parsePrSummary, parseReview, stricterDoor, type Door, type MergeDanger } from "./review-output.ts";
+import { baselineText } from "./review-baseline.ts";
+import { parsePrSummary, parseReview, REVIEW_TEMPLATE, stricterDoor, type Door, type MergeDanger } from "./review-output.ts";
 import { raiseAlarmIfChanged, type Alarm } from "./runner-alarm.ts";
 import { writeHooks } from "./runner-hooks.ts";
 import { appendLog, closeLog, makeRunDir, openLogIn, writeRunFile } from "./runner-state.ts";
@@ -105,6 +106,8 @@ function writeInputs(input: ReviewInput, round: number, prSummary: string): stri
   const changes = copyChanges(input.projectDir, input.copy, input.base);
   const diff = changes === undefined ? undefined : reviewDiff(changes);
   if (diff === undefined) return "the diff from the base could not be listed";
+  writeRunFile(input.ticket, `review-${round}/baseline.json`, baselineText(input.copy, changes?.files ?? []));
+  writeRunFile(input.ticket, `review-${round}/template.md`, REVIEW_TEMPLATE);
   writeRunFile(input.ticket, `review-${round}/diff.patch`, diff === "" ? "(no file changed)\n" : diff);
   writeRunFile(input.ticket, `review-${round}/pr-summary.md`, prSummary === "" ? "(the Builder wrote no PR summary)\n" : `${prSummary}\n`);
   return undefined;

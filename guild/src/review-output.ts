@@ -7,6 +7,22 @@ export type MergeDanger = { door: Door; blastRadius: string; couldBreak: string;
 /** One readable review: its must-fix and suggestion items, the Merge Danger and the check ideas. */
 export type Review = { mustFix: string[]; suggestions: string[]; mergeDanger: MergeDanger; checkIdeas: string[] };
 
+/** The template a Reviewer fills in and ends its final message with (ticket 18): the Runner saves it as `template.md` in the review folder, and the Adapter's prompt carries it. */
+export const REVIEW_TEMPLATE = [
+  "MUST-FIX",
+  "- [spec|standards] <file>:<line> | <problem> | <fix>   (or: - none)",
+  "SUGGESTIONS",
+  "- [spec|standards] <file>:<line> | <suggestion>   (or: - none)",
+  "MERGE DANGER",
+  "door: <one-way|two-way, never less strict than the Ticket's>",
+  "blast radius: <one word>",
+  "could break: <one line>",
+  "safe because: <the one fact the change is safe because of>",
+  "CHECK IDEAS",
+  "- <a mistake here that a Check could catch>   (or: - none)",
+  "",
+].join("\n");
+
 /** The four headings of a review, in order, as patterns (matched whole-line, any case). */
 const SECTIONS = ["MUST[- ]FIX", "SUGGESTIONS", "MERGE DANGER", "CHECK IDEAS"] as const;
 const FENCE_LINE = /^\s*(`{3,}|~{3,})(.*)$/;

@@ -42,7 +42,7 @@ function gate(input: HookInput): HookOutput {
   }
 
   const base = process.env.GUILD_BASE || undefined;
-  const verdict = requestGate({ ticket, role: input.role, projectDir: input.projectDir, base, conversationId: input.conversationId });
+  const verdict = requestGate({ ticket, role: input.role, projectDir: input.projectDir, base, conversationId: input.conversationId, reviewDir: process.env.GUILD_REVIEW_DIR || undefined });
   if (verdict.status === "not checked") console.error(`guild hook stop: ${verdict.reason}`);
   /**
    * Loop guard: agy re-enters the loop on "continue". Inside a continuation guild

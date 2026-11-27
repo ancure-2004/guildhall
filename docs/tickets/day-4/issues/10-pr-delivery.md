@@ -12,7 +12,7 @@ Before anything leaves the machine, the privacy check runs over the diff and the
 
 **Blocked by:** 09, 18
 
-**Status:** ready-for-agent
+**Status:** ready-for-human (built; awaiting the Chief's review and security review)
 
 **Model hint:** sonnet (pushes to public repos; the privacy check is security work), checked by the Chief, plus a security review
 
@@ -20,13 +20,13 @@ Before anything leaves the machine, the privacy check runs over the diff and the
 
 **Seam:** `guild run` against a fixture Project with a local bare repo as its remote and a stub in place of `gh` and the image upload, recording what they were asked to do. Catches: a push before the privacy check, a private word in the diff or body that still gets pushed, a body section missing or out of order, a Ticket marked Ready with no PR, a copy kept after Ready or deleted after a failed push, a header without `door`. Misses: GitHub's real rendering of the images (ticket 13).
 
-- [ ] A reviewed Ticket's branch is pushed and one PR opened, with the body sections in the order above
-- [ ] A private word in the diff or the body Blocks the Ticket and nothing is pushed or opened
-- [ ] Screenshots go to the Evidence repo and the body links them; none are committed to the Project
-- [ ] The Ticket is Ready with its PR link in the Backlog and the outcome line
-- [ ] After Ready the Ticket's copy is gone and the branch is kept; a failed push or PR keeps the copy and Blocks with the reason
-- [ ] `guild ticket add` refuses a Ticket without `door`; `visual` defaults to no
-- [ ] Nothing in the Runner can merge a PR
-- [ ] Text from Workers (the PR summary, the Reviewer's findings) goes into the body only through the fixed template, with absolute paths stripped, and the privacy check runs over the finished body (ticket 09's security review)
-- [ ] A force-added file the Gate never checked is refused before the push, and the push uses no login or setting from the Ticket's copy
+- [x] A reviewed Ticket's branch is pushed and one PR opened, with the body sections in the order above
+- [x] A private word in the diff or the body Blocks the Ticket and nothing is pushed or opened
+- [x] Screenshots go to the Evidence repo and the body links them; none are committed to the Project
+- [x] The Ticket is Ready with its PR link in the Backlog and the outcome line
+- [x] After Ready the Ticket's copy is gone and the branch is kept; a failed push or PR keeps the copy and Blocks with the reason
+- [x] `guild ticket add` refuses a Ticket without `door`; `visual` defaults to no
+- [x] Nothing in the Runner can merge a PR
+- [x] Text from Workers (the PR summary, the Reviewer's findings) goes into the body only through the fixed template, with absolute paths stripped, and the privacy check runs over the finished body (ticket 09's security review)
+- [x] A force-added file the Gate never checked is refused before the push, and the push uses no login or setting from the Ticket's copy
 - [ ] `npm test` passes

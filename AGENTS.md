@@ -74,9 +74,10 @@ Built (Day 4, ticket 17): Workers and the Reviewer log in from a read-only copy 
 
 Built (Day 4, ticket 18): from the real agy check: a Reviewer's Stop is judged only on what it changed itself (the Runner's `baseline.json` of the copy before it starts), the Reviewer gets the output template (`template.md` and its prompt), and the review parser also reads the bullet-heading style (`guild/README.md`).
 
+Built (Day 4, ticket 10): PR delivery (`guild/src/delivery*.ts`). A Ticket that passes the Gate and the Reviewer is pushed from the Master's copy (the branch is fetched from the Ticket's copy as objects and its tree checked against what the Gate checked; login from the Home, nothing from the copy), the private list is run over the diff, the commits and the PR body (a hit Blocks, nothing leaves), and `gh pr create` opens the PR against `main`; the Ticket is Ready (PR link in the Backlog and `outcomes.jsonl`) and its copy is deleted. The Ticket header needs `door: one-way | two-way` and may set `visual`; screenshots go to the private Evidence repo named in `state/delivery.json`. The Runner never merges. A Project with no `origin` stays held. Details: `guild/README.md`.
+
 Not built yet (Day 4+). Tell the Master plainly when a plan depends on one:
 
-- **Delivery:** no PR is opened, so a Ticket that passes the Gate and the Reviewer stays held.
 - **`guild board`, `guild peek`, `guild stats`:** not commands yet.
 
 Build order and what's next: the spec's "Build order" and `docs/tickets/<day>/README.md`.

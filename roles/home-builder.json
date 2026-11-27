@@ -1,0 +1,64 @@
+{
+  "role": "home-builder",
+  "allow": [
+    "**"
+  ],
+  "deny": [
+    {
+      "glob": "roles/**",
+      "reason": "Roles are the Home's guard; a Home-builder Ticket may not weaken them, even in a copy; only the Chief changes them"
+    },
+    {
+      "glob": "playbooks/**",
+      "reason": "Playbooks are the Home's guard; only the Chief changes them, even in a copy"
+    },
+    {
+      "glob": "eslint.config.js",
+      "reason": "lint config is a Check; a Home-builder Ticket may not change it, only the Chief"
+    },
+    {
+      "glob": ".githooks/**",
+      "reason": "the commit hooks guard every commit; only the Chief changes them"
+    },
+    {
+      "glob": "checks/**",
+      "reason": "Check rules and caps belong to the Chief; fix the code instead"
+    },
+    {
+      "glob": "docs/adr/**",
+      "reason": "ADRs are settled decisions; only the Master and the Chief reopen them"
+    },
+    {
+      "glob": "guild.config.json",
+      "reason": "the Home's settings (budgets, models, caps) are the Chief's, not a Worker's"
+    },
+    {
+      "glob": "AGENTS.md",
+      "reason": "AGENTS.md is the Chief's brief; note the change it needs in FOUND instead"
+    },
+    {
+      "glob": "CLAUDE.md",
+      "reason": "CLAUDE.md is the Chief's brief; note the change it needs in FOUND instead"
+    },
+    {
+      "glob": "verify",
+      "reason": "the Project's root ./verify is the Verifier's entry; only the Chief may change it"
+    },
+    {
+      "glob": "setup",
+      "reason": "the Project's root ./setup runs before every Worker; only the Chief may change it"
+    },
+    {
+      "glob": "scripts/**",
+      "reason": "scripts/ holds the test runner the hooks use; only the Chief changes it"
+    },
+    {
+      "glob": "package.json",
+      "reason": "package.json holds the hooks' test commands and dependencies; only the Chief changes it"
+    },
+    {
+      "glob": "package-lock.json",
+      "reason": "package-lock.json pins the dependencies; only the Chief changes it"
+    }
+  ]
+}

@@ -47,7 +47,7 @@ test("install creates one agy main agent per Role, named after it, with the Role
   const r = await runGuild(["adapter", "install", "agy"]);
   assert.equal(r.code, 0, r.stderr);
   const agentsDir = join(r.home, PLUGIN, "agents");
-  assert.deepEqual(readdirSync(agentsDir).sort(), ["builder.md", "check-maker.md", "reviewer.md", "verifier-keeper.md"]);
+  assert.deepEqual(readdirSync(agentsDir).sort(), ["builder.md", "check-maker.md", "home-builder.md", "reviewer.md", "verifier-keeper.md"]);
 
   const builder = parseAgent(readFileSync(join(agentsDir, "builder.md"), "utf8"));
   assert.match(builder.front, /^name: builder$/m);
@@ -131,6 +131,7 @@ test("install writes only the plugin, skills.json and skill links, and no creden
     ".gemini/config/plugins/guildhall/agents",
     ".gemini/config/plugins/guildhall/agents/builder.md",
     ".gemini/config/plugins/guildhall/agents/check-maker.md",
+    ".gemini/config/plugins/guildhall/agents/home-builder.md",
     ".gemini/config/plugins/guildhall/agents/reviewer.md",
     ".gemini/config/plugins/guildhall/agents/verifier-keeper.md",
     ".gemini/config/plugins/guildhall/plugin.json",

@@ -1,4 +1,4 @@
-Role files: one short file per Role (Builder, Check-maker, Verifier-keeper, Reviewer), with its instructions and allowed files.
+Role files: one short file per Role (Builder, Home builder, Check-maker, Verifier-keeper, Reviewer), with its instructions and allowed files. The Home builder builds Guildhall itself in a copy; its `home-builder.json` denies the guard files (Roles, Playbooks, lint config, hooks, Checks, ADRs, settings, `./verify`, `./setup`, `scripts/`, the package files).
 
 ## Allowed files (read by the PreToolUse Rail)
 

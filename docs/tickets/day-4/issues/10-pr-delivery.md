@@ -30,3 +30,7 @@ Before anything leaves the machine, the privacy check runs over the diff and the
 - [x] Text from Workers (the PR summary, the Reviewer's findings) goes into the body only through the fixed template, with absolute paths stripped, and the privacy check runs over the finished body (ticket 09's security review)
 - [x] A force-added file the Gate never checked is refused before the push, and the push uses no login or setting from the Ticket's copy
 - [ ] `npm test` passes
+
+## Comments
+
+- Review fixes (Chief's review and security review): the branch is bundled inside the Box (nothing outside it reads the copy's `.git`); every commit is checked against the Gate's list (straight history, no link, submodule, `.git`, `.github/` or `.gitmodules` path) and every blob of every commit is read in full for the private list and local folder paths (binary, other encodings, oversize Blocks); the raw Worker text and the screenshots' bytes are checked too; Worker text cannot auto-link or close an issue; only github.com is pushed to; screenshots only for `visual: yes` Tickets and only with matching magic bytes; acceptance criteria are listed, not marked pass; a failure after the push says how to recover (delete the remote branch or open the PR by hand). `.github/**` and `.gitmodules` are denied to every Role. Not tested: the 200 MB bundle and 20 MB blob caps (a test would need a huge file), and a non-github https `origin` (the Runner fetches `origin` first, so the fixture cannot have one).

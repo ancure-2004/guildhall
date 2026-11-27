@@ -132,3 +132,24 @@ test("the Runner never merges: gh is never asked to, and no code in the Runner n
   const calls = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && /["'`]gh["'`]\s*,\s*\[/.test(readFileSync(join(src, f), "utf8")));
   assert.deepEqual(calls.sort(), ["delivery-evidence.ts", "delivery.ts"], "gh is called from the delivery modules only");
 });
+
+test("a copy whose .git was rewritten to a fake git folder with a command in its config never runs that command outside the Box", async () => {
+  const t = setup();
+  withDelivery(t);
+  const marker = join(tempDir("guild-bundle-marker-"), "ran");
+  await queue(t);
+  workerChanges(t, passingChange);
+  const script = [
+    "set -e",
+    "G=$(git rev-parse --git-dir); C=$(git rev-parse --path-format=absolute --git-common-dir); W=$PWD",
+    "git init -q --bare x",
+    'mkdir -p x/objects/info; echo "$C/objects" > x/objects/info/alternates',
+    'cp "$G/index" x/index; cp "$G/HEAD" x/HEAD; cp -r "$C/refs/." x/refs/',
+    `printf '[core]\\n\\tbare = false\\n\\tfsmonitor = touch ${marker}\\n[uploadpack]\\n\\tpackObjectsHook = touch ${marker}\\n' >> x/config`,
+    'mv .git old-git; echo "gitdir: $W/x" > .git',
+  ].join("; ");
+  t.env.STUB_BOXED_CMD = `sh -c '${script.replace(/'/g, "'\\''")}'`;
+
+  await runner(t);
+  assert.equal(existsSync(marker), false, "git outside the Box did not read the copy's git folder");
+});

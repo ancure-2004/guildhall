@@ -40,3 +40,16 @@ Watch, not yet a Check (seen once): an unscoped Playwright locator (`.last()` on
 ## What herald already guards (the dish so far)
 
 Per-file lint through `checks/lint` (ruff, eslint, fails closed when eslint is missing); an immutability lint with a shrink-only allowed list (9); eslint's own suppressions file with per-file counts; the Feature map and its tests; 22 known failures in the Verifier, each tied to a Request.
+
+## Retro 1b: Matt Pocock's `retro` method (environment, by severity)
+
+Primary sources: the Worker logs of H-13A, H-13A2, H-13B and PROOF-05 (`state/runs/`), `roles/builder.md`, `playbooks/feature.md`, herald's `AGENTS.md` on `origin/main`, and the Home's `AGENTS.md`.
+
+1. **Automated checks: herald has no guardrail off the laptop.** No CI, no pre-commit hook, `main` unprotected, repo public. A Cloud Worker has no Rails, so nothing checks it while it works. Fix: branch protection now; a committed pre-commit hook (`.githooks/`, switched on by `./setup`) that runs `checks/lint` on staged files, so a Cloud Worker's own commits are linted in its VM.
+2. **AGENTS.md (herald): the one file every Cloud Worker loads steers the wrong way.** About 69 lines of architecture exposition; its "Key Commands" tell agents to start servers (`./start.sh`, `uvicorn`, `npm run dev`), which the Rail denies locally and nothing stops in the cloud; it never names `./setup`, `./verify`, `VERIFY_JOURNEYS`, `checks/lint` or the Feature map; "72 scenarios" and "Python 3.12+" are stale or unpinned. Fix: navigation pointers only (setup, verify, lint one file, Feature map, glossary), keep the five safety rules (they define `[urgent]`), move the architecture to a doc behind a pointer.
+3. **Information access: the Worker could not see the page.** H-13A2 guessed the profile-menu locator 8 times, each guess a full `./verify` run (about 18 min of a 1,322 s Attempt, 33 turns). Fix: a failing journey prints the page's accessibility snapshot (Playwright's aria snapshot) with its error, and a `VERIFY_SNAPSHOT=<route> ./verify` prints it on demand, so the Worker reads real roles and names instead of guessing.
+4. **Tool economy: one guess costs a whole Verifier run.** Even with `VERIFY_JOURNEYS`, each loop rebuilds and starts the app. Item 3 removes most loops; measure after.
+5. **Global AGENTS.md (the Home's): the Chief's always-loaded file is mostly a changelog.** "Built so far" is about 100 of its lines and grows each Day, costing Claude tokens on every turn. Fix: keep the Chief's steps and a pointer; move "Built so far" to `docs/built.md`.
+6. **No-ops: the throughput checkpoint on one-file Tickets.** Every Builder wrote "Shared state: n/a", "Open decisions: None" for single-file work; no script reads it. Fix: the Playbook asks for it only when the Ticket touches more than one part.
+7. **Navigation: the Role and Playbook point at the Home's files,** which a Cloud Worker cannot reach. Fix: decided in grilling (Q11): their text goes into the Cloud Worker's prompt.
+8. **Coding standards (watch, seen once each):** an unscoped locator with `.last()` (a candidate eslint rule for `verifier/journeys/`), and a trailing blank line (a formatter in `checks/lint`). The Day 5 catches (retro 1, items 1-8) are all mechanical: Checks, not standards.

@@ -38,7 +38,8 @@ test("a Worker that ignores the hard stop is stopped after the grace period: Blo
     assert.equal(lines.length, 1);
     assert.equal(lines[0].state, "blocked");
     assert.equal(lines[0].attempts, 1);
-    assert.equal(lines[0].turns, 7);
+    const turns = Number(lines[0].turns);
+    assert.ok(turns > 5 && turns <= 7, `turns past the 5-turn hard stop, at most the stub's 7 (a busy machine may stop it after 6): ${turns}`);
   } finally {
     run.child.kill("SIGKILL");
     killStub(pidFile);

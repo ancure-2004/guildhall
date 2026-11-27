@@ -15,6 +15,7 @@ import { changesBetween, copyChanges, type CopyChanges } from "./copy-changes.ts
 import { newHome, type StepHomes } from "./runner-home.ts";
 import { findSwitchedOffChecks } from "./gate-switched-off.ts";
 import { judgeSeams, RED_STEP, type SeamStep } from "./gate-seams.ts";
+import { runBeforeRun } from "./gate-before.ts";
 import { bwrapBinary, BWRAP_MISSING, boxedCommand, gateBinds, type Bind } from "./sandbox.ts";
 import { appendLog, closeLog, openVerifyLog } from "./runner-state.ts";
 import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, reasonTail, type Exec } from "./runner-steps.ts";
@@ -58,6 +59,8 @@ export type GateInput = {
   records: string;
   seamTests: string[];
   redOnBase: boolean;
+  /** `visual: yes`: a base run of the Verifier keeps before screenshots after the branch passes (gate-before.ts). */
+  visual: boolean;
 };
 
 /** The Gate report's Verifier output: its last lines, and at most this many characters (8 KB of ASCII). */
@@ -140,7 +143,10 @@ async function projectSteps(input: GateInput, changed: string[], binds: Bind[], 
       return { kind: "blocked", reason: `the Verifier could not run twice [${howItEnded(result)}]: ${reasonTail(result.output)}` };
     }
   }
-  if (result.status === 0) return { kind: "passed" };
+  if (result.status === 0) {
+    if (input.visual) await runBeforeRun({ project: input.project, master: input.projectDir, base: input.base, evidence: input.evidence, records: input.records, homes: input.homes, say });
+    return { kind: "passed" };
+  }
   const failure: Failure = { step: VERIFIER_STEP, reason: howItEnded(result), output: result.output };
   if (verifierFailedAfterSeams(failure, input.seamTests)) failure.note = SEAM_NOTE;
   return { kind: "failed", failure };

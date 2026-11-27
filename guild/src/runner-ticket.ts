@@ -164,7 +164,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
 
     const evidence = join(evidenceDir(), id, `attempt-${attempt}`);
     const gate = await runGate(
-      { ticket: id, project: header.project, projectDir, homes, lint: lint.command, role: header.role, copy, base, evidence, records: dir, seamTests: header.seamTests, redOnBase: header.redOnBase },
+      { ticket: id, project: header.project, projectDir, homes, lint: lint.command, role: header.role, copy, base, evidence, records: dir, seamTests: header.seamTests, redOnBase: header.redOnBase, visual: header.visual },
       verifierExits,
       say,
       () => enterVerifierQueue(id, options.live),

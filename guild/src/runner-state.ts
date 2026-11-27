@@ -4,7 +4,7 @@
  * finished Ticket), verifier-queue.json (the lock the Verifier queue holds, runner-queue.ts),
  * each Attempt's worker.log (streamed as the Worker writes), gate-report.md and must-fix.md under state/runs/, each Reviewer round's
  * `review-<n>/` (worker.log, diff.patch, pr-summary.md) and the Ticket's `review.json`, all written without following a link, the copies
- * a red-on-base checkout gets (`runs/<ticket>/base-attempt-<n>`), and its verify.log under evidence/. Status reads for `guild today` are in runner-status.ts.
+ * a red-on-base checkout gets (`runs/<ticket>/base-attempt-<n>`), and its verify.log and before.json (gate-before.ts) under evidence/. Status reads for `guild today` are in runner-status.ts.
  */
 import { appendFileSync, closeSync, constants, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -146,9 +146,9 @@ export function openWorkerLog(ticket: string, attempt: number): number {
 }
 
 /** `file` (under the state folder) when no part of its path below the state folder is a link and its last part is no folder or special file; otherwise it throws, so a planted link is never followed. */
-function noLinks(file: string): string {
-  const rel = relative(stateDir(), file);
-  if (rel.startsWith("..") || !reachableWithoutLinks(stateDir(), rel, false)) throw new Error(`refusing to write ${file}: a link or non-regular file is in the way`);
+function noLinks(file: string, root = stateDir()): string {
+  const rel = relative(root, file);
+  if (rel.startsWith("..") || !reachableWithoutLinks(root, rel, false)) throw new Error(`refusing to write ${file}: a link or non-regular file is in the way`);
   return file;
 }
 
@@ -159,8 +159,8 @@ export function makeRunDir(dir: string): void {
 }
 
 /** Open a file under the state folder for writing, new and truncated, refusing a link (O_NOFOLLOW, and no link on the way). Returns its fd. */
-function openFresh(file: string): number {
-  noLinks(file);
+function openFresh(file: string, root?: string): number {
+  noLinks(file, root);
   mkdirSync(dirname(file), { recursive: true });
   return openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o644);
 }
@@ -173,13 +173,14 @@ export function openLogIn(dir: string): number {
 /** Write one file under `runs/<ticket>/` (the Reviewer's inputs and records, a must-fix list, a Gate report), replacing it and never following a link; returns its absolute path. */
 export function writeRunFile(ticket: string, rel: string, text: string): string {
   const file = join(stateDir(), "runs", ticket, rel);
-  const fd = openFresh(file);
-  try {
-    writeSync(fd, text);
-  } finally {
-    closeSync(fd);
-  }
+  writeFresh(file, text);
   return file;
+}
+
+/** Write `text` to `file` under `root` (the state folder, or an Attempt's Evidence folder), replacing it and never following a link. */
+export function writeFresh(file: string, text: string, root?: string): void {
+  const fd = openFresh(file, root);
+  try { writeSync(fd, text); } finally { closeSync(fd); }
 }
 
 /** Save the Gate's failure report for the Attempt about to start (gate-report.md); returns its absolute path, which the Worker is given. */

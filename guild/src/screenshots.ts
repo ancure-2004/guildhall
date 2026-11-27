@@ -9,6 +9,9 @@ import { join } from "node:path";
 /** The folder under an Attempt's Evidence folder that holds the base run's screenshots (gate-before.ts); the branch's walk skips it. */
 export const BEFORE_FOLDER = "before";
 
+/** The folder Playwright's HTML report keeps copies of the screenshots in (`journeys/report/data/<hash>.png`); they repeat the results' images, so the walk skips it. */
+const REPORT_FOLDER = "journeys/report";
+
 /** The biggest screenshot that is uploaded: 10 MB. */
 const MAX_SHOT_BYTES = 10 * 1024 * 1024;
 
@@ -27,7 +30,7 @@ function hasMagic(head: Buffer, name: string): boolean {
   return false;
 }
 
-/** The screenshots under `dir` (relative paths, sorted); the top-level BEFORE_FOLDER is skipped, the rest of the tree is walked. */
+/** The screenshots under `dir` (relative paths, sorted); the top-level BEFORE_FOLDER and the report folder are skipped, the rest of the tree is walked. */
 export function screenshotsIn(dir: string): string[] {
   const found: string[] = [];
   const walk = (rel: string): void => {
@@ -39,7 +42,7 @@ export function screenshotsIn(dir: string): string[] {
     }
     for (const n of names) {
       const path = rel === "" ? n.name : `${rel}/${n.name}`;
-      if (n.isDirectory()) { if (path !== BEFORE_FOLDER) walk(path); }
+      if (n.isDirectory()) { if (path !== BEFORE_FOLDER && path !== REPORT_FOLDER) walk(path); }
       else if (n.isFile() && IMAGE.test(n.name) && lstatSync(join(dir, path)).size <= MAX_SHOT_BYTES && hasMagic(readFileSync(join(dir, path)).subarray(0, 12), n.name)) found.push(path);
     }
   };

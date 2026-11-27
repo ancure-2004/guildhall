@@ -12,7 +12,7 @@ Before anything leaves the machine, the privacy check runs over the diff and the
 
 **Blocked by:** 09, 18
 
-**Status:** ready-for-human (built; awaiting the Chief's review and security review)
+**Status:** ready-for-human (built, reviewed, security re-reviewed; `npm test` runs with the push after 11)
 
 **Model hint:** sonnet (pushes to public repos; the privacy check is security work), checked by the Chief, plus a security review
 

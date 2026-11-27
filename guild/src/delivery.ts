@@ -9,6 +9,7 @@
  *    the raw Worker text, the PR title, the finished body and the screenshots' bytes; a hit names a place, never the word, and Blocks with nothing pushed;
  * 4. the Master's copy pushes the branch to `origin` (login from the Home, delivery-git.ts), the screenshots go to the Evidence repo
  *    (delivery-evidence.ts), and `gh pr create` opens the PR against main. The Runner never merges.
+ * A follow-up Ticket (`continues:`) pushes to its parent's branch after `gh pr view` shows the PR still open, and adds its body as a `gh pr comment` on that PR: the PR's own text and title stay, and no second PR is opened.
  * A Project with no `origin` is held as before (no PR is possible). Any failure Blocks with its reason and keeps the copy.
  */
 import { readFileSync } from "node:fs";
@@ -19,6 +20,8 @@ import { githubActions, prBody } from "./delivery-body.ts";
 import { bundleTip, commitObjects, dropTip, entriesBetween, fetchBundle, originUrl, pushTip } from "./delivery-git.ts";
 import { bytesHits, scanHistory, textHits, tipProblem, type Privacy } from "./delivery-scan.ts";
 import { deliverySettings, EVIDENCE_REPO_HELP, MAX_SHOTS, recordUploads, screenshotsIn, shotTarget, uploadShot } from "./delivery-evidence.ts";
+import type { FollowUp } from "./follow-up.ts";
+import { viewPr } from "./landed.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { noListWarning, privateMatchers } from "./private-words.ts";
 import type { Records } from "./runner-review.ts";
@@ -50,7 +53,7 @@ export type DeliveryInput = {
   records: string;
   homes: StepHomes;
   /** A follow-up Ticket (day-4 ticket 11): its parent, whose branch `guild/<parent>` is pushed to and whose PR (a link) is updated instead of opening another. */
-  followUp?: { parent: string; pr: string };
+  followUp?: FollowUp;
   say: (line: string) => void;
 };
 
@@ -130,7 +133,7 @@ export async function deliver(input: DeliveryInput): Promise<Delivery> {
   const roots = [HOME_ROOT, input.copy, input.projectDir, homedir()].filter((r) => r.length > 3);
   const privacy: Privacy = { matchers, roots };
 
-  const branchId = input.followUp?.parent ?? ticket;
+  const branchId = input.followUp?.branch ?? ticket;
   const bundle = await bundleTip(input.copy, ticket, input.base, input.records, input.homes, branchId);
   if ("error" in bundle) return blocked(bundle.error);
   try {
@@ -176,21 +179,21 @@ export async function deliver(input: DeliveryInput): Promise<Delivery> {
     if (hits.length > 0) return blocked(hitReason(hits));
     const bodyFile = writeRunFile(ticket, "pr-body.md", body);
 
-    const failedPush = await pushTip(input.projectDir, url, fetched.tip, branchId);
-    if (failedPush !== undefined) return blocked(failedPush);
-    say(`pushed guild/${branchId}`);
-    const uploaded: string[] = [];
-    for (const shot of listed) {
-      const failed = await uploadShot(settings.evidenceRepo ?? "", shot.path, join(input.evidence, shot.file), ticket);
-      if (failed !== undefined) {
-        recordUploads(ticket, settings.evidenceRepo ?? "", uploaded);
-        return blocked(`${failed}${pushed(branchId)}`);
-      }
-      uploaded.push(shot.path);
-    }
-    recordUploads(ticket, settings.evidenceRepo ?? "", uploaded);
     if (input.followUp !== undefined) {
-      /** A follow-up adds its body as a comment on the parent's PR: the PR's own text and title stay as they were, and no second PR is opened. */
+      const seen = viewPr(input.followUp.pr);
+      if (seen.state === "unreachable") return blocked(`could not check that the PR is still open (${seen.why.slice(0, 100)}), so nothing is pushed`);
+      if (seen.state !== "open") return blocked(`the parent's PR is ${seen.state === "merged" ? "merged" : "closed"}, so this follow-up is not pushed; nothing pushed, nothing commented`);
+    }
+    const failedPush = await pushTip(input.projectDir, url, fetched.tip, branchId, input.followUp !== undefined);
+    if (failedPush !== undefined) return blocked(failedPush);
+    writeRunFile(ticket, "pushed.json", JSON.stringify({ branch: branchId, tip: fetched.tip }));
+    say(`pushed guild/${branchId}`);
+    for (const shot of listed) {
+      recordUploads(ticket, settings.evidenceRepo ?? "", shot.path);
+      const failed = await uploadShot(settings.evidenceRepo ?? "", shot.path, join(input.evidence, shot.file), ticket);
+      if (failed !== undefined) return blocked(`${failed}${pushed(branchId)}`);
+    }
+    if (input.followUp !== undefined) {
       const commented = await exec("gh", ["pr", "comment", input.followUp.pr, "--body-file", bodyFile], tmpdir(), { ...process.env, GH_PROMPT_DISABLED: "1" }, { timeoutMs: GH_PR_TIMEOUT_MS });
       return commented.status === 0 && commented.error === undefined ? { kind: "ready", pr: input.followUp.pr } : blocked(`gh pr comment failed: ${safeTail(commented.output || howItEnded(commented))}${pushed(branchId)}`);
     }

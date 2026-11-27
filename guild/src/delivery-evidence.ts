@@ -96,7 +96,15 @@ export async function uploadShot(repo: string, path: string, file: string, ticke
   return r.status === 0 && r.error === undefined ? undefined : `uploading a screenshot failed: ${safeTail(r.output || howItEnded(r))}`;
 }
 
-/** Record what was uploaded for a Ticket (`state/runs/<ticket>/delivered.json`: the repo and the paths in it), so the Evidence clean-up (landed-evidence.ts) can delete them 30 days after the Ticket lands. */
-export function recordUploads(ticket: string, repo: string, paths: string[]): void {
-  if (paths.length > 0) writeRunFile(ticket, "delivered.json", JSON.stringify({ repo, paths }));
+/** Record one path about to be uploaded for a Ticket in `state/runs/<ticket>/delivered.json` (the repo and every path, merged with what is already there), BEFORE the upload, so a file whose upload timed out but landed is still cleaned up (landed-evidence.ts) 30 days after the Ticket lands. */
+export function recordUploads(ticket: string, repo: string, path: string): void {
+  const file = join(stateDir(), "runs", ticket, "delivered.json");
+  let paths: string[] = [];
+  try {
+    const old = existsSync(file) ? asObject(readJson(file)) : undefined;
+    if (old?.repo === repo && Array.isArray(old.paths)) paths = old.paths.filter((p): p is string => typeof p === "string");
+  } catch {
+    paths = [];
+  }
+  if (!paths.includes(path)) writeRunFile(ticket, "delivered.json", JSON.stringify({ repo, paths: [...paths, path] }));
 }

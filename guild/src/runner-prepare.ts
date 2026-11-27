@@ -5,12 +5,12 @@
  * copy is cloned on the PARENT's branch `guild/<parent>`, at the tip the parent pushed (fetched from `origin`), which is its base.
  */
 import { existsSync } from "node:fs";
-import { dropParentTip, parentTip, readyParent } from "./follow-up.ts";
+import { dropParentTip, parentTip, pushedOf, readyParent, type FollowUp } from "./follow-up.ts";
 import { addCopy, baseOf, branchExists, remoteBranchExists } from "./runner-steps.ts";
 import type { TicketHeader } from "./ticket.ts";
 
 /** The Ticket's branch, its base commit, one line saying where the base came from, and (a follow-up) the parent and the PR to update; or why there is no copy. */
-export type Prepared = { branch: string; base: string; note: string; followUp?: { parent: string; pr: string } } | { error: string };
+export type Prepared = { branch: string; base: string; note: string; followUp?: FollowUp } | { error: string };
 
 /** Make the Ticket's copy at `copy`. */
 export async function prepareCopy(projectDir: string, header: TicketHeader, id: string, copy: string): Promise<Prepared> {
@@ -29,10 +29,12 @@ export async function prepareCopy(projectDir: string, header: TicketHeader, id: 
 async function prepareFollowUp(projectDir: string, header: TicketHeader, id: string, parent: string, copy: string): Promise<Prepared> {
   const ready = readyParent(header);
   if ("problem" in ready) return { error: ready.problem };
-  const fetched = await parentTip(projectDir, parent, id);
+  const pushed = pushedOf(parent);
+  if ("error" in pushed) return { error: pushed.error };
+  const fetched = await parentTip(projectDir, pushed.branch, pushed.tip, id);
   if ("error" in fetched) return { error: fetched.error };
-  const branch = `guild/${parent}`;
+  const branch = `guild/${pushed.branch}`;
   const added = await addCopy(projectDir, branch, fetched.tip, copy);
   dropParentTip(projectDir, id);
-  return added === undefined ? { branch, base: fetched.tip, note: `base ${fetched.tip.slice(0, 8)} from ${branch} on origin, the tip ${parent} pushed`, followUp: { parent, pr: ready.pr } } : { error: added };
+  return added === undefined ? { branch, base: fetched.tip, note: `base ${fetched.tip.slice(0, 8)} from ${branch} on origin, the tip ${parent} pushed`, followUp: { parent, pr: ready.pr, branch: pushed.branch } } : { error: added };
 }

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runGuild, test } from "./harness.ts";
+import { runGuild, test, tempDir } from "./harness.ts";
 import { flagValue, ghCalls, prCreates, remoteBranches, withDelivery } from "./delivery-setup.ts";
 import { outcomes, passingChange, queue, runner, setup, today, workerChanges, type Run } from "./runner-setup.ts";
 
@@ -79,4 +79,36 @@ test("a follow-up of a Ticket that is not Ready or not in the Backlog is refused
   const unknown = await runGuild(["ticket", "add", file], { env: t.env });
   assert.equal(unknown.code, 1);
   assert.match(unknown.stderr, /continues: H-99 is not a Ticket in the Backlog/);
+});
+
+test("a follow-up is Blocked when the parent's branch moved on GitHub since it was delivered: nothing is cloned, pushed or commented", async () => {
+  const { t, bare, log } = await readyParent();
+  const work = join(tempDir("guild-moved-"), "w");
+  t.fixture.git("clone", "-q", "-b", "guild/H-02", bare, work);
+  writeFileSync(join(work, "other.txt"), "someone else\n");
+  t.fixture.git("-C", work, "add", "-A");
+  t.fixture.git("-C", work, "commit", "-q", "-m", "pushed by hand");
+  t.fixture.git("-C", work, "push", "-q", "origin", "guild/H-02");
+  const moved = t.fixture.git("-C", bare, "rev-parse", "guild/H-02");
+  await queue(t, "H-03", "builder", { continues: "H-02" });
+  workerChanges(t, { "src/more.ts": "export const m = 3;\n" }, "H-03");
+
+  const r = await runner(t);
+  assert.match(r.stdout, /H-03: blocked - the parent's branch guild\/H-02 moved on GitHub since it was delivered; check it by hand/);
+  assert.equal(existsSync(join(t.projects, "herald--H-03")), false);
+  assert.equal(t.fixture.git("-C", bare, "rev-parse", "guild/H-02"), moved);
+  assert.equal(ghCalls(log).some((c) => c.argv[1] === "comment"), false);
+});
+
+test("a follow-up is Blocked, with nothing pushed or commented, when the parent's PR is no longer open", async () => {
+  const { t, bare, log } = await readyParent();
+  const tip = t.fixture.git("-C", bare, "rev-parse", "guild/H-02");
+  await queue(t, "H-03", "builder", { continues: "H-02" });
+  workerChanges(t, { "src/more.ts": "export const m = 3;\n" }, "H-03");
+  t.env.STUB_GH_PR_STATE = "merged";
+
+  const r = await runner(t);
+  assert.match(r.stdout, /H-03: blocked - the parent's PR is merged, so this follow-up is not pushed; nothing pushed, nothing commented/);
+  assert.equal(t.fixture.git("-C", bare, "rev-parse", "guild/H-02"), tip);
+  assert.equal(ghCalls(log).some((c) => c.argv[1] === "comment"), false);
 });

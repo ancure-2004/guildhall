@@ -6,10 +6,11 @@
  * leaves the rest for the next `guild today` and says so in one line. Younger Evidence is left alone.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { asObject, readJson } from "./json.ts";
+import { readOutcomes } from "./outcomes-read.ts";
 import { writeRunFile } from "./runner-state.ts";
 import { stateDir } from "./state.ts";
 
@@ -22,18 +23,8 @@ type Delivered = { repo: string; paths: string[] };
 
 /** The Tickets that landed, with the time each was merged, from the outcome log (the last line per Ticket wins). */
 function landedTickets(): Map<string, string> {
-  const file = join(stateDir(), "outcomes.jsonl");
   const landed = new Map<string, string>();
-  if (!existsSync(file)) return landed;
-  for (const line of readFileSync(file, "utf8").split("\n")) {
-    if (!line.includes('"landed"')) continue;
-    try {
-      const o = asObject(JSON.parse(line) as unknown);
-      if (o?.state === "landed" && typeof o.ticket === "string" && typeof o.mergedAt === "string") landed.set(o.ticket, o.mergedAt);
-    } catch {
-      continue;
-    }
-  }
+  for (const o of readOutcomes()) if (o.state === "landed" && typeof o.ticket === "string" && typeof o.mergedAt === "string") landed.set(o.ticket, o.mergedAt);
   return landed;
 }
 

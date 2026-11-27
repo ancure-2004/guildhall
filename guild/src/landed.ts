@@ -9,7 +9,7 @@
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { errorMessage } from "./errors.ts";
-import { tasksAxi, type Item } from "./backlog.ts";
+import { prOf, tasksAxi, type Item } from "./backlog.ts";
 import { asObject } from "./json.ts";
 import { appendOutcome } from "./runner-state.ts";
 
@@ -20,16 +20,10 @@ const VIEW_TIMEOUT_MS = 15_000;
 export type LandedReport = { lines: string[]; notes: Map<string, string>; changed: boolean };
 
 /** One PR's state as GitHub says it: open, merged (with its time), closed (not merged), or why it could not be read. */
-type PrState = { state: "open" | "closed" } | { state: "merged"; mergedAt: string } | { state: "unreachable"; why: string };
+export type PrState = { state: "open" | "closed" } | { state: "merged"; mergedAt: string } | { state: "unreachable"; why: string };
 
-/** A Ready Ticket's PR link, from its Backlog note `Ready: <link>`; undefined when there is none or it is not an https link. */
-export function prOf(item: Item): string | undefined {
-  const link = /\bhttps:\/\/\S+/.exec(item.reason)?.[0];
-  return link;
-}
-
-/** Ask GitHub about one PR. */
-function viewPr(url: string): PrState {
+/** Ask GitHub about one PR (`gh pr view <url> --json state,mergedAt`). */
+export function viewPr(url: string): PrState {
   const r = spawnSync("gh", ["pr", "view", url, "--json", "state,mergedAt"], { cwd: tmpdir(), encoding: "utf8", timeout: VIEW_TIMEOUT_MS, killSignal: "SIGKILL", env: { ...process.env, GH_PROMPT_DISABLED: "1" } });
   if (r.error !== undefined || r.status !== 0) return { state: "unreachable", why: r.error?.message ?? (r.stderr.trim().split("\n").pop() ?? "") };
   let data: Record<string, unknown> | undefined;
@@ -44,17 +38,17 @@ function viewPr(url: string): PrState {
   return { state: "unreachable", why: "an unknown PR state" };
 }
 
-/** Mark one Ticket Landed: done in the Backlog, then its outcome line. Returns why that failed, or undefined. */
+/** Mark one Ticket Landed: its outcome line first, then done in the Backlog (so a failed line never leaves a done Ticket with none). Returns why that failed, or undefined. */
 function land(item: Item, pr: string, mergedAt: string): string | undefined {
-  try {
-    tasksAxi(["done", item.id, "--note", `Landed: ${pr}`]);
-  } catch (err) {
-    return errorMessage(err);
-  }
   try {
     appendOutcome({ at: new Date().toISOString(), ticket: item.id, project: item.project, state: "landed", pr, mergedAt });
   } catch (err) {
     return `the outcome line could not be written: ${errorMessage(err)}`;
+  }
+  try {
+    tasksAxi(["done", item.id, "--note", `Landed: ${pr}`]);
+  } catch (err) {
+    return errorMessage(err);
   }
   return undefined;
 }

@@ -26,6 +26,12 @@ export const BLOCKED_HOLD = "captain";
 export type Item = { id: string; state: string; kind: string; project: string; title: string; body: string; reason: string };
 export class BacklogError extends Error {}
 
+/** A Ready Ticket's PR link, from its Backlog note `Ready: <link>`: only a `https://github.com/<owner>/<name>/pull/<n>` link counts. */
+export function prOf(item: Item): string | undefined {
+  const link = /\bhttps:\/\/\S+/.exec(item.reason)?.[0];
+  return link !== undefined && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(link) ? link : undefined;
+}
+
 /** Run tasks-axi against the Backlog file; throws BacklogError on failure. */
 export function tasksAxi(args: string[]): string {
   const file = backlogFile();

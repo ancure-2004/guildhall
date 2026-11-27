@@ -67,7 +67,7 @@ export type RunningGuild = { child: ChildProcess; result: Promise<GuildResult> }
  */
 export function startGuild(args: string[], opts: GuildOptions = {}): RunningGuild {
   const home = opts.env?.HOME ?? tempDir("guild-home-");
-  const env = { ...process.env, ...isolatedEnv(home), ...opts.env };
+  const env = { ...process.env, ...isolatedEnv(home), GUILD_PROJECTS_DIR: tempDir("guild-projects-"), ...opts.env };
   const stdin = opts.unreadableStdin ? openSync(join(tempDir("guild-stdin-"), "write-only"), "w") : "pipe";
   const child = startProcess(process.execPath, [GUILD_BIN, ...args], {
     cwd: opts.cwd ?? HOME_ROOT,

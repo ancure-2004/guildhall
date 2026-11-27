@@ -12,6 +12,7 @@ import { spawnSync } from "node:child_process";
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { safeGitCommand, gitSync, trustedGitDir } from "./git-safe.ts";
+import { isSafeRefPart } from "./ref-names.ts";
 import { MAX_GIT_OUTPUT } from "./neutral-repo.ts";
 import { newHome, type StepHomes } from "./runner-home.ts";
 import { makeDeliveryFolder, removeBaseFolder, removeDeliveryLeftovers } from "./runner-state.ts";
@@ -34,9 +35,6 @@ export const MAX_COMMITS = 100;
 /** The first line of the only bundle format taken. */
 const BUNDLE_HEADER = "# v2 git bundle\n";
 
-/** What a Ticket id must look like to be used in a ref name and a refspec. */
-export const SAFE_REF_PART = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-
 /** One path a commit changes from its parent: status letter (A, M, D, T ...), new mode and blob id. */
 export type TipEntry = { status: string; mode: string; id: string; path: string };
 
@@ -45,7 +43,7 @@ const scratch = (ticket: string): string => `refs/guild-delivery/${ticket}`;
 
 /** The branch's bundle, made inside the Box: its file and the folder to remove after, or why not. */
 export async function bundleTip(copy: string, ticket: string, base: string, records: string, homes: StepHomes, branchId = ticket): Promise<{ file: string; folder: string } | { error: string }> {
-  for (const id of [ticket, branchId]) if (!SAFE_REF_PART.test(id) || id.includes("..") || id.endsWith(".lock")) return { error: `the Ticket id ${id} cannot be used in a branch name` };
+  for (const id of [ticket, branchId]) if (!isSafeRefPart(id)) return { error: `the Ticket id ${id} cannot be used in a branch name` };
   if (bwrapBinary() === undefined) return { error: BWRAP_MISSING };
   removeDeliveryLeftovers(records);
   const folder = makeDeliveryFolder(records);
@@ -152,7 +150,9 @@ export function originUrl(master: string): string | undefined {
 }
 
 /** Push the tip to `url` as `refs/heads/guild/<branchId>` (the Ticket's own id, or the parent's for a follow-up; never forced), from the Master's copy, with the login from the Home; the reason it failed, or undefined. */
-export async function pushTip(master: string, url: string, tip: string, branchId: string): Promise<string | undefined> {
+export async function pushTip(master: string, url: string, tip: string, branchId: string, followUp = false): Promise<string | undefined> {
   const r = await gitIn(master, trustedGitDir(master), ["-c", "credential.helper=!gh auth git-credential", "push", "--quiet", "--no-verify", "--no-recurse-submodules", "--", url, `${tip}:refs/heads/guild/${branchId}`], { timeoutMs: GIT_TIMEOUT_MS });
-  return r.status === 0 && r.error === undefined ? undefined : `the push failed: ${safeTail(r.output || howItEnded(r))}`;
+  if (r.status === 0 && r.error === undefined) return undefined;
+  if (followUp && /rejected|non-fast-forward|fetch first/.test(r.output)) return `the push was rejected: another follow-up or a person pushed to guild/${branchId} first, so nothing was changed; check the branch by hand`;
+  return `the push failed: ${safeTail(r.output || howItEnded(r))}`;
 }

@@ -104,6 +104,10 @@ _Avoid_: done, complete
 A Ready Ticket whose PR the Master has merged; `guild today` notices it, marks the Ticket done in the Backlog and logs it (a follow-up Ticket on the same PR lands with it).
 _Avoid_: shipped, done
 
+**Follow-up Ticket**:
+A Ticket whose header says `continues: <ticket>`, naming a Ready Ticket: it works on that Ticket's pushed branch (same branch, from its pushed tip) and updates the same PR instead of opening another. The parent stays Ready; both land when the PR merges.
+_Avoid_: fix-up, second PR
+
 **Blocked**:
 A Ticket that needs the Master: it could not get passing Evidence within its Attempts or turn budget, or its Worker or Verifier could not be started or run, or the Home's machinery changed while it ran; it keeps its copy, any failing Evidence, and a diagnosis.
 _Avoid_: failed, stuck

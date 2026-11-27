@@ -1,8 +1,9 @@
 /**
  * The Ticket copies on disk (day-4 ticket 11): `<project>--<ticket>` folders in the projects folder. `guild today` shows how many
- * there are and the disk they use, from a quick walk that never follows a link and stops after MAX_ENTRIES entries (the total is then
- * "at least"). The projects folder is $GUILD_PROJECTS_DIR, else the Home's projects/.
+ * there are (a top-level listing) and the disk they use (one `du -sk`, which never follows a link, under a short timeout).
+ * The projects folder is $GUILD_PROJECTS_DIR, else the Home's projects/.
  */
+import { spawnSync } from "node:child_process";
 import { lstatSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { HOME_ROOT } from "./home-root.ts";
@@ -12,8 +13,8 @@ export function projectsDir(): string {
   return resolve(process.env.GUILD_PROJECTS_DIR || join(HOME_ROOT, "projects"));
 }
 
-/** The most files and folders the walk looks at, in all copies together. */
-const MAX_ENTRIES = 200_000;
+/** How long `du` may take for all the copies together: 1.5 seconds, so `guild today` stays near-instant. */
+const DU_TIMEOUT_MS = 1500;
 
 /** The size of a number of bytes in the unit people read: B, KB, MB or GB. */
 export function sizeOf(bytes: number): string {
@@ -27,43 +28,23 @@ export function sizeOf(bytes: number): string {
   return `${u === 0 ? n : n.toFixed(1)} ${units[u]}`;
 }
 
-/** The copies' count and their disk use in bytes (blocks actually allocated, links counted as themselves); `partial` when the walk stopped at its limit. */
-export function copyUse(dir = projectsDir()): { count: number; bytes: number; partial: boolean } {
-  let names: string[];
+/** The copies (the top-level `<project>--<ticket>` folders only) and their disk use in KB from one `du -sk` (it never follows links); `kb` is undefined when `du` did not finish in DU_TIMEOUT_MS. */
+export function copyUse(dir = projectsDir()): { count: number; kb: number | undefined } {
+  let folders: string[];
   try {
-    names = readdirSync(dir).filter((n) => n.includes("--"));
+    folders = readdirSync(dir).filter((n) => n.includes("--")).map((n) => join(dir, n)).filter((p) => lstatSync(p, { throwIfNoEntry: false })?.isDirectory() === true);
   } catch {
-    return { count: 0, bytes: 0, partial: false };
+    return { count: 0, kb: 0 };
   }
-  let count = 0;
-  let bytes = 0;
-  let seen = 0;
-  const walk = (path: string): void => {
-    if (seen >= MAX_ENTRIES) return;
-    seen += 1;
-    const st = lstatSync(path, { throwIfNoEntry: false });
-    if (st === undefined) return;
-    bytes += st.blocks * 512;
-    if (!st.isDirectory()) return;
-    let kids: string[];
-    try {
-      kids = readdirSync(path);
-    } catch {
-      return;
-    }
-    for (const kid of kids) walk(join(path, kid));
-  };
-  for (const name of names) {
-    const st = lstatSync(join(dir, name), { throwIfNoEntry: false });
-    if (st === undefined || !st.isDirectory()) continue;
-    count += 1;
-    walk(join(dir, name));
-  }
-  return { count, bytes, partial: seen >= MAX_ENTRIES };
+  if (folders.length === 0) return { count: 0, kb: 0 };
+  const r = spawnSync("du", ["-sk", "--", ...folders], { encoding: "utf8", timeout: DU_TIMEOUT_MS, killSignal: "SIGKILL" });
+  if (r.error !== undefined || r.signal !== null || r.stdout === "") return { count: folders.length, kb: undefined };
+  return { count: folders.length, kb: r.stdout.split("\n").reduce((sum, line) => sum + (Number(line.split("\t")[0]) || 0), 0) };
 }
 
-/** The line `guild today` shows: "Ticket copies: 2, using 14.2 MB", or "none". */
+/** The line `guild today` shows: "Ticket copies: 2, using 14.2 MB", "none", or the count with "disk use: not measured (took too long)". */
 export function copiesLine(): string {
   const use = copyUse();
-  return use.count === 0 ? "Ticket copies: none" : `Ticket copies: ${use.count}, using ${use.partial ? "at least " : ""}${sizeOf(use.bytes)}`;
+  if (use.count === 0) return "Ticket copies: none";
+  return use.kb === undefined ? `Ticket copies: ${use.count}, disk use: not measured (took too long)` : `Ticket copies: ${use.count}, using ${sizeOf(use.kb * 1024)}`;
 }

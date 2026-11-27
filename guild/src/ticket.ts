@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { HOME_ROOT } from "./home-root.ts";
+import { isSafeRefPart } from "./ref-names.ts";
 import type { Door } from "./review-output.ts";
 
 export const TICKET_ROLES = ["builder", "check-maker", "verifier-keeper"] as const;
@@ -33,8 +34,6 @@ export type TicketHeader = {
 const SCALAR_FIELDS = ["project", "role", "playbook", "model", "door", "red-on-base"] as const;
 /** Fields a Ticket may leave out. */
 const OPTIONAL_FIELDS = ["visual", "continues"] as const;
-/** What a Ticket id must look like to be named in a branch name. */
-const TICKET_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 /** A Project name, as the Backlog tags items. */
 export const PROJECT_NAME = /^[a-z0-9][a-z0-9._-]*$/;
 const PLAYBOOK_NAME = /^[a-z0-9][a-z0-9-]*$/;
@@ -101,7 +100,7 @@ export function readTicket(file: string): TicketHeader | string {
   const visual = scalars.get("visual") ?? "no";
   if (visual !== "yes" && visual !== "no") return `visual: must be yes or no, not ${visual}`;
   const continues = scalars.get("continues");
-  if (continues !== undefined && (!TICKET_ID.test(continues) || continues.includes("..") || continues.endsWith(".lock"))) return `continues: not a Ticket id: ${continues}`;
+  if (continues !== undefined && !isSafeRefPart(continues)) return `continues: not a Ticket id: ${continues}`;
   const tests = seamTests ?? [];
   if (tests.some((t) => t === "")) return "seam-tests: an entry is empty";
   if (redOnBase === "yes" && tests.length === 0) return "seam-tests: required when red-on-base is yes";

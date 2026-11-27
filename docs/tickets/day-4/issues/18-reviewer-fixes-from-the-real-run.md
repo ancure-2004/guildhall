@@ -8,7 +8,7 @@ Use the real log in the Comments of this ticket as a test fixture (with paths re
 
 **Blocked by:** 09
 
-**Status:** ready-for-human (built; awaiting the Chief's review and the real agy check)
+**Status:** ready-for-human (built, reviewed, proved by PROOF-05; `npm test` runs with the push)
 
 **Model hint:** sonnet, checked by the Chief; the Chief reruns the real agy check after it (once ticket 17 lets agy log in without the session bus)
 
@@ -33,3 +33,5 @@ Use the real log in the Comments of this ticket as a test fixture (with paths re
     I am blocked by the Stop hook: I did not modify src/greet.sh or tests/test_greet.sh (those are the Builder's changes from diff.patch), and as a read-only Reviewer I am not permitted to run commands or modify/checkout files in the worktree.
 
 Run facts: Worker on `gemini-3.8-flash-low`, 1 Attempt, 15 turns, 146 s including the review; Verifier exit 0; nothing outside the Box changed (agy's projects folder and the home folder listing identical before and after); the one-run code change was reverted and `git status` was clean.
+
+**Real agy check PROOF-05 (2026-11-27, after tickets 17 and 18):** held, with a readable review. Builder on `gemini-3.8-flash-low`: 1 Attempt, 15 turns, Verifier exit 0. Reviewer on `gemini-4-hydrogen-medium`: 7 turns, never refused at stop (PROOF-03 looped about ten times), filled the output template exactly (must-fix none, one suggestion, MERGE DANGER two-way, check ideas none). Both logged in from the Guild login file, read-only, with `/run/user/<uid>` hidden (no keyring, no session bus), each in its own PID namespace; no `Waiting for authentication` line. A slice of the real token was searched for in the run's records, Evidence, the outcomes and the Ticket's copy: not found. 135 s from start to held. (The test Project was rebuilt in a scratch folder: the earlier one had been cleared.)

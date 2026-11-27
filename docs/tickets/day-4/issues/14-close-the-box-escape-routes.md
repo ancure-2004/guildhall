@@ -7,7 +7,7 @@
 
 **Blocked by:** 06, 07 (both change how boxed steps and Workers end)
 
-**Status:** ready-for-agent (all met but the manual agy run)
+**Status:** done (the manual agy run: PROOF-05, Comments)
 
 **Model hint:** sonnet, checked by the Chief, plus a security review (the Master approved, 2026-11-26)
 
@@ -22,7 +22,7 @@
 - [x] Variables named like `*_KEY`, `*_DSN` and `DATABASE_URL` do not reach boxed code
 - [x] The private fallback setup command runs boxed
 - [x] A Builder edit to the root `./verify` or `./setup` is refused by the Rail and by the Gate's scope check
-- [ ] A real agy Worker still runs inside the changed Box (one manual run, noted in the Comments, since tests use the stub Adapter)
+- [x] A real agy Worker still runs inside the changed Box (one manual run, noted in the Comments, since tests use the stub Adapter)
 - [x] `npm test` passes
 
 ## Comments
@@ -50,3 +50,5 @@ Review fixes 2026-11-26 (Sonnet builder, Chief's reviews):
 Re-review fixes 2026-11-26 (Sonnet builder):
 - Each boxed step (`./setup`, every Seam test, red-on-base's setup, `./verify`) gets its own fresh empty HOME under `<state>/runs/<ticket>/homes/`; the shared package cache is `<state>/runs/<ticket>/cache`, named by `npm_config_cache` and `PIP_CACHE_DIR`, never HOME (`runner-home.ts`). Tested: a marker and `~/.npmrc` written by one step are not seen by the next or by `./verify`; the cache file is.
 - `git-safe.ts` also sets `GIT_NO_REPLACE_OBJECTS=1`, `core.useReplaceRefs=false` and `core.commitGraph=false` for every outside-the-Box git call (`readBaseFile` included). Tested: a box that plants `refs/replace/<base tree>` over a tree with an edited `verify` no longer hides it; the scope check refuses the change. The deeper fix (one git copy per Ticket) is ticket 16; the binds are unchanged.
+
+**Real agy check PROOF-05 (2026-11-27, after tickets 17 and 18):** held, with a readable review. Builder on `gemini-3.8-flash-low`: 1 Attempt, 15 turns, Verifier exit 0. Reviewer on `gemini-4-hydrogen-medium`: 7 turns, never refused at stop (PROOF-03 looped about ten times), filled the output template exactly (must-fix none, one suggestion, MERGE DANGER two-way, check ideas none). Both logged in from the Guild login file, read-only, with `/run/user/<uid>` hidden (no keyring, no session bus), each in its own PID namespace; no `Waiting for authentication` line. A slice of the real token was searched for in the run's records, Evidence, the outcomes and the Ticket's copy: not found. 135 s from start to held. (The test Project was rebuilt in a scratch folder: the earlier one had been cleared.)

@@ -2,7 +2,7 @@
 
 Confirmed only (agy 1.5.15). Each fact cites its source; a fact with no source belongs under "Unconfirmed". When agy behaves differently, fix the fact here with the new evidence in the same diff as the code change.
 
-Sources: docs under `~/.gemini/antigravity-cli/builtin/skills/`: **[hooks]** `agy-customizations/docs/hooks.md`, **[plugins]** `agy-customizations/docs/plugins.md`, **[json]** `agy-customizations/docs/json_configs.md`, **[skills]** `agy-customizations/docs/skills.md`, **[cust]** `agy-customizations/SKILL.md`, **[migrate]** `migrate-agent-settings/SKILL.md`. **[help]** `agy --help`. **[R1]**, **[R2]**, **[SB]**, **[LN]**: ticket 12's Run 1, Run 2, Sandbox follow-up and Lint notes check (`docs/tickets/day-1/issues/12-manual-agy-smoke.md`). **[T06]**: ticket 06 Comments (tasks-axi runs). **[CH]**: the Chief's Backlog Rail check, 2026-11-24 (`docs/tickets/agent-friendly/issues/07-chief-backlog-rail.md`). **[H-01]**: the first real Project Worker run, 2026-11-24 (summary in `docs/tickets/day-2/README.md`; its logs are private). **[BW]**: the bwrap trial, 2026-11-25 (`docs/tickets/day-3/issues/02-bwrap-trial.md`). **[FT]**: the Chief's strace of agy in a throwaway HOME with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, 2026-11-27 (`docs/tickets/day-4/issues/17-workers-log-in-from-a-file.md`).
+Sources: docs under `~/.gemini/antigravity-cli/builtin/skills/`: **[hooks]** `agy-customizations/docs/hooks.md`, **[plugins]** `agy-customizations/docs/plugins.md`, **[json]** `agy-customizations/docs/json_configs.md`, **[skills]** `agy-customizations/docs/skills.md`, **[cust]** `agy-customizations/SKILL.md`, **[migrate]** `migrate-agent-settings/SKILL.md`. **[help]** `agy --help`. **[R1]**, **[R2]**, **[SB]**, **[LN]**: ticket 12's Run 1, Run 2, Sandbox follow-up and Lint notes check (`docs/tickets/day-1/issues/12-manual-agy-smoke.md`). **[T06]**: ticket 06 Comments (tasks-axi runs). **[CH]**: the Chief's Backlog Rail check, 2026-11-24 (`docs/tickets/agent-friendly/issues/07-chief-backlog-rail.md`). **[H-01]**: the first real Project Worker run, 2026-11-24 (summary in `docs/tickets/day-2/README.md`; its logs are private). **[BW]**: the bwrap trial, 2026-11-25 (`docs/tickets/day-3/issues/02-bwrap-trial.md`). **[FT]**: the Chief's strace of agy in a throwaway HOME with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, 2026-11-27 (`docs/tickets/day-4/issues/17-workers-log-in-from-a-file.md`). **[P5]**: the Chief's real agy check PROOF-05 after day-4 tickets 17 and 18, 2026-11-27 (Comments of ticket 17; its logs are private).
 
 ## Hook files and loading
 
@@ -64,7 +64,8 @@ Sources: docs under `~/.gemini/antigravity-cli/builtin/skills/`: **[hooks]** `ag
 
 - With `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, agy reads its login from `$HOME/.gemini/antigravity-cli/antigravity-oauth-token` (openat O_RDONLY), and also reads `$HOME/.config/antigravity/credential-user-scope` (17 bytes in the Master's real folder). [FT]
 - With no token file, agy prints `Waiting for authentication (timeout 60s)...`, and after 60 s `error: authentication failed or timed out`. [FT] adapters/agy/login.ts reads that line (anchored at a line start) as an expired or missing login.
-- The binary has the cliFileTokenStorage auth type (SaveToken, updateStoredToken): agy may try to rewrite the token on refresh. [FT] (see Unconfirmed)
+- The binary has the cliFileTokenStorage auth type (SaveToken, updateStoredToken): agy may try to rewrite the token on refresh. [FT] Even so, a Builder (Flash Low, 15 turns) and a Reviewer (Hydrogen Medium) both logged in and worked with the token and `credential-user-scope` bound read-only, `/run/user/<uid>` hidden (no keyring or session bus), in their own PID namespace. [P5]
+- The Reviewer's final message lands in `worker.log` as plain text, after a line of file links; Hydrogen filled the output template given in its prompt exactly, outside any code block. [P5]
 - Guild's Workers get a read-only copy of the login files, bound after the writable `~/.gemini` (adapters/agy/worker.ts); the switch is set in agy's environment, and boxEnv exempts that one name from the TOKEN filter.
 
 ## tasks-axi (the Backlog tool) [T06]
@@ -76,11 +77,9 @@ Sources: docs under `~/.gemini/antigravity-cli/builtin/skills/`: **[hooks]** `ag
 
 ## Unconfirmed
 
-- Whether agy still logs in when its token file is read-only inside the box (it may try to rewrite the token on refresh), and whether it reads `credential-user-scope` there. The Chief's real agy run of PROOF-02 (ticket 17) answers it.
-- The Reviewer's verdict (ticket 09) is read from its agy `-p` output in `worker.log`, with every code fence ignored. Whether agy echoes tool output or the review itself there (and whether it wraps a final message in a fence) is to be confirmed in the Chief's manual agy run (rule 3).
+- Whether agy needs `credential-user-scope` at all (it was bound in [P5]), and whether a read-only token survives a refresh in a run longer than an hour.
 
 - Whether agy runs a Worker's hooks inside the Worker's box (the hooks are its child processes): guild assumes so, and `GUILD_IN_BOX` (set by `adapters/agy/worker.ts`) lets the lint Rails skip a second box on that assumption. To confirm in the Chief's manual agy run.
-- Whether agy still runs under `--unshare-pid`, with `/run/user/<uid>` hidden (no keyring or session bus) and the extra hidden home folders (day-4 ticket 14): untested until the Chief's manual agy run.
 - Whether PreToolUse `ask` keeps the normal permission prompt under a preset stricter than TURBO, or acts like `allow`. The Chief's Backlog Rail answers `ask`; retest it when the preset changes.
 - Whether `.agents/hooks.json` loads when the Worker folder is only the second workspace (run 1's layout). Launch with `--new-project` until tested.
 - Hook exit codes: undocumented. A failing hook is assumed skipped (fail-open), so guild always exits 0 with JSON.

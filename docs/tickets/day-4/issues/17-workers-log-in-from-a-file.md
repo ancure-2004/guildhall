@@ -8,7 +8,7 @@ The desktop keyring and the session bus stay hidden. This is also how cloud Work
 
 **Blocked by:** 14
 
-**Status:** ready-for-human (built; awaiting the Chief's review and the Master's agy login)
+**Status:** ready-for-human (built, reviewed, proved by PROOF-05; `npm test` runs with the push)
 
 **Model hint:** haiku, checked by the Chief, plus a security review (it handles a login token)
 
@@ -21,5 +21,9 @@ The desktop keyring and the session bus stay hidden. This is also how cloud Work
 - [x] The session bus and keyring stay hidden from every Box (ticket 14's tests still pass)
 - [x] The login file never appears in Evidence, logs, the Ticket's copy or anything committed
 - [x] FACTS.md records where agy keeps a file login and how the switch behaves, with evidence
-- [ ] The Chief's rerun of PROOF-02 with real agy is held, with a readable review (noted in the Comments)
+- [x] The Chief's rerun of PROOF-02 with real agy is held, with a readable review (noted in the Comments)
 - [ ] `npm test` passes
+
+## Comments
+
+**Real agy check PROOF-05 (2026-11-27, after tickets 17 and 18):** held, with a readable review. Builder on `gemini-3.8-flash-low`: 1 Attempt, 15 turns, Verifier exit 0. Reviewer on `gemini-4-hydrogen-medium`: 7 turns, never refused at stop (PROOF-03 looped about ten times), filled the output template exactly (must-fix none, one suggestion, MERGE DANGER two-way, check ideas none). Both logged in from the Guild login file, read-only, with `/run/user/<uid>` hidden (no keyring, no session bus), each in its own PID namespace; no `Waiting for authentication` line. A slice of the real token was searched for in the run's records, Evidence, the outcomes and the Ticket's copy: not found. 135 s from start to held. (The test Project was rebuilt in a scratch folder: the earlier one had been cleared.)

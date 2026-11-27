@@ -4,7 +4,7 @@
 
 **Blocked by:** 10
 
-**Status:** ready-for-agent
+**Status:** in-progress (part A built: the Gate's before run; part B, the PR body, after ticket 11)
 
 **Model hint:** haiku, checked by the Chief
 
@@ -13,7 +13,9 @@
 **Seam:** `guild run` with a fixture Project whose fake Verifier writes a named screenshot file for each run, and the stub `gh`. Catches: a base run for a `visual: no` Ticket, a missing before or after, a before run outside the Verifier queue, a new journey failing the Ticket. Misses: whether real screenshots are useful (the Master, ticket 13).
 
 - [ ] A `visual: yes` Ticket's PR body pairs each touched journey's before and after screenshot
-- [ ] A `visual: no` Ticket runs no base Verifier
-- [ ] The base run goes through the Verifier queue
-- [ ] A journey with no base screenshot shows "new" and the Ticket still passes
+- [x] A `visual: no` Ticket runs no base Verifier
+- [x] The base run goes through the Verifier queue
+- [x] A journey with no base screenshot shows "new" and the Ticket still passes
 - [ ] `npm test` passes
+
+**Comments:** Part A (the Gate's before run, `guild/src/gate-before.ts`, `before.json` in the attempt's Evidence folder) is built. The "new" criterion is ticked only as far as before.json records "new"; the PR-body side (pairing the screenshots in the PR, and the "new" line) is part B, after ticket 11. The Verifier contract for `VERIFY_JOURNEYS` is in `guild/README.md`; herald's Verifier does not honour it yet. Delivery's screenshot listing walks the whole attempt folder, so part B must skip `before/`.

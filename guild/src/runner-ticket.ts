@@ -208,17 +208,23 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
   }
 }
 
+/** The Backlog hold a Ticket's end writes: its kind and reason text. */
+export function endHold(finish: Finish): { kind: typeof PASSED_HOLD | typeof BLOCKED_HOLD | typeof READY_HOLD; reason: string } {
+  if (finish.state === "ready") return { kind: READY_HOLD, reason: `Ready: ${finish.pr ?? finish.reason}` };
+  if (finish.state === "held") return { kind: PASSED_HOLD, reason: finish.reason };
+  return { kind: BLOCKED_HOLD, reason: `Blocked: ${finish.reason}` };
+}
+
 /**
  * Record how a Ticket ended: its Backlog hold, then its outcome line. A failed hold is
- * written into the outcome line's reason, and a failed outcome write is reported; neither
+ * written into the outcome line's reason (and `holdFailed`), and a failed outcome write is reported; neither
  * stops the queue.
  */
 export function recordEnd(item: Item, finish: Finish, seen: Seen): void {
   let failure = "";
+  const hold = endHold(finish);
   try {
-    if (finish.state === "ready") holdTicket(item.id, READY_HOLD, `Ready: ${finish.pr ?? finish.reason}`);
-    else if (finish.state === "held") holdTicket(item.id, PASSED_HOLD, finish.reason);
-    else holdTicket(item.id, BLOCKED_HOLD, `Blocked: ${finish.reason}`);
+    holdTicket(item.id, hold.kind, hold.reason);
   } catch (err) {
     failure = `; recording the end failed: ${errorMessage(err)}`;
   }
@@ -238,6 +244,7 @@ export function recordEnd(item: Item, finish: Finish, seen: Seen): void {
       state: finish.state,
       ...(finish.pr === undefined ? {} : { pr: finish.pr }),
       reason: finish.reason + failure,
+      ...(failure === "" ? {} : { holdFailed: hold }),
     });
   } catch (err) {
     console.error(`${item.id}: could not write the outcome line: ${errorMessage(err)}`);

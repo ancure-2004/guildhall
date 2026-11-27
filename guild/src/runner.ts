@@ -23,12 +23,35 @@ import { runPool } from "./runner-pool.ts";
 import { newTicketsHalt, startAlarm } from "./runner-alarm.ts";
 import { blocked, recordEnd, type Seen } from "./runner-ticket.ts";
 import { newTally, notifyRunEnd } from "./found.ts";
-import { inFlightTickets, queuedTickets } from "./tickets.ts";
+import { inFlightTickets, queuedTickets, holdTicket } from "./tickets.ts";
+import { BLOCKED_HOLD } from "./backlog.ts";
+import { asObject } from "./json.ts";
+import { readOutcomes } from "./outcomes-read.ts";
 import { readTicket } from "./ticket.ts";
 
-/** Block each Ticket left in flight by a Runner that stopped (called only after this Runner claimed runner.json). */
+/** The hold a Ticket's last outcome line says could not be written (its end happened; only the Backlog write failed), or undefined. */
+function unwrittenHold(id: string): { kind: string; reason: string } | undefined {
+  const last = readOutcomes().filter((o) => o.ticket === id).pop();
+  const hold = asObject(last?.holdFailed);
+  return typeof hold?.kind === "string" && typeof hold.reason === "string" ? { kind: hold.kind, reason: hold.reason } : undefined;
+}
+
+/**
+ * Block each Ticket left in flight by a Runner that stopped (called only after this Runner claimed runner.json).
+ * A Ticket whose end was already recorded but whose Backlog hold failed gets that hold back, with its own reason, and no new outcome line.
+ */
 function recoverStranded(): void {
   for (const item of inFlightTickets()) {
+    const hold = unwrittenHold(item.id);
+    if (hold !== undefined) {
+      try {
+        holdTicket(item.id, hold.kind as typeof BLOCKED_HOLD, hold.reason);
+        console.log(`${item.id}: its end was recorded but not held; the hold is put back - ${hold.reason}`);
+      } catch (err) {
+        console.error(`${item.id}: could not put its hold back: ${errorMessage(err)}`);
+      }
+      continue;
+    }
     const header = readTicket(resolve(HOME_ROOT, item.body));
     const seen: Seen = typeof header === "string" ? { role: "", model: "" } : { role: header.role, model: header.model };
     console.log(`${item.id}: blocked - ${STOPPED_REASON}`);

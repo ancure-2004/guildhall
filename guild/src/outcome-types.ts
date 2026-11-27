@@ -22,6 +22,8 @@ export type Outcome = {
   /** The PR link of a Ready Ticket (day-4 ticket 10). */
   pr?: string;
   reason: string;
+  /** Set when writing the end's Backlog hold failed: the hold that was meant (kind and reason), so the next Runner puts it back instead of marking the Ticket stranded. */
+  holdFailed?: { kind: string; reason: string };
 };
 
 /** The line `guild today` appends when a Ready Ticket's PR was merged (day-4 ticket 11, landed.ts): the Ticket landed, `mergedAt` is GitHub's time. */

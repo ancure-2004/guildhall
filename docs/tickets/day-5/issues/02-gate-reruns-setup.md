@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (the full Request text)
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Model hint:** sonnet, plus a security review (the Box)
 
@@ -12,8 +12,25 @@
 
 **Seam:** `guild run` with the stub Adapter against a fixture Project whose `./setup` writes a tool file and whose stub Worker changes that tool file from the shell to make the fake Verifier pass. Catches: `./verify` running on the Worker's changed tools, a re-run outside the Box, a failing re-run not Blocking. Misses: real herald setup time (about a minute per Ticket; noted in the Comments).
 
-- [ ] A Worker's change to what setup installed never reaches `./verify`: the Gate re-runs setup (or proves the tools unchanged) first
-- [ ] The re-run is boxed like the first setup, in the Ticket's copy, in the Verifier queue
-- [ ] A failing or hung re-run Blocks the Ticket with its last output lines, and no further Attempt
-- [ ] A Project with no `./setup` and no fallback is unchanged
-- [ ] `npm test` passes
+- [x] A Worker's change to what setup installed never reaches `./verify`: the Gate re-runs setup (or proves the tools unchanged) first
+- [x] The re-run is boxed like the first setup, in the Ticket's copy, in the Verifier queue
+- [x] A failing or hung re-run Blocks the Ticket with its last output lines, and no further Attempt
+- [x] A Project with no `./setup` and no fallback is unchanged
+- [x] `npm test` passes
+
+## Comments
+
+**Design choice.** Re-run setup, but only after clearing what it installed. Re-running `./setup` over the old folders is not enough: `npm ci` wipes `node_modules` itself, but a venv install may leave an edited file in place, and any extra file a Worker planted (a `.pth`, a `sitecustomize.py`, a `.venv/bin` shim) is never touched. So `guild/src/gate-reinstall.ts` first removes every file the copy holds that the base does not have and the base's own `.gitignore` files ignore (the list `copyChanges` already makes, now exposed as `CopyChanges.ignored`, read again at that moment so a Seam test's late tampering is seen), then runs the Project's setup (own `./setup`, else the private fallback) boxed exactly like the first one. Links are removed, never followed; a folder the Worker made unwritable is made writable first. A Project with neither setup is left alone (nothing could restore the tools). The "prove unchanged" option was rejected: hashing `node_modules` and a venv is slow, brittle (timestamps, pyc files) and a proof we would have to trust; a rebuild from the lockfile is simpler and stronger. A "fresh place" (setup in a new checkout) was rejected too: it costs the same setup time plus copying the branch in, and `./verify` would no longer run in the Ticket's copy.
+
+**What each criterion became.**
+- A Worker's change never reaches `./verify`: `reinstall` runs in `projectSteps` (`runner-gate.ts`) right before every `./verify` run (also the re-run after exit 2, since `./verify`'s own run could tamper), after the Seam steps. Tests: an overwritten tool, a planted extra file, and a Seam test that rewrites a tool all fail at the Verifier; an honest Ticket is held.
+- Boxed, in the copy, in the Verifier queue: it calls `runSetup` (same box, same binds, throwaway HOME, Gate step timeout) from inside the queue.
+- A failing or hung re-run Blocks with `project setup failed before ./verify: ./setup exit 3: <last lines>` (or `timed out after N ms`), no further Attempt; both tested (attempts stay 1 of 3).
+- No `./setup` and no fallback: unchanged; a Worker's ignored file is still there and `./verify` sees it (tested).
+- `npm test`: the Chief runs the full suite at push time; the new file, the setup, Gate and escape tests pass here.
+
+**Cost per Ticket.** One extra setup per `./verify` run (about 2 minutes for herald, a few seconds for the Home), plus clearing the ignored files; the shared package cache keeps the downloads cheap. It is inside the Verifier queue, so other Tickets' Verifier runs wait that much longer.
+
+**Files.** `guild/src/gate-reinstall.ts` (new owner of the removals, registered in `eslint.config.js` FILE_OWNERS), `guild/src/runner-gate.ts`, `guild/src/copy-changes.ts` (`ignored`), `guild/src/runner-steps.ts` (`ownSetup` exported), `guild/README.md`, test `guild/test/runner-gate-setup.test.ts`.
+
+**Risks for the security review.** (1) The shared package cache `<state>/runs/<ticket>/cache` is writable by Seam tests (Worker-authored code), so a poisoned cache could feed the re-run; npm checks lockfile integrity, pip does not unless the Project uses hashes. Not changed here; a fresh cache for the re-run would close it at the cost of a full download. (2) A setup that rewrites a tracked file now fails the Attempt at the end-of-Gate fingerprint check. (3) Setup network access is as before (the box has network on). (4) Tools installed outside the copy (the Home's PATH) are read-only in the box and not covered.

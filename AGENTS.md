@@ -76,6 +76,8 @@ Built (Day 4, ticket 18): from the real agy check: a Reviewer's Stop is judged o
 
 Built (Day 4, ticket 10): PR delivery (`guild/src/delivery*.ts`). A Ticket that passes the Gate and the Reviewer is pushed from the Master's copy (the branch is bundled inside the Box and every commit checked against what the Gate checked; login from the Home, nothing from the copy), the private list is run over the diff, the commits and the PR body (a hit Blocks, nothing leaves), and `gh pr create` opens the PR against `main`; the Ticket is Ready (PR link in the Backlog and `outcomes.jsonl`) and its copy is deleted. The Ticket header needs `door: one-way | two-way` and may set `visual`; for `visual: yes` Tickets screenshots go to the private Evidence repo named in `state/delivery.json`. The Runner never merges. A Project with no `origin` stays held. Details: `guild/README.md`.
 
+Built (Day 4, ticket 11): Landed and follow-ups. `guild today` asks GitHub once per Ready PR (`gh pr view`); a merged one's Ticket is done in the Backlog (Landed) with an outcome line, a closed one is shown, an unreachable GitHub changes nothing; Evidence of Tickets landed over 30 days ago is deleted. A header `continues: <ready-ticket>` works on that Ticket's pushed branch and comments on the same PR; any other Ticket whose branch exists (local, kept copy, origin) is Blocked. `guild today` shows the copies and their disk use. Details: `guild/README.md`.
+
 Not built yet (Day 4+). Tell the Master plainly when a plan depends on one:
 
 - **`guild board`, `guild peek`, `guild stats`:** not commands yet.

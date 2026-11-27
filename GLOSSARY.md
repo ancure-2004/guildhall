@@ -101,7 +101,7 @@ A Ticket that passed the Gate and the Reviewer and has an open PR with Evidence;
 _Avoid_: done, complete
 
 **Landed**:
-A Ready Ticket whose PR the Master has merged.
+A Ready Ticket whose PR the Master has merged; `guild today` notices it, marks the Ticket done in the Backlog and logs it (a follow-up Ticket on the same PR lands with it).
 _Avoid_: shipped, done
 
 **Blocked**:

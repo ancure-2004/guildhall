@@ -8,7 +8,7 @@
 
 **Blocked by:** 10
 
-**Status:** ready-for-agent
+**Status:** ready-for-human (built; awaiting the Chief's review)
 
 **Model hint:** haiku, checked by the Chief
 
@@ -16,10 +16,10 @@
 
 **Seam:** `guild today` and `guild run` against a fixture Project with a local bare remote, and a stub `gh` that reports each PR as open, merged, closed or unreachable. Catches: a merged PR not marked Landed, a closed one marked Landed, a network failure changing state, old Evidence not deleted or new Evidence deleted, a follow-up opening a second PR, any other Ticket reusing an existing branch. Misses: GitHub's real API shape (ticket 13).
 
-- [ ] A merged PR's Ticket becomes Landed, with an outcome line; an open or closed one does not
-- [ ] With GitHub unreachable, `guild today` still prints the day and changes nothing
-- [ ] Evidence of Tickets Landed over 30 days ago is deleted; younger Evidence is kept
-- [ ] A `continues:` Ticket works on the Ready Ticket's branch, and its push updates the same PR
-- [ ] A Ticket without `continues:` whose branch exists is still Blocked as on Day 3
-- [ ] `guild today` shows the copy count and their disk use
+- [x] A merged PR's Ticket becomes Landed, with an outcome line; an open or closed one does not
+- [x] With GitHub unreachable, `guild today` still prints the day and changes nothing
+- [x] Evidence of Tickets Landed over 30 days ago is deleted; younger Evidence is kept
+- [x] A `continues:` Ticket works on the Ready Ticket's branch, and its push updates the same PR
+- [x] A Ticket without `continues:` whose branch exists is still Blocked as on Day 3
+- [x] `guild today` shows the copy count and their disk use
 - [ ] `npm test` passes

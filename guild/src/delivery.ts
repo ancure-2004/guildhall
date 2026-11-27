@@ -124,7 +124,7 @@ export async function deliver(input: DeliveryInput): Promise<Delivery> {
       redOnBase: input.header.redOnBase,
       seamTests: input.header.seamTests,
       verifierExit: input.verifierExit,
-      screenshots: listed.map((s) => ({ name: s.file, url: s.url })),
+      screenshots: listed.map((s) => ({ name: s.name, url: s.url })),
       moreScreenshots: shots.length - listed.length,
       door: input.review.door,
       mergeDanger: last?.mergeDanger,

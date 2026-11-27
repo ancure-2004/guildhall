@@ -54,7 +54,7 @@ export function remoteBranches(t: Run, bare: string): string[] {
 
 /** A Verifier that leaves a screenshot in the Evidence folder (committed to main, so each copy has it). */
 export function screenshotVerifier(t: Run, names: string[]): void {
-  const lines = names.map((n) => `mkdir -p "$VERIFY_EVIDENCE_DIR/$(dirname ${n})"; printf 'PNGDATA' > "$VERIFY_EVIDENCE_DIR/${n}"`).join("\n");
+  const lines = names.map((n) => `mkdir -p "$VERIFY_EVIDENCE_DIR/$(dirname '${n}')"; printf 'PNGDATA' > "$VERIFY_EVIDENCE_DIR/${n}"`).join("\n");
   t.fixture.write("verify", `#!/bin/sh\n${lines}\nexit 0\n`);
   chmodSync(join(t.fixture.dir, "verify"), 0o755);
   t.fixture.git("add", "-A");

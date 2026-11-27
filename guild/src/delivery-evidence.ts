@@ -64,10 +64,11 @@ function safePath(path: string): string {
   return path.replace(/[^A-Za-z0-9._/-]/g, "_").split("/").filter((p) => p !== "" && p !== "." && p !== "..").join("/");
 }
 
-/** Where one screenshot lives in the Evidence repo, and the link the body uses. */
-export function shotTarget(repo: string, project: string, ticket: string, attempt: number, file: string): { path: string; url: string } {
-  const path = `${safePath(project)}/${safePath(ticket)}/attempt-${attempt}/${safePath(file)}`;
-  return { path, url: `https://github.com/${repo}/blob/main/${path}?raw=true` };
+/** Where one screenshot lives in the Evidence repo, the link the body uses, and the name it is shown under (characters other than letters, digits and . _ - / are replaced). */
+export function shotTarget(repo: string, project: string, ticket: string, attempt: number, file: string): { name: string; path: string; url: string } {
+  const name = safePath(file);
+  const path = `${safePath(project)}/${safePath(ticket)}/attempt-${attempt}/${name}`;
+  return { name, path, url: `https://github.com/${repo}/blob/main/${path}?raw=true` };
 }
 
 /** Upload one screenshot with `gh api` (the file as base64 on stdin); the reason it failed, or undefined. */

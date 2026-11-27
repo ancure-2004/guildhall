@@ -1,0 +1,73 @@
+/** Screenshots in the PR (day-4 ticket 10): uploaded to the private Evidence repo with gh api and linked in the body, never committed to the Project. */
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "./harness.ts";
+import { deliverySettings, ghCalls, prCreates, remoteBranches, screenshotVerifier, withDelivery } from "./delivery-setup.ts";
+import { passingChange, queue, runner, setup, workerChanges } from "./runner-setup.ts";
+
+test("the Verifier's screenshots go to the Evidence repo with gh api and the body links them; none is committed to the Project", async () => {
+  const t = setup();
+  const { bare, log } = withDelivery(t);
+  deliverySettings(t, { evidenceRepo: "evidence-owner/evidence-store" });
+  screenshotVerifier(t, ["home.png", "journeys/lead page.png"]);
+  await queue(t, "H-02", "builder", { visual: true });
+  workerChanges(t, passingChange);
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: ready - /);
+  const uploads = ghCalls(log).filter((c) => c.argv[0] === "api");
+  assert.equal(uploads.length, 2);
+  assert.deepEqual(uploads.map((u) => u.argv.slice(1, 4)), [
+    ["--method", "PUT", "repos/evidence-owner/evidence-store/contents/herald/H-02/attempt-1/home.png"],
+    ["--method", "PUT", "repos/evidence-owner/evidence-store/contents/herald/H-02/attempt-1/journeys/lead_page.png"],
+  ]);
+  const sent = JSON.parse(uploads[0].stdin) as { content: string };
+  assert.equal(Buffer.from(sent.content, "base64").toString(), "PNGDATA");
+  const body = prCreates(log)[0].bodyFile ?? "";
+  assert.match(body, /\(https:\/\/github\.com\/evidence-owner\/evidence-store\/blob\/main\/herald\/H-02\/attempt-1\/home\.png\?raw=true\)/);
+  assert.match(body, /\[journeys\/lead_page\.png\]/);
+  assert.equal(t.fixture.git("-C", bare, "ls-tree", "-r", "--name-only", "guild/H-02").split("\n").some((f) => f.endsWith(".png")), false, "no screenshot is committed to the Project");
+  assert.deepEqual(remoteBranches(t, bare), ["guild/H-02", "main"]);
+});
+
+test("no screenshots: nothing is uploaded and the Evidence section says none", async () => {
+  const t = setup();
+  const { log } = withDelivery(t);
+  deliverySettings(t, { evidenceRepo: "evidence-owner/evidence-store" });
+  await queue(t);
+  workerChanges(t, passingChange);
+
+  const r = await runner(t);
+  assert.match(r.stdout, /H-02: ready - /);
+  assert.equal(ghCalls(log).filter((c) => c.argv[0] === "api").length, 0);
+  assert.match(prCreates(log)[0].bodyFile ?? "", /Screenshots:\*\* none\./);
+});
+
+test("screenshots but no Evidence repo configured Block before any push, with one line saying how to configure it", async () => {
+  const t = setup();
+  const { bare, log } = withDelivery(t);
+  screenshotVerifier(t, ["home.png"]);
+  await queue(t);
+  workerChanges(t, passingChange);
+
+  const r = await runner(t);
+  assert.match(r.stdout, /H-02: blocked - the Verifier left screenshots but no Evidence repo is set: put \{"evidenceRepo": "owner\/name"\} \(a private repo\) in state\/delivery\.json$/m);
+  assert.deepEqual(remoteBranches(t, bare), ["main"]);
+  assert.equal(ghCalls(log).length, 0);
+});
+
+test("a screenshot upload that fails Blocks and keeps the copy", async () => {
+  const t = setup();
+  withDelivery(t);
+  deliverySettings(t, { evidenceRepo: "evidence-owner/evidence-store" });
+  screenshotVerifier(t, ["home.png"]);
+  t.env.STUB_GH_FAIL = "api";
+  await queue(t);
+  workerChanges(t, passingChange);
+
+  const r = await runner(t);
+  assert.match(r.stdout, /H-02: blocked - uploading a screenshot failed: .*api refused/);
+  assert.equal(existsSync(join(t.projects, "herald--H-02")), true);
+});

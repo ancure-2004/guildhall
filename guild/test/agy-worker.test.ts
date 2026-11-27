@@ -123,6 +123,9 @@ test("guild run with GUILD_ADAPTER unset starts the real Adapter, so the Ticket'
   delete t.env.GUILD_ADAPTER;
   t.env.PATH = `${bin}:${process.env.PATH ?? ""}`;
   t.env.FAKE_RECORD_DIR = record;
+  t.env.HOME = tempDir("guild-login-home-");
+  mkdirSync(join(t.state, "agy-login/.gemini/antigravity-cli"), { recursive: true });
+  writeFileSync(join(t.state, "agy-login/.gemini/antigravity-cli/antigravity-oauth-token"), "login\n");
   await queue(t);
   const r = await runGuild(["run"], { env: t.env });
   assert.equal(r.code, 0, r.stderr);
@@ -187,7 +190,7 @@ test("the box hides the private paths: ~/.ssh and ~/.netrc, and the Home's state
   }
 });
 
-test("the Worker's box hides package-manager credentials but keeps agy's login folder, which the Gate's boxes hide", () => {
+test("the Worker's box hides package-manager credentials and agy's desktop login folder", () => {
   const f = fixture();
   mkdirSync(join(f.home, ".config", "antigravity"), { recursive: true });
   mkdirSync(join(f.home, ".config", "gcloud"), { recursive: true });
@@ -196,7 +199,7 @@ test("the Worker's box hides package-manager credentials but keeps agy's login f
   assert.equal(r.status, 0, r.stderr);
   const args = bwrapArgs(f);
   const hidden = (path: string) => args.some((a, i) => a === "--tmpfs" && args[i + 1] === path);
-  assert.equal(hidden(join(f.home, ".config", "antigravity")), false, "agy's login folder stays visible to the Worker");
+  assert.ok(hidden(join(f.home, ".config", "antigravity")), "agy's desktop login folder is hidden: agy logs in from the Guild login file");
   assert.ok(hidden(join(f.home, ".config", "gcloud")), "cloud SDK config is hidden");
   assert.ok(bindAt(args, "--ro-bind", "/dev/null", join(f.home, ".npmrc")) >= 0, "~/.npmrc is hidden");
 });

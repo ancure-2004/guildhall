@@ -13,8 +13,16 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { HOME_ROOT } from "../../guild/src/home-root.ts";
-import { boxedCommand, bwrapBinary, BWRAP_MISSING, onPath, projectBinds, readOnlyBinds, WORKER_LOGIN_DIRS, type Bind } from "../../guild/src/sandbox.ts";
-import { makeAgyState, removeAgyState } from "./agy-state.ts";
+import { boxedCommand, bwrapBinary, BWRAP_MISSING, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox.ts";
+import { LOGIN_MISSING_EXIT, LOGIN_SCOPE, LOGIN_TOKEN, loginLine } from "./login.ts";
+import { makeAgyState, makeLoginState, removeAgyState } from "./agy-state.ts";
+
+/** The read-only bind of the scope file, when the Guild login has it and the real ~/.config/antigravity exists (the box hides that folder, so the bind needs it to exist). */
+function loginScopeBinds(loginCopy: string, home: string): Bind[] {
+  const source = join(loginCopy, LOGIN_SCOPE);
+  if (!existsSync(source) || !existsSync(join(home, ".config", "antigravity"))) return [];
+  return [{ source, target: join(home, LOGIN_SCOPE), readOnly: true }];
+}
 
 /** The signals the Adapter holds while agy ends, so it stays alive to remove the throwaway copy. */
 const HELD_SIGNALS: NodeJS.Signals[] = ["SIGTERM", "SIGINT", "SIGHUP"];
@@ -81,8 +89,9 @@ async function main(): Promise<number> {
   const ticketCopy = badge("GUILD_PROJECT_DIR");
   const state = badge("GUILD_STATE");
   const records = badge("GUILD_RECORDS");
+  const login = badge("GUILD_LOGIN_DIR");
   const attempt = Number(badge("GUILD_ATTEMPT") ?? "1");
-  if ([role, ticket, ticketFile, playbook, reviewDir, model, ticketCopy, state, records].includes(undefined)) return 1;
+  if ([role, ticket, ticketFile, playbook, reviewDir, model, ticketCopy, state, records, login].includes(undefined)) return 1;
   const home = process.env.HOME ?? "";
   if (home === "") {
     console.error("agy worker: HOME is not set, so there is no ~/.gemini to copy");
@@ -96,11 +105,19 @@ async function main(): Promise<number> {
     console.error("agy worker: agy is not installed (it must be on PATH)");
     return 1;
   }
+  if (!existsSync(join(login ?? "", LOGIN_TOKEN))) {
+    console.error(loginLine(login ?? "", "is missing"));
+    return LOGIN_MISSING_EXIT;
+  }
   const copy = join(records ?? "", "gemini");
+  const loginCopy = join(records ?? "", "agy-login");
   try {
     makeAgyState(join(home, ".gemini"), copy);
+    makeLoginState(login ?? "", loginCopy);
     const binds: Bind[] = [
       { source: copy, target: join(home, ".gemini") },
+      { source: join(loginCopy, LOGIN_TOKEN), target: join(home, LOGIN_TOKEN), readOnly: true },
+      ...loginScopeBinds(loginCopy, home),
       ...(reviewing ? [...readOnlyBinds(ticketCopy ?? ""), { source: reviewDir ?? "", readOnly: true }] : projectBinds(ticketCopy ?? "")),
       { source: state ?? "" },
       { source: ticketFile ?? "", readOnly: true },
@@ -109,10 +126,11 @@ async function main(): Promise<number> {
     if (process.env.GUILD_MUST_FIX) binds.push({ source: process.env.GUILD_MUST_FIX, readOnly: true });
     const prompt = reviewing ? reviewPrompt(ticket ?? "", ticketFile ?? "", ticketCopy ?? "", reviewDir ?? "") : promptFor(role ?? "", ticket ?? "", ticketFile ?? "", playbook ?? "", ticketCopy ?? "", attempt);
     const agy = ["agy", "--new-project", "--agent", role ?? "", "--model", model ?? "", "--dangerously-skip-permissions", "-p", prompt];
-    const boxed = boxedCommand(agy, binds, ticketCopy ?? "", { ...process.env, GUILD_IN_BOX: "1" }, { keep: WORKER_LOGIN_DIRS });
+    const boxed = boxedCommand(agy, binds, ticketCopy ?? "", { ...process.env, GUILD_IN_BOX: "1", AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" });
     return await run(boxed.file, boxed.args, boxed.env);
   } finally {
     removeAgyState(copy);
+    removeAgyState(loginCopy);
   }
 }
 

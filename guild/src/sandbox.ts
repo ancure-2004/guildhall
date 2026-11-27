@@ -27,9 +27,6 @@ const USER_DIRS = [
   ".claude", ".copilot", ".pi", ".codex", ".cursor", ".mozilla", ".config/google-chrome", ".config/chromium", ".config/BraveSoftware", ".local/share/keyrings",
 ];
 
-/** The user's folders a Worker's harness needs to log in, so its box keeps them (read-only through the root): agy's login. Every other box hides them. */
-export const WORKER_LOGIN_DIRS = [".config/antigravity"];
-
 /** The user's files under $HOME that the box hides with /dev/null when they exist. */
 const USER_FILES = [
   ".netrc", ".git-credentials", ".npmrc", ".pypirc", ".cargo/credentials", ".cargo/credentials.toml", ".claude.json",
@@ -50,6 +47,9 @@ const SECRET_NAME = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_KEY|PRIVATE_KEY
 
 /** Environment name prefixes of cloud and forge credentials. */
 const SECRET_PREFIX = /^(AWS_|GH_|GITHUB_)/i;
+
+/** Names that match SECRET_NAME but are no secret: agy's switch that keeps its login in a file (day-4 ticket 17; the name says TOKEN, its value is a flag). */
+const SECRET_NAME_EXCEPT = new Set(["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"]);
 
 /** Environment names of agent and keyring sockets, and the GnuPG home. */
 const SECRET_EXACT = new Set(["SSH_AUTH_SOCK", "SSH_AGENT_PID", "GPG_AGENT_INFO", "GNUPGHOME"]);
@@ -93,12 +93,12 @@ export function boxHome(): string {
 }
 
 /** The masks for the private paths that exist: an empty tmpfs over each folder, /dev/null over each file, under the user's $HOME and the Home. */
-export function maskOptions(userHome: string, home: string, keep: string[] = []): string[] {
+export function maskOptions(userHome: string, home: string): string[] {
   const args: string[] = [];
   const tmpfs = (path: string) => args.push("--tmpfs", path);
   const hide = (path: string) => args.push("--ro-bind", "/dev/null", path);
   if (userHome !== "") {
-    for (const dir of USER_DIRS.filter((d) => !keep.includes(d))) if (existsSync(join(userHome, dir))) tmpfs(join(userHome, dir));
+    for (const dir of USER_DIRS) if (existsSync(join(userHome, dir))) tmpfs(join(userHome, dir));
     for (const file of USER_FILES) if (existsSync(join(userHome, file))) hide(join(userHome, file));
   }
   for (const dir of HOME_DIRS) if (existsSync(join(home, dir))) tmpfs(join(home, dir));
@@ -125,8 +125,8 @@ function pathUnderHome(realHome: string): string[] {
   return (process.env.PATH ?? "").split(delimiter).filter((dir) => dir.startsWith(`${realHome}/`) && existsSync(dir));
 }
 
-/** How a box differs from the default: `keep` names user folders left visible (WORKER_LOGIN_DIRS, a Worker only); `home` is a throwaway HOME on disk, fresh for each step, which also makes the real $HOME an empty tmpfs (Gate steps and setup), and `cache` a shared writable cache folder named to npm and pip by environment, never HOME; `emptyHome` makes the real $HOME an empty tmpfs and leaves HOME as it is (a lint run with nowhere to keep a cache). */
-export type BoxOptions = { keep?: string[]; home?: string; emptyHome?: boolean; cache?: string };
+/** How a box differs from the default: `home` is a throwaway HOME on disk, fresh for each step, which also makes the real $HOME an empty tmpfs (Gate steps and setup), and `cache` a shared writable cache folder named to npm and pip by environment, never HOME; `emptyHome` makes the real $HOME an empty tmpfs and leaves HOME as it is (a lint run with nowhere to keep a cache). */
+export type BoxOptions = { home?: string; emptyHome?: boolean; cache?: string };
 
 /** The bwrap options for a box: the base, the session masks, the home or the private-path masks, each bind in the order given, the working folder, and die with the parent. */
 export function boxOptions(binds: Bind[], cwd: string, opts: BoxOptions = {}): string[] {
@@ -139,7 +139,7 @@ export function boxOptions(binds: Bind[], cwd: string, opts: BoxOptions = {}): s
     if (opts.home !== undefined) args.push("--bind", opts.home, opts.home);
     if (opts.cache !== undefined) args.push("--bind", opts.cache, opts.cache);
   } else {
-    args.push(...maskOptions(realHome, boxHome(), opts.keep));
+    args.push(...maskOptions(realHome, boxHome()));
   }
   for (const bind of binds) args.push(bind.readOnly === true ? "--ro-bind" : "--bind", bind.source, bind.target ?? bind.source);
   args.push("--chdir", cwd, "--die-with-parent");
@@ -148,7 +148,7 @@ export function boxOptions(binds: Bind[], cwd: string, opts: BoxOptions = {}): s
 
 /** The environment a box gets: `env` without secrets, tokens, credential names, agent sockets and cloud or forge keys (ADR 0008). PATH, HOME, XDG_*, LANG and the GUILD_* badges stay. */
 export function boxEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(env).filter(([key]) => !(SECRET_NAME.test(key) || SECRET_PREFIX.test(key) || SECRET_EXACT.has(key))));
+  return Object.fromEntries(Object.entries(env).filter(([key]) => SECRET_NAME_EXCEPT.has(key) || !(SECRET_NAME.test(key) || SECRET_PREFIX.test(key) || SECRET_EXACT.has(key))));
 }
 
 /**

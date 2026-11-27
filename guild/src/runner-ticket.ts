@@ -22,6 +22,7 @@ import { hideHooks, writeHooks } from "./runner-hooks.ts";
 import { addCopy, baseOf, branchExists, inheritedEnv, runSetup } from "./runner-steps.ts";
 import { interrupted, STOPPED_REASON } from "./process-group.ts";
 import { runWorker } from "./runner-workers.ts";
+import { loginDir, loginProblem } from "./runner-login.ts";
 import { baseLint } from "./runner-lint.ts";
 import { baseServers } from "./runner-servers.ts";
 import { raiseAlarmIfChanged, type Alarm } from "./runner-alarm.ts";
@@ -137,6 +138,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
       GUILD_RECORDS: dir,
       GUILD_ATTEMPT: String(attempt),
       GUILD_CONFIG: configFile(),
+      GUILD_LOGIN_DIR: loginDir(),
     };
     if (servers.env !== undefined) env.GUILD_SERVERS = servers.env;
     if (lint.env !== undefined) env.GUILD_LINT = lint.env;
@@ -167,6 +169,8 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
       closeAttempt(record, started, "adapter could not start");
       return blocked(`the Adapter could not start: ${worker.error}`, verifierExits, attempt, turns, perAttempt);
     }
+    const login = loginProblem(worker.status, join(dir, "worker.log"));
+    if (login !== undefined) { closeAttempt(record, started, "login"); return blocked(login, verifierExits, attempt, turns, perAttempt); }
     say(`Worker ${worker.status !== null ? `exited ${worker.status}` : `ended by ${worker.signal}`}`);
     if (budget.hardStopped) {
       closeAttempt(record, started, "hard stop");

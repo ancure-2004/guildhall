@@ -33,7 +33,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import { boxedCommand, projectBinds, readOnlyBinds, WORKER_LOGIN_DIRS } from "../../src/sandbox.ts";
+import { boxedCommand, projectBinds, readOnlyBinds } from "../../src/sandbox.ts";
 
 const [argDiff] = process.argv.slice(2);
 const ticket = process.env.GUILD_TICKET ?? "";
@@ -70,7 +70,7 @@ function reviewer(): never {
   }
   if (process.env.STUB_REVIEW_BOXED_CMD) {
     const cwd = process.cwd();
-    const boxed = boxedCommand(["sh", "-c", process.env.STUB_REVIEW_BOXED_CMD], readOnlyBinds(cwd), cwd, { ...process.env, GUILD_IN_BOX: "1" }, { keep: WORKER_LOGIN_DIRS });
+    const boxed = boxedCommand(["sh", "-c", process.env.STUB_REVIEW_BOXED_CMD], readOnlyBinds(cwd), cwd, { ...process.env, GUILD_IN_BOX: "1" });
     spawnSync(boxed.file, boxed.args, { cwd, env: boxed.env, stdio: ["ignore", "inherit", "inherit"] });
   }
   const mode = process.env.STUB_REVIEW ?? "pass";
@@ -177,7 +177,7 @@ git("commit", "-q", "-m", "stub Adapter: apply canned diff");
 const boxedFor = process.env.STUB_BOXED_FOR;
 if (process.env.STUB_BOXED_CMD && (boxedFor === undefined || boxedFor === ticket)) {
   const cwd = process.cwd();
-  const boxed = boxedCommand(["sh", "-c", process.env.STUB_BOXED_CMD], projectBinds(cwd), cwd, { ...process.env, GUILD_IN_BOX: "1" }, { keep: WORKER_LOGIN_DIRS });
+  const boxed = boxedCommand(["sh", "-c", process.env.STUB_BOXED_CMD], projectBinds(cwd), cwd, { ...process.env, GUILD_IN_BOX: "1" });
   spawnSync(boxed.file, boxed.args, { cwd, env: boxed.env, stdio: ["ignore", "inherit", "inherit"] });
 }
 

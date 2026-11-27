@@ -24,6 +24,7 @@ import { writeHooks } from "./runner-hooks.ts";
 import { appendLog, closeLog, makeRunDir, openLogIn, writeRunFile } from "./runner-state.ts";
 import { inheritedEnv } from "./runner-steps.ts";
 import { runWorker } from "./runner-workers.ts";
+import { loginDir, loginProblem } from "./runner-login.ts";
 import { stateDir } from "./state.ts";
 import { readTurns } from "./turn-budget.ts";
 
@@ -95,6 +96,7 @@ function reviewEnv(input: ReviewInput, model: string, round: number, dir: string
     GUILD_REVIEW_ROUND: String(round),
     GUILD_ATTEMPT: String(input.attempt),
     GUILD_CONFIG: configFile(),
+    GUILD_LOGIN_DIR: loginDir(),
   };
 }
 
@@ -123,6 +125,8 @@ async function runReviewer(input: ReviewInput, state: ReviewState, dir: string):
   const alarm = raiseAlarmIfChanged(input.alarm, input.ticket, input.say, "while the Reviewer ran");
   if (alarm !== undefined) return { kind: "stop", verdict: { kind: "blocked", reason: alarm, end: "alarm" } };
   if (interrupted()) return { kind: "stop", verdict: { kind: "blocked", reason: STOPPED_REASON, end: "interrupted" } };
+  const login = loginProblem(worker.status, logFile);
+  if (login !== undefined) return { kind: "stop", verdict: { kind: "blocked", reason: login, end: "login" } };
   if (worker.error !== undefined) return { kind: "failed", why: `the Adapter could not start: ${worker.error}` };
   input.say(`Reviewer ${worker.status !== null ? `exited ${worker.status}` : `ended by ${worker.signal}`}`);
   if (worker.status !== 0) return { kind: "failed", why: `it ended with ${worker.status ?? worker.signal}` };

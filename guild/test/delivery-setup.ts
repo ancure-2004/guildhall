@@ -57,3 +57,14 @@ export function screenshotVerifier(t: Run, names: string[], content = "\\211PNG\
   t.fixture.git("commit", "-q", "-m", "verifier with screenshots");
   t.fixture.git("push", "-q", "origin", "main");
 }
+
+/** A Verifier that writes the `after` screenshots on the branch's run (no VERIFY_JOURNEYS) and the `before` ones on the base run (VERIFY_JOURNEYS set), each file's bytes saying which run wrote it; `before: "fail"` makes the base run exit 1 with no screenshot. Committed to main, like screenshotVerifier. */
+export function pairVerifier(t: Run, after: string[], before: string[] | "fail"): void {
+  const shots = (names: string[], tag: string) => names.map((n) => `mkdir -p "$VERIFY_EVIDENCE_DIR/$(dirname '${n}')"; printf '\\211PNG\\r\\n\\032\\n${tag}' > "$VERIFY_EVIDENCE_DIR/${n}"`).join("\n");
+  const baseRun = before === "fail" ? "exit 1" : `${shots(before, "BEFORE")}\nexit 0`;
+  t.fixture.write("verify", `#!/bin/sh\nif [ -z "$VERIFY_JOURNEYS" ]; then\n${shots(after, "AFTER")}\nexit 0\nfi\n${baseRun}\n`);
+  chmodSync(join(t.fixture.dir, "verify"), 0o755);
+  t.fixture.git("add", "-A");
+  t.fixture.git("commit", "-q", "-m", "pair verifier");
+  t.fixture.git("push", "-q", "origin", "main");
+}

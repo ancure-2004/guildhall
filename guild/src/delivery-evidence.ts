@@ -82,8 +82,11 @@ function safePath(path: string): string {
   return path.replace(/[^A-Za-z0-9._/-]/g, "_").split("/").filter((p) => p !== "" && p !== "." && p !== "..").join("/");
 }
 
+/** One screenshot to upload: its path in the attempt's Evidence folder (`file`), where it goes in the Evidence repo and the link the body uses. */
+export type Shot = { file: string; name: string; path: string; url: string };
+
 /** Where one screenshot lives in the Evidence repo, the link the body uses, and the name it is shown under (characters other than letters, digits and . _ - / are replaced). */
-export function shotTarget(repo: string, project: string, ticket: string, attempt: number, file: string): { name: string; path: string; url: string } {
+export function shotTarget(repo: string, project: string, ticket: string, attempt: number, file: string): Omit<Shot, "file"> {
   const name = safePath(file);
   const path = `${safePath(project)}/${safePath(ticket)}/attempt-${attempt}/${name}`;
   return { name, path, url: `https://github.com/${repo}/blob/main/${path}?raw=true` };

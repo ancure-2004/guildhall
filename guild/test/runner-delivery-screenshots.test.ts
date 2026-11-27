@@ -18,10 +18,12 @@ test("the Verifier's screenshots go to the Evidence repo with gh api and the bod
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /H-02: ready - /);
   const uploads = ghCalls(log).filter((c) => c.argv[0] === "api");
-  assert.equal(uploads.length, 2);
+  assert.equal(uploads.length, 4, "the after screenshots, then the base run's (ticket 12)");
   assert.deepEqual(uploads.map((u) => u.argv.slice(1, 4)), [
     ["--method", "PUT", "repos/evidence-owner/evidence-store/contents/herald/H-02/attempt-1/home.png"],
     ["--method", "PUT", "repos/evidence-owner/evidence-store/contents/herald/H-02/attempt-1/journeys/lead_page.png"],
+    ["--method", "PUT", "repos/evidence-owner/evidence-store/contents/herald/H-02/attempt-1/before/home.png"],
+    ["--method", "PUT", "repos/evidence-owner/evidence-store/contents/herald/H-02/attempt-1/before/journeys/lead_page.png"],
   ]);
   const sent = JSON.parse(uploads[0].stdin) as { content: string };
   assert.equal(Buffer.from(sent.content, "base64").subarray(1, 4).toString(), "PNG");

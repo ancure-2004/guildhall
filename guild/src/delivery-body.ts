@@ -5,6 +5,7 @@
  * could make a heading, a link, an image, an HTML tag, a code fence or a mention escaped, so it can never become structure, a command, a mention, an auto-link or an issue-closing reference.
  */
 import { HOME_ROOT } from "./home-root.ts";
+import type { Pairs } from "./delivery-pairs.ts";
 import type { Door, MergeDanger } from "./review-output.ts";
 
 /** The most characters one Worker slot keeps. */
@@ -56,6 +57,8 @@ export type BodyInput = {
   moreScreenshots: number;
   /** False for a Ticket that is not `visual: yes`: its screenshots are not uploaded at all. */
   screenshotsOn: boolean;
+  /** The before and after pairs (delivery-pairs.ts) when the Attempt has a before.json; the Evidence table is then built from them instead of `screenshots`. */
+  pairs?: Pairs;
   door: Door;
   mergeDanger: MergeDanger | undefined;
   criteria: string[];
@@ -65,6 +68,15 @@ export type BodyInput = {
   strip: string[];
 };
 
+/** The Evidence table: one row per journey, its before screenshot ("new" when the base made none) beside its after one, and a line for a base run that did not run. */
+function pairLines(p: Pairs, strip: string[], more: number): string[] {
+  const cell = (text: string) => inline(text, strip).replace(/\|/g, "\\|");
+  const rows = p.rows.map((r) => `| ${cell(r.journey)} | ${r.before === undefined ? "new" : `[${r.before.name}](${r.before.url})`} | [${r.after.name}](${r.after.url}) |`);
+  const note = p.baseRun === "ran" ? [] : [`- The before run did not run (${inline(p.baseRun, strip)}); every journey shows new.`];
+  const left = more > 0 ? [`- and ${more} more in the local Evidence`] : [];
+  return ["- **Screenshots:** before and after for each journey (before: the base commit's run).", "", "| Journey | Before | After |", "| --- | --- | --- |", ...rows, "", ...note, ...left];
+}
+
 /** The Evidence section's lines: red-on-base before and after, the screenshots, the Verifier result. */
 function evidenceLines(i: BodyInput): string[] {
   const red = i.redOnBase
@@ -73,6 +85,8 @@ function evidenceLines(i: BodyInput): string[] {
   const shots =
     !i.screenshotsOn
       ? ["- **Screenshots:** off for this Ticket (it is not `visual: yes`)."]
+      : i.pairs !== undefined && i.pairs.rows.length > 0
+      ? pairLines(i.pairs, i.strip, i.moreScreenshots)
       : i.screenshots.length === 0
       ? ["- **Screenshots:** none."]
       : ["- **Screenshots:**", ...i.screenshots.map((s) => `  - [${s.name.replace(/[[\]\\]/g, "_")}](${s.url})`), ...(i.moreScreenshots > 0 ? [`  - and ${i.moreScreenshots} more in the local Evidence`] : [])];

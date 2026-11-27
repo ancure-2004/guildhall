@@ -19,7 +19,8 @@ import { ticketHomes } from "./runner-home.ts";
 import { appendLog, appendOutcome, removeDeliveryLeftovers, attemptDir, closeLog, openWorkerLog, writeGateReport, writeRunnerLive, type AttemptRecord, type RunnerLive } from "./runner-state.ts";
 import { trustedGitDir } from "./git-safe.ts";
 import { hideHooks, writeHooks } from "./runner-hooks.ts";
-import { addCopy, baseOf, branchExists, inheritedEnv, runSetup } from "./runner-steps.ts";
+import { inheritedEnv, runSetup } from "./runner-steps.ts";
+import { prepareCopy } from "./runner-prepare.ts";
 import { interrupted, STOPPED_REASON } from "./process-group.ts";
 import { runWorker } from "./runner-workers.ts";
 import { loginDir, loginProblem } from "./runner-login.ts";
@@ -29,6 +30,7 @@ import { raiseAlarmIfChanged, type Alarm } from "./runner-alarm.ts";
 import { errorMessage } from "./errors.ts";
 import { readTicket, type TicketHeader } from "./ticket.ts";
 import { configFile } from "./config.ts";
+import { projectsDir } from "./copies.ts";
 import { readTurns, turnBudget } from "./turn-budget.ts";
 import { fileFound, foundContext, tallyEnd, type FoundContext, type RunTally } from "./found.ts";
 import { handOver } from "./runner-deliver.ts";
@@ -59,11 +61,6 @@ function closeAttempt(record: AttemptRecord, started: number, end: string): void
   record.seconds = Math.round((Date.now() - started) / 1000);
 }
 
-/** $GUILD_PROJECTS_DIR, else the Home's projects/. */
-function projectsDir(): string {
-  return resolve(process.env.GUILD_PROJECTS_DIR || join(HOME_ROOT, "projects"));
-}
-
 /** A path as the Master reads it: relative to the Home when inside it, else absolute. */
 function homePath(path: string): string {
   const rel = relative(HOME_ROOT, path);
@@ -92,15 +89,10 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
   if (!existsSync(projectDir)) return blocked(`no Project ${header.project} with a main branch at ${projectDir}`);
   if (trustedGitDir(projectDir) === undefined) return blocked(`${projectDir}/.git is not a folder, so the Project's git folder cannot be told from a planted one`);
   const copy = join(projectsDir(), `${header.project}--${id}`);
-  const branch = `guild/${id}`;
-  if (existsSync(copy)) return blocked(`copy ${copy} already exists`);
-  if (await branchExists(projectDir, branch)) return blocked(`branch ${branch} already exists in ${projectDir}`);
-  const origin = await baseOf(projectDir);
-  if ("error" in origin) return blocked(origin.error);
-  const base = origin.commit;
-  const added = await addCopy(projectDir, branch, base, copy);
-  if (added !== undefined) return blocked(added);
-  say(`copy ${copy} (base ${base.slice(0, 8)} from ${origin.ref.replace("refs/", "")})`);
+  const prepared = await prepareCopy(projectDir, header, id, copy);
+  if ("error" in prepared) return blocked(prepared.error);
+  const { base, followUp } = prepared;
+  say(`copy ${copy} (${prepared.note})`);
   const hidden = hideHooks(copy);
   if (hidden !== undefined) return blocked(`worker hooks: ${hidden}`);
 
@@ -184,7 +176,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     if (gate.kind === "passed") {
       const verdict = await reviewAttempt(review, { adapter: options.adapter, ticket: id, ticketFile, projectDir, copy, base, attempt, builderLog: found.lastLog, alarm: options.alarm, say });
       if (verdict.kind === "passed") {
-        const handed = await handOver({ ticket: id, header, ticketFile, projectDir, copy, base, attempt, checked: gate.changes, verifierExit: verifierExits[verifierExits.length - 1], review: review.records, evidence, records: dir, homes, say }, options.alarm);
+        const handed = await handOver({ ticket: id, header, ticketFile, projectDir, copy, base, ...(followUp === undefined ? {} : { followUp }), attempt, checked: gate.changes, verifierExit: verifierExits[verifierExits.length - 1], review: review.records, evidence, records: dir, homes, say }, options.alarm);
         closeAttempt(record, started, handed.kind === "blocked" ? handed.end : handed.kind);
         if (handed.kind === "blocked") return blocked(handed.reason, verifierExits, attempt, turns, perAttempt);
         const ended = { verifierExits, attempts: attempt, turns, perAttempt };

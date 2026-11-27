@@ -110,8 +110,8 @@ export function oneAtATime(t: Run): void {
   t.env.GUILD_CONFIG = file;
 }
 
-/** A Ticket header's settings: red-on-base (default no), the Seam test commands (default none), door (default two-way) and visual (left out by default). */
-export type SeamHeader = { redOnBase?: boolean; seamTests?: string[]; door?: "one-way" | "two-way"; visual?: boolean };
+/** A Ticket header's settings: continues (a follow-up of a Ready Ticket), red-on-base (default no), the Seam test commands (default none), door (default two-way) and visual (left out by default). */
+export type SeamHeader = { redOnBase?: boolean; seamTests?: string[]; door?: "one-way" | "two-way"; visual?: boolean; continues?: string };
 
 /** Queue a Ticket through `guild ticket add`, from a Ticket file in the state folder. */
 export async function queue(t: Run, id = "H-02", role = "builder", seams: SeamHeader = {}): Promise<void> {
@@ -127,6 +127,7 @@ export async function queue(t: Run, id = "H-02", role = "builder", seams: SeamHe
     `red-on-base: ${seams.redOnBase ? "yes" : "no"}`,
   ];
   if (seams.visual !== undefined) header.push(`visual: ${seams.visual ? "yes" : "no"}`);
+  if (seams.continues !== undefined) header.push(`continues: ${seams.continues}`);
   if (seams.seamTests?.length) header.push("seam-tests:", ...seams.seamTests.map((c) => `  - ${c}`));
   writeFileSync(file, [...header, "---", `# ${id}: Add a constant`, "free text", ""].join("\n"));
   const add = await runGuild(["ticket", "add", file], { env: t.env });

@@ -22,6 +22,8 @@ export type TicketHeader = {
   door: Door;
   /** Whether the Ticket changes what a person sees, so the Verifier's screenshots belong in its PR (default no). */
   visual: boolean;
+  /** The Ready Ticket this one carries on (a follow-up: same branch, same PR); undefined for an ordinary Ticket (day-4 ticket 11). */
+  continues?: string;
   /** One command per Seam test; empty when red-on-base is no. */
   seamTests: string[];
   /** The text of the first `# ` heading after the front matter. */
@@ -30,7 +32,9 @@ export type TicketHeader = {
 
 const SCALAR_FIELDS = ["project", "role", "playbook", "model", "door", "red-on-base"] as const;
 /** Fields a Ticket may leave out. */
-const OPTIONAL_FIELDS = ["visual"] as const;
+const OPTIONAL_FIELDS = ["visual", "continues"] as const;
+/** What a Ticket id must look like to be named in a branch name. */
+const TICKET_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 /** A Project name, as the Backlog tags items. */
 export const PROJECT_NAME = /^[a-z0-9][a-z0-9._-]*$/;
 const PLAYBOOK_NAME = /^[a-z0-9][a-z0-9-]*$/;
@@ -96,6 +100,8 @@ export function readTicket(file: string): TicketHeader | string {
   if (door !== "one-way" && door !== "two-way") return `door: must be one-way or two-way, not ${door}`;
   const visual = scalars.get("visual") ?? "no";
   if (visual !== "yes" && visual !== "no") return `visual: must be yes or no, not ${visual}`;
+  const continues = scalars.get("continues");
+  if (continues !== undefined && (!TICKET_ID.test(continues) || continues.includes("..") || continues.endsWith(".lock"))) return `continues: not a Ticket id: ${continues}`;
   const tests = seamTests ?? [];
   if (tests.some((t) => t === "")) return "seam-tests: an entry is empty";
   if (redOnBase === "yes" && tests.length === 0) return "seam-tests: required when red-on-base is yes";
@@ -112,6 +118,7 @@ export function readTicket(file: string): TicketHeader | string {
     redOnBase: redOnBase === "yes",
     door,
     visual: visual === "yes",
+    ...(continues === undefined ? {} : { continues }),
     seamTests: tests,
     title,
   };

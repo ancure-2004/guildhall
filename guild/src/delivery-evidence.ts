@@ -11,6 +11,7 @@ import { errorMessage } from "./errors.ts";
 import { asObject, readJson } from "./json.ts";
 import { exec, howItEnded } from "./runner-steps.ts";
 import { safeTail } from "./delivery-git.ts";
+import { writeRunFile } from "./runner-state.ts";
 import { stateDir } from "./state.ts";
 
 /** How long one screenshot upload may take: 2 minutes. */
@@ -90,4 +91,9 @@ export async function uploadShot(repo: string, path: string, file: string, ticke
   const body = JSON.stringify({ message: `Evidence for ${ticket}`, content: readFileSync(file).toString("base64") });
   const r = await exec("gh", ["api", "--method", "PUT", `repos/${repo}/contents/${path}`, "--input", "-"], tmpdir(), { ...process.env, GH_PROMPT_DISABLED: "1" }, { timeoutMs: UPLOAD_TIMEOUT_MS, input: body });
   return r.status === 0 && r.error === undefined ? undefined : `uploading a screenshot failed: ${safeTail(r.output || howItEnded(r))}`;
+}
+
+/** Record what was uploaded for a Ticket (`state/runs/<ticket>/delivered.json`: the repo and the paths in it), so the Evidence clean-up (landed-evidence.ts) can delete them 30 days after the Ticket lands. */
+export function recordUploads(ticket: string, repo: string, paths: string[]): void {
+  if (paths.length > 0) writeRunFile(ticket, "delivered.json", JSON.stringify({ repo, paths }));
 }

@@ -187,9 +187,18 @@ export async function baseOf(projectDir: string): Promise<Base> {
   return { error: `no Project with a main branch at ${projectDir}` };
 }
 
-/** Whether the Project has a local branch with this name. */
+/** Whether the Master's copy has a local branch with this name. */
 export async function branchExists(projectDir: string, branch: string): Promise<boolean> {
   return (await git(projectDir, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])) !== undefined;
+}
+
+/** Whether the Project's `origin` has a branch with this name right now (`ls-remote`, the URL on the command line, the Home's login); true, false (also when there is no `origin`), or why it could not be told. */
+export async function remoteBranchExists(projectDir: string, branch: string): Promise<boolean | { error: string }> {
+  const url = await git(projectDir, ["config", "--get", "remote.origin.url"]);
+  if (url === undefined || url === "") return false;
+  const r = await gitIn(projectDir, trustedGitDir(projectDir), ["-c", "credential.helper=!gh auth git-credential", "ls-remote", "--heads", "--", url, `refs/heads/${branch}`], { timeoutMs: FETCH_TIMEOUT_MS });
+  if (r.status !== 0 || r.error !== undefined) return { error: `could not look for ${branch} on origin: ${reasonTail(r.output || howItEnded(r))}` };
+  return r.output.split("\n").some((l) => l.trim().split(/\s+/)[1] === `refs/heads/${branch}`);
 }
 
 /**

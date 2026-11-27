@@ -1,0 +1,38 @@
+/**
+ * A Ticket's copy and base, before setup (day-3 ticket 03, day-4 tickets 16 and 11). An ordinary Ticket is refused when its copy folder
+ * or its branch `guild/<id>` already exists (in the Master's copy, or on `origin`, looked up live); its copy is cloned from the Master's
+ * copy on that branch at `origin/main` (or `main`). A follow-up Ticket (`continues:`) is refused unless its parent is Ready (follow-up.ts); its
+ * copy is cloned on the PARENT's branch `guild/<parent>`, at the tip the parent pushed (fetched from `origin`), which is its base.
+ */
+import { existsSync } from "node:fs";
+import { dropParentTip, parentTip, readyParent } from "./follow-up.ts";
+import { addCopy, baseOf, branchExists, remoteBranchExists } from "./runner-steps.ts";
+import type { TicketHeader } from "./ticket.ts";
+
+/** The Ticket's branch, its base commit, one line saying where the base came from, and (a follow-up) the parent and the PR to update; or why there is no copy. */
+export type Prepared = { branch: string; base: string; note: string; followUp?: { parent: string; pr: string } } | { error: string };
+
+/** Make the Ticket's copy at `copy`. */
+export async function prepareCopy(projectDir: string, header: TicketHeader, id: string, copy: string): Promise<Prepared> {
+  if (existsSync(copy)) return { error: `copy ${copy} already exists` };
+  if (header.continues !== undefined) return prepareFollowUp(projectDir, header, id, header.continues, copy);
+  const branch = `guild/${id}`;
+  if (await branchExists(projectDir, branch)) return { error: `branch ${branch} already exists in ${projectDir}` };
+  const origin = await baseOf(projectDir);
+  if ("error" in origin) return { error: origin.error };
+  const remote = await remoteBranchExists(projectDir, branch);
+  if (remote !== false) return { error: remote === true ? `branch ${branch} already exists on origin` : remote.error };
+  const added = await addCopy(projectDir, branch, origin.commit, copy);
+  return added === undefined ? { branch, base: origin.commit, note: `base ${origin.commit.slice(0, 8)} from ${origin.ref.replace("refs/", "")}` } : { error: added };
+}
+
+async function prepareFollowUp(projectDir: string, header: TicketHeader, id: string, parent: string, copy: string): Promise<Prepared> {
+  const ready = readyParent(header);
+  if ("problem" in ready) return { error: ready.problem };
+  const fetched = await parentTip(projectDir, parent, id);
+  if ("error" in fetched) return { error: fetched.error };
+  const branch = `guild/${parent}`;
+  const added = await addCopy(projectDir, branch, fetched.tip, copy);
+  dropParentTip(projectDir, id);
+  return added === undefined ? { branch, base: fetched.tip, note: `base ${fetched.tip.slice(0, 8)} from ${branch} on origin, the tip ${parent} pushed`, followUp: { parent, pr: ready.pr } } : { error: added };
+}

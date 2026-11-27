@@ -18,7 +18,7 @@ import { changesBetween, copyChanges, type CopyChanges } from "./copy-changes.ts
 import { githubActions, prBody } from "./delivery-body.ts";
 import { bundleTip, commitObjects, dropTip, entriesBetween, fetchBundle, originUrl, pushTip } from "./delivery-git.ts";
 import { bytesHits, scanHistory, textHits, tipProblem, type Privacy } from "./delivery-scan.ts";
-import { deliverySettings, EVIDENCE_REPO_HELP, MAX_SHOTS, screenshotsIn, shotTarget, uploadShot } from "./delivery-evidence.ts";
+import { deliverySettings, EVIDENCE_REPO_HELP, MAX_SHOTS, recordUploads, screenshotsIn, shotTarget, uploadShot } from "./delivery-evidence.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { noListWarning, privateMatchers } from "./private-words.ts";
 import type { Records } from "./runner-review.ts";
@@ -49,6 +49,8 @@ export type DeliveryInput = {
   evidence: string;
   records: string;
   homes: StepHomes;
+  /** A follow-up Ticket (day-4 ticket 11): its parent, whose branch `guild/<parent>` is pushed to and whose PR (a link) is updated instead of opening another. */
+  followUp?: { parent: string; pr: string };
   say: (line: string) => void;
 };
 
@@ -107,7 +109,7 @@ function placesIn(p: Privacy, parts: Array<[string, string]>): string[] {
 const hitReason = (hits: string[]): string => `a private word or a local folder path is in ${hits.slice(0, 10).join(", ")}${hits.length > 10 ? `, and ${hits.length - 10} more` : ""}; nothing pushed, nothing opened`;
 
 /** Said after a failure that comes once the branch is on the remote: how the Master recovers. */
-const pushed = (ticket: string): string => ` (guild/${ticket} is already pushed: delete that branch on the remote or open the PR by hand; the copy is kept)`;
+const pushed = (branchId: string): string => ` (guild/${branchId} is already pushed: delete that branch on the remote or open the PR by hand; the copy is kept)`;
 
 /** Deliver one reviewed Ticket: see the file's header. The bundle folder and the scratch ref are dropped on every path out. */
 export async function deliver(input: DeliveryInput): Promise<Delivery> {
@@ -128,10 +130,11 @@ export async function deliver(input: DeliveryInput): Promise<Delivery> {
   const roots = [HOME_ROOT, input.copy, input.projectDir, homedir()].filter((r) => r.length > 3);
   const privacy: Privacy = { matchers, roots };
 
-  const bundle = await bundleTip(input.copy, ticket, input.base, input.records, input.homes);
+  const branchId = input.followUp?.parent ?? ticket;
+  const bundle = await bundleTip(input.copy, ticket, input.base, input.records, input.homes, branchId);
   if ("error" in bundle) return blocked(bundle.error);
   try {
-    const fetched = await fetchBundle(input.projectDir, bundle.file, ticket, input.base);
+    const fetched = await fetchBundle(input.projectDir, bundle.file, ticket, input.base, branchId);
     if ("error" in fetched) return blocked(fetched.error);
     const net = entriesBetween(input.projectDir, input.base, fetched.tip);
     if (net === undefined) return blocked("the branch's changes could not be listed, so nothing is pushed");
@@ -173,17 +176,28 @@ export async function deliver(input: DeliveryInput): Promise<Delivery> {
     if (hits.length > 0) return blocked(hitReason(hits));
     const bodyFile = writeRunFile(ticket, "pr-body.md", body);
 
-    const failedPush = await pushTip(input.projectDir, url, fetched.tip, ticket);
+    const failedPush = await pushTip(input.projectDir, url, fetched.tip, branchId);
     if (failedPush !== undefined) return blocked(failedPush);
-    say(`pushed guild/${ticket}`);
+    say(`pushed guild/${branchId}`);
+    const uploaded: string[] = [];
     for (const shot of listed) {
       const failed = await uploadShot(settings.evidenceRepo ?? "", shot.path, join(input.evidence, shot.file), ticket);
-      if (failed !== undefined) return blocked(`${failed}${pushed(ticket)}`);
+      if (failed !== undefined) {
+        recordUploads(ticket, settings.evidenceRepo ?? "", uploaded);
+        return blocked(`${failed}${pushed(branchId)}`);
+      }
+      uploaded.push(shot.path);
+    }
+    recordUploads(ticket, settings.evidenceRepo ?? "", uploaded);
+    if (input.followUp !== undefined) {
+      /** A follow-up adds its body as a comment on the parent's PR: the PR's own text and title stay as they were, and no second PR is opened. */
+      const commented = await exec("gh", ["pr", "comment", input.followUp.pr, "--body-file", bodyFile], tmpdir(), { ...process.env, GH_PROMPT_DISABLED: "1" }, { timeoutMs: GH_PR_TIMEOUT_MS });
+      return commented.status === 0 && commented.error === undefined ? { kind: "ready", pr: input.followUp.pr } : blocked(`gh pr comment failed: ${safeTail(commented.output || howItEnded(commented))}${pushed(branchId)}`);
     }
     const created = await exec("gh", ["pr", "create", "--repo", repo, "--base", "main", "--head", `guild/${ticket}`, "--title", title, "--body-file", bodyFile], tmpdir(), { ...process.env, GH_PROMPT_DISABLED: "1" }, { timeoutMs: GH_PR_TIMEOUT_MS });
-    if (created.status !== 0 || created.error !== undefined) return blocked(`gh pr create failed: ${safeTail(created.output || howItEnded(created))}${pushed(ticket)}`);
+    if (created.status !== 0 || created.error !== undefined) return blocked(`gh pr create failed: ${safeTail(created.output || howItEnded(created))}${pushed(branchId)}`);
     const link = created.output.match(/https?:\/\/\S+/g)?.pop();
-    return link === undefined ? blocked(`gh pr create printed no PR link${pushed(ticket)}`) : { kind: "ready", pr: link };
+    return link === undefined ? blocked(`gh pr create printed no PR link${pushed(branchId)}`) : { kind: "ready", pr: link };
   } finally {
     dropTip(input.projectDir, ticket, bundle.folder);
   }

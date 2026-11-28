@@ -129,6 +129,7 @@ test("the Worker hooks are written again before every Attempt: a Worker that bla
 test("a Worker hard-stopped while it holds the agy copy leaves no gemini folder behind", async () => {
   const t = setup();
   attempts(t, 1);
+  t.fixture.setVerifierExits(1);
   await queue(t);
   smallBudget(t.env);
   t.env.GUILD_HARD_STOP_GRACE_MS = "500";

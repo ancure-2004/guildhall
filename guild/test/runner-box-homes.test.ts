@@ -28,15 +28,15 @@ test("a Seam test's HOME is a throwaway folder, writable, and the real HOME is e
   }
 });
 
-test("each boxed step gets its own HOME: what a Seam test writes there is gone for the next one and for ./verify, but the cache folder named by npm_config_cache is shared", async () => {
+test("each boxed step gets its own HOME: what a Seam test writes there is gone for the next one and for ./verify, but the Ticket's cache folder named by PIP_CACHE_DIR is shared (npm's is the Project's, read-only in Gate steps)", async () => {
   const t = setup();
   oneAttempt(t);
-  t.fixture.write("verify", '#!/bin/sh\ntest ! -e "$HOME/marker" && test ! -e "$HOME/.npmrc" && test -e "$npm_config_cache/shared" && test -n "$PIP_CACHE_DIR" || exit 1\nexit 0\n');
+  t.fixture.write("verify", '#!/bin/sh\ntest ! -e "$HOME/marker" && test ! -e "$HOME/.npmrc" && test -e "$PIP_CACHE_DIR/shared" && test -n "$npm_config_cache" || exit 1\nexit 0\n');
   chmodSync(join(t.fixture.dir, "verify"), 0o755);
   t.fixture.git("add", "-A");
   t.fixture.git("commit", "-q", "-m", "checking verifier");
   await queue(t, "H-02", "builder", {
-    seamTests: ['touch "$HOME/marker" "$HOME/.npmrc" && mkdir -p "$npm_config_cache" && touch "$npm_config_cache/shared"', 'test ! -e "$HOME/marker"'],
+    seamTests: ['touch "$HOME/marker" "$HOME/.npmrc" && mkdir -p "$PIP_CACHE_DIR" && touch "$PIP_CACHE_DIR/shared"', 'test ! -e "$HOME/marker"'],
   });
   passingWorker(t);
   const r = await runBounded(t);

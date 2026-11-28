@@ -77,7 +77,7 @@ async function run() {
       }
       function onData(chunk) {
         for (const ch of chunk.toString()) {
-          if (ch === "\\n" || ch === "\\r") enters++;
+          if (ch === "\\r") enters++;
         }
         if (enters > 0) {
           setTimeout(finish, 50);

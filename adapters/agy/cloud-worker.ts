@@ -169,7 +169,7 @@ async function main(): Promise<number> {
 
         if (!trustAnswered && strippedWindow.includes("Do you trust the contents of this project?")) {
           trustAnswered = true;
-          proc.write("\n");
+          proc.write("\r");
         }
 
         if (!doneDetected) {

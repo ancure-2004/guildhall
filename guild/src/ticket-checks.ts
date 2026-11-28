@@ -81,16 +81,10 @@ export function checkWorkerTicket(
       }
 
       const fullPath = join(masterDir, touch);
-      if (existsSync(fullPath)) {
-        try {
-          if (statSync(fullPath).isFile()) {
-            const lines = countLines(readFileSync(fullPath, "utf8"));
-            if (lines >= 280) {
-              refusals.push(`${touch}: has ${lines} lines (at or over the 280-line limit; file limit is 300)`);
-            }
-          }
-        } catch (e) {
-          void e;
+      if (existsSync(fullPath) && statSync(fullPath).isFile()) {
+        const lines = countLines(readFileSync(fullPath, "utf8"));
+        if (lines >= 280) {
+          refusals.push(`${touch}: has ${lines} lines (at or over the 280-line limit; file limit is 300)`);
         }
       }
     }

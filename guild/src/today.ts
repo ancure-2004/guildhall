@@ -1,11 +1,27 @@
 /** `guild today`: the day's Requests and Tickets by Project, with the Runner's live state first. */
+import { resolve } from "node:path";
 import type { Command } from "./cli.ts";
-import { guarded, listItems } from "./backlog.ts";
+import { guarded, listItems, type Item } from "./backlog.ts";
 import { copiesLine } from "./copies.ts";
 import { issueNumber } from "./delivery-issue.ts";
+import { HOME_ROOT } from "./home-root.ts";
 import { landedPass } from "./landed.ts";
 import { cleanEvidence } from "./landed-evidence.ts";
 import { runnerLine, verifierLines } from "./runner-status.ts";
+import { readTicket, type TicketHeader } from "./ticket.ts";
+
+/** Format one item's line and any reason or landed note lines. */
+function formatItem(it: Item, indent: string, extraTag: string, landedNotes: Map<string, string>): string[] {
+  const issue = it.kind === "ticket" ? issueNumber(it.id) : undefined;
+  const tag = issue !== undefined ? ` #${issue}` : "";
+  const lines = [`${indent}${it.state.replace("_", " ").padEnd(9)} ${it.kind.padEnd(7)} ${it.id}${extraTag}${tag}  ${it.title}`];
+  if ((it.state === "held" || it.state === "blocked" || it.state === "ready") && it.reason !== "") {
+    lines.push(`${indent}    ${it.reason.length > 100 ? it.reason.slice(0, 99) + "…" : it.reason}`);
+  }
+  const note = landedNotes.get(it.id);
+  if (note !== undefined) lines.push(`${indent}    ${note}`);
+  return lines;
+}
 
 function today(): number {
   /** Active = everything not done: in flight, queued, blocked and held. */
@@ -21,16 +37,54 @@ function today(): number {
     byProject.sort(([a], [b]) => (a === "home" ? -1 : b === "home" ? 1 : a.localeCompare(b)));
     for (const [p, group] of byProject) {
       lines.push(p);
-      group.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
+
+      const headers = new Map<string, TicketHeader>();
       for (const it of group) {
-        const issue = it.kind === "ticket" ? issueNumber(it.id) : undefined;
-        const tag = issue !== undefined ? ` #${issue}` : "";
-        lines.push(`  ${it.state.replace("_", " ").padEnd(9)} ${it.kind.padEnd(7)} ${it.id}${tag}  ${it.title}`);
-        if ((it.state === "held" || it.state === "blocked" || it.state === "ready") && it.reason !== "") {
-          lines.push(`      ${it.reason.length > 100 ? it.reason.slice(0, 99) + "…" : it.reason}`);
+        if (it.kind === "ticket") {
+          const header = readTicket(resolve(HOME_ROOT, it.body));
+          if (typeof header === "object") headers.set(it.id, header);
         }
-        const note = landed.notes.get(it.id);
-        if (note !== undefined) lines.push(`      ${note}`);
+      }
+
+      const activeParents = new Set(group.filter((it) => it.kind === "ticket").map((it) => it.id));
+      const childrenByParent = new Map<string, Item[]>();
+      const activeChildIds = new Set<string>();
+
+      for (const it of group) {
+        const parentId = headers.get(it.id)?.parent;
+        if (parentId !== undefined && activeParents.has(parentId) && parentId !== it.id) {
+          activeChildIds.add(it.id);
+          const list = childrenByParent.get(parentId) ?? [];
+          list.push(it);
+          childrenByParent.set(parentId, list);
+        }
+      }
+
+      const topLevel = group.filter((it) => !activeChildIds.has(it.id));
+      topLevel.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
+
+      for (const it of topLevel) {
+        const parentId = headers.get(it.id)?.parent;
+        const extraTag = parentId !== undefined ? ` (parent ${parentId})` : "";
+        lines.push(...formatItem(it, "  ", extraTag, landed.notes));
+
+        const children = childrenByParent.get(it.id);
+        if (children !== undefined && children.length > 0) {
+          const childrenOrder = headers.get(it.id)?.children ?? [];
+          const remaining = new Map(children.map((c) => [c.id, c]));
+          const inList: Item[] = [];
+          for (const cid of childrenOrder) {
+            const child = remaining.get(cid);
+            if (child !== undefined) {
+              inList.push(child);
+              remaining.delete(cid);
+            }
+          }
+          const notInList = children.filter((c) => remaining.has(c.id));
+          for (const child of [...inList, ...notInList]) {
+            lines.push(...formatItem(child, "    ", "", landed.notes));
+          }
+        }
       }
     }
   }

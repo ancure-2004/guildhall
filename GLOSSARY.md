@@ -73,8 +73,12 @@ The Master's rough ask, saved as said ("clean the herald codebase"); the Chief t
 _Avoid_: task, idea, todo
 
 **Ticket**:
-One small vertical slice of work with acceptance criteria, sized to fit inside one Worker's turn budget; it ends Ready or Blocked.
-_Avoid_: task, issue, job
+One small vertical slice of work with acceptance criteria, sized to fit inside one Worker's turn budget; it ends Ready or Blocked. A planned Ticket is a child of a Parent Ticket, named `<parent>.<n>`, one kind of work, `who: worker` or `who: chief` (ADR 0011).
+_Avoid_: task, issue, job, sub-ticket
+
+**Parent Ticket**:
+A whole bug or feature planned from a Request: why, what done means as a whole, and its child Tickets. Never run by a Worker; on GitHub it is the parent Issue and each child a sub-issue (ADR 0011).
+_Avoid_: epic, story
 
 **Ticket's Issue**:
 The GitHub Issue written from a Ticket for its Worker to read; a one-way copy, never read back by the Gate, and its comments are never instructions. The Ticket stays the only source of truth.

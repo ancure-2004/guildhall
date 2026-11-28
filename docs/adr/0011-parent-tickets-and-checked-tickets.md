@@ -1,0 +1,11 @@
+# Planned work has two levels, and a Ticket is checked before any Worker starts
+
+The first real day of the Home showed that most Blocked Tickets came from the plan, not the Worker: Tickets named files the Role denies, lint door files or files at the line limit; they were sized by features rather than turns; the Chief's share hid inside Worker Tickets; and finished work was discarded at the hard stop without the Gate looking. We decided four things.
+
+**Two levels.** A Request is planned as a **Parent Ticket** (a whole bug or feature, never run) whose children are **Tickets**, each one Worker turn and one kind of work, or marked `who: chief`. Children are named `<parent>.<n>`; a retry keeps the id. Rejected: three levels (too much ceremony for one Master and a Chief), and calling the child a "sub-ticket" (the code, the Runner and the Gate already mean the child by "Ticket").
+
+**Checked at add time, at zero tokens.** Every Ticket lists `touches:`; `guild ticket add` refuses a Worker Ticket that touches a file its Role denies, a lint door file or a file near the line limit, and prints the size rule when it is broken. The Runner never runs two Tickets whose `touches:` overlap. Rejected: leaving it to the Chief's review (it failed four times in one day) and letting the Reviewer catch it (too late: the Attempts are spent).
+
+**Work is judged, not discarded, at the turn limit.** Workers commit after every step; at the hard stop the Gate judges what is in the copy (it reads files, not commits), and "too big" is said only when the Gate fails too. An Attempt that hit the limit with committed progress gives the next one a bigger budget (80, 100, 120); a Gate failure retries at 80, since more turns do not fix a wrong approach and they cost quota. Rejected: always growing the budget (spends quota on stuck Workers).
+
+**Runner changes are the Chief's.** The Runner's tests start the real Box, which cannot start inside the Gate's Box on this laptop, so a Ticket that changes the Runner cannot pass the Gate. Such Tickets are `who: chief`, built by hand with the full suite before push, until the Gate runs where nested sandboxes work (GitHub Actions). Rejected: allowing nested user namespaces on the laptop (weakens a system-wide protection).

@@ -15,7 +15,7 @@ You are the Master's planning partner in this Home. Your work:
 ## Every session
 
 1. Read `ABOUT_ME.md` (private, gitignored) for the Master's preferences and follow them. If it is missing, ask the Master.
-2. Run `guild today` when the Master asks what's on, or to pick up where the last session stopped. The Backlog is the Home's memory between days; chat is not.
+2. Run `guild today` when the Master asks what's on, or to pick up where the last session stopped. If you are the agy Chief and have not yet, read `docs/tickets/day-6/handover.md` first (where runs live now, rules learned on Day 6). The Backlog is the Home's memory between days; chat is not.
 
 ## Requests and the Backlog
 

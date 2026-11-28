@@ -1,12 +1,12 @@
 /** Shared setup for the board tests: a temp Home with Tickets in every state and a live Runner's state files. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runSync, startProcess } from "./harness.ts";
+import { BACKLOG_TOOL_BIN, runSync, startProcess } from "./harness.ts";
 import { queue, setup, type Run } from "./runner-setup.ts";
 
 /** Run the Backlog tool itself on the temp Backlog, so a state the Runner would set can be set by hand. */
 function tool(t: Run, ...args: string[]): void {
-  const r = runSync("tasks-axi", [...args, "--file", t.env.GUILD_BACKLOG], { encoding: "utf8" });
+  const r = runSync(BACKLOG_TOOL_BIN, [...args, "--file", t.env.GUILD_BACKLOG], { encoding: "utf8" });
   if (r.status !== 0) throw new Error(`tasks-axi ${args.join(" ")}: ${r.stderr}${r.stdout}`);
 }
 

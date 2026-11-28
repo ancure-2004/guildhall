@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { createFixtureProject, makeDiff, runGuild, runSync, stubAdapterCommand, tempDir, type FixtureProject, type GuildResult } from "./harness.ts";
+import { BACKLOG_TOOL_BIN, createFixtureProject, makeDiff, runGuild, runSync, stubAdapterCommand, tempDir, type FixtureProject, type GuildResult } from "./harness.ts";
 
 /** Shared setup for the runner tests: a fixture Project, the Ticket and Worker helpers, and guild today and outcome readers. */
 export type Run = {
@@ -180,7 +180,7 @@ export function outcomes(t: Run): Array<Record<string, unknown>> {
 
 /** Run tasks-axi on a Backlog file directly, to plant a state guild itself would not leave (start). */
 export function tasksAxi(file: string, ...args: string[]): void {
-  const r = runSync("tasks-axi", [...args, "--file", file], {
+  const r = runSync(BACKLOG_TOOL_BIN, [...args, "--file", file], {
     encoding: "utf8",
     env: { ...process.env, HOME: tempDir("ta-home-") },
   });

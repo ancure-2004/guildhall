@@ -2,10 +2,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "./harness.ts";
+import { boxCanStart, test } from "./harness.ts";
 import { finalMessage, passingChange, queue, runner, setup, workerChanges } from "./runner-setup.ts";
 
-test("the PR summary is the section under its heading, up to FOUND or the next heading, with fences kept whole; the last section wins", async () => {
+test("the PR summary is the section under its heading, up to FOUND or the next heading, with fences kept whole; the last section wins", async (t) => {
+  if (!boxCanStart()) {
+    t.skip("the Box cannot start inside another Box (a Gate step); this runs in the full suite before every push");
+    return;
+  }
   const cases: Array<[string, string]> = [
     ["Done.\n## PR summary\n\n```\n# not a heading\na -> b\n```\n\nFOUND (not fixed)\n- none\n", "```\n# not a heading\na -> b\n```"],
     ["**PR summary:**\nfiles: a.ts\n\n## Next\nmore\n", "files: a.ts"],

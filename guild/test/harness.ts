@@ -17,6 +17,13 @@ export const BACKLOG_TOOL_BIN = join(HOME_ROOT, "node_modules/.bin/tasks-axi");
 
 export { alive, beforeEach, runSync, startProcess, test, until } from "./processes.ts";
 
+let boxAnswer: boolean | undefined;
+/** Whether the real Box (bwrap) can start here: never inside a Gate step's own Box (no nested namespaces), so tests that run it skip there and run in the full suite before every push. */
+export function boxCanStart(): boolean {
+  boxAnswer ??= runSync("bwrap", ["--ro-bind", "/", "/", "--dev", "/dev", "--unshare-pid", "true"], { encoding: "utf8" }).status === 0;
+  return boxAnswer;
+}
+
 /** Every temp folder lives under one root, removed when the test process exits. */
 const TEMP_ROOT = mkdtempSync(join(tmpdir(), "guild-tests-"));
 process.on("exit", () => rmSync(TEMP_ROOT, { recursive: true, force: true }));

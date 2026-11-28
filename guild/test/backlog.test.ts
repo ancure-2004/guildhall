@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { runSync, test, runGuild, tempDir } from "./harness.ts";
+import { BACKLOG_TOOL_BIN, runSync, test, runGuild, tempDir } from "./harness.ts";
 
 /** A fresh, empty temporary Backlog; never the Home's real backlog/. */
 function tempBacklog(): { file: string; env: Record<string, string> } {
@@ -21,7 +21,7 @@ test("a Request added for a Project shows in guild today under that Project", as
 
 /** Run tasks-axi itself on the temp Backlog: an independent view of what guild stored. */
 function tasksAxi(file: string, ...args: string[]): string {
-  const r = runSync("tasks-axi", [...args, "--file", file], {
+  const r = runSync(BACKLOG_TOOL_BIN, [...args, "--file", file], {
     encoding: "utf8",
     env: { ...process.env, HOME: tempDir("ta-home-") },
   });

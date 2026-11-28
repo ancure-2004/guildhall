@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runSync, startGuild, startProcess, tempDir, test, until, type RunningGuild } from "./harness.ts";
+import { BACKLOG_TOOL_BIN, runSync, startGuild, startProcess, tempDir, test, until, type RunningGuild } from "./harness.ts";
 
 /** A temp Home for `guild peek`: its state folder and Backlog, with the Tickets given added as Ticket entries. */
 function home(...tickets: string[]): { state: string; env: Record<string, string> } {
@@ -9,7 +9,7 @@ function home(...tickets: string[]): { state: string; env: Record<string, string
   const state = join(root, "state");
   const backlog = join(root, "backlog.md");
   for (const id of tickets) {
-    const r = runSync("tasks-axi", ["add", id, `${id}: a Ticket`, "--kind", "ticket", "--repo", "herald", "--body", "x", "--file", backlog], { encoding: "utf8" });
+    const r = runSync(BACKLOG_TOOL_BIN, ["add", id, `${id}: a Ticket`, "--kind", "ticket", "--repo", "herald", "--body", "x", "--file", backlog], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr + r.stdout);
   }
   return { state, env: { GUILD_STATE: state, GUILD_BACKLOG: backlog } };

@@ -11,8 +11,11 @@ import { test, HOME_ROOT, runSync, tempDir } from "./harness.ts";
 const PASS = 'import { test } from "node:test";\ntest("ok", () => {});\n';
 const FAIL = 'import { test } from "node:test";\ntest("broken", () => { throw new Error("boom"); });\n';
 
+/** A fixed author, so commits work in a Gate's Box, whose throwaway HOME has no git identity. */
+const IDENTITY = { GIT_AUTHOR_NAME: "Fixture", GIT_AUTHOR_EMAIL: "fixture@example.invalid", GIT_COMMITTER_NAME: "Fixture", GIT_COMMITTER_EMAIL: "fixture@example.invalid" };
+
 function git(dir: string, ...args: string[]): string {
-  const r = runSync("git", args, { cwd: dir, encoding: "utf8" });
+  const r = runSync("git", args, { cwd: dir, encoding: "utf8", env: { ...process.env, ...IDENTITY } });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout.trim();
 }

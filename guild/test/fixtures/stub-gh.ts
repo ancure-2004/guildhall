@@ -1,20 +1,39 @@
 #!/usr/bin/env node
 /**
  * Stub `gh` for the delivery tests: it never touches GitHub. Every call is appended as one JSON line to $STUB_GH_LOG
- * ({argv, cwd, stdin, bodyFile: the text of a --body-file argument}). `pr create` prints a PR link; `api` prints "{}";
+ * ({argv, cwd, stdin, bodyFile: the text of a --body-file argument, at: Date.now()}). `pr create` prints a PR link; `api` prints "{}";
  * `pr merge` and any other `pr` or `repo` subcommand besides create fail, and `merge` is also recorded under "merge" so a test can
  * assert it never happened. `pr view <url> --json state,mergedAt` reports the PR as $STUB_GH_PR_STATE says (open, merged, closed, or unreachable:
  * exit 1; default open; a merged one's time is $STUB_GH_MERGED_AT, default now), `pr comment` succeeds, and `api` with `--jq` (the file's sha
- * lookup) prints "stub-sha". `issue create` prints an Issue link (#7). `api repos/<o>/<r>/issues/<n> --jq .id` prints 1000+n; a POST to `.../issues/<n>/sub_issues` prints "{}", and fails when STUB_GH_FAIL=sub-issue. STUB_GH_FAIL=<pr-create|api|all|issue-create> makes that call (all: pr create and api, not the Issue) exit 1 with a message. Every runner test puts this stub on PATH failing (setup in runner-setup.ts), so no test can reach the real gh.
+ * lookup) prints "stub-sha". `issue create` prints an Issue link (#7); `issue edit <n>` prints that Issue's link, and fails when STUB_GH_FAIL=issue-edit. `api repos/<o>/<r>/issues/<n> --jq .id` prints 1000+n; a POST to `.../issues/<n>/sub_issues` prints "{}", and fails when STUB_GH_FAIL=sub-issue. STUB_GH_FAIL=<pr-create|api|all|issue-create> makes that call (all: pr create and api, not the Issue) exit 1 with a message. Every runner test puts this stub on PATH failing (setup in runner-setup.ts), so no test can reach the real gh.
  */
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, readSync } from "node:fs";
 
 const argv = process.argv.slice(2);
 const log = process.env.STUB_GH_LOG;
-const stdin = process.stdin.isTTY ? "" : readFileSync(0, "utf8");
+/** All of stdin, waiting out EAGAIN: the Runner may write it a moment after the stub starts, on a pipe that does not block. */
+function readStdin(): string {
+  if (process.stdin.isTTY) return "";
+  const chunks: Buffer[] = [];
+  const buf = Buffer.alloc(65536);
+  for (;;) {
+    let n: number;
+    try {
+      n = readSync(0, buf);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EAGAIN") throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+      continue;
+    }
+    if (n === 0) return Buffer.concat(chunks).toString("utf8");
+    chunks.push(Buffer.from(buf.subarray(0, n)));
+  }
+}
+
+const stdin = readStdin();
 const flag = argv.indexOf("--body-file");
 const bodyFile = flag === -1 ? undefined : argv[flag + 1] === "-" ? stdin : readFileSync(argv[flag + 1], "utf8");
-if (log) appendFileSync(log, JSON.stringify({ argv, cwd: process.cwd(), stdin, bodyFile }) + "\n");
+if (log) appendFileSync(log, JSON.stringify({ argv, cwd: process.cwd(), stdin, bodyFile, at: Date.now() }) + "\n");
 
 const [group, verb] = argv;
 const fail = process.env.STUB_GH_FAIL;
@@ -34,6 +53,12 @@ if (group === "pr" && verb === "view") {
     process.exit(1);
   }
   console.log("https://github.com/stub-owner/stub-repo/issues/7");
+} else if (group === "issue" && verb === "edit") {
+  if (fail === "issue-edit") {
+    console.error("stub gh: issue edit refused");
+    process.exit(1);
+  }
+  console.log(`https://github.com/stub-owner/stub-repo/issues/${argv[2]}`);
 } else if (group === "pr" && verb === "create") {
   if (fail === "pr-create" || fail === "all") {
     console.error("stub gh: pr create refused");

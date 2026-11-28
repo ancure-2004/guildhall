@@ -1,5 +1,5 @@
 /**
- * One Ticket's run (day-3 tickets 03, 04, 07): the Ticket's copy (a clone of the Master's copy, branch from origin/main or main; ticket 16), the
+ * One Ticket's run (day-3 tickets 03, 04, 07): its Issue rewritten when the Ticket file changed since (delivery-issue.ts), the Ticket's copy (a clone of the Master's copy, branch from origin/main or main; ticket 16), the
  * Project's setup (runner-steps-setup.ts runSetup), the Worker hooks, then Attempts (up to config.attempts): a fresh Worker on the
  * same copy, then the Gate (runner-gate.ts) and, once it passes, the Reviewer (runner-review.ts). A Ticket that passes both is delivered (delivery.ts: pushed, a PR opened, the copy deleted: Ready), or held when its Project has no origin; a failed
  * Attempt starts the next with the Gate report, a must-fix review starts one with the list; any other end is Blocked. Its outcome line and Backlog
@@ -39,6 +39,7 @@ import { pullCloudBranch } from "./runner-cloud-pull.ts";
 import { blocked, recordEnd, type Finish, type Seen } from "./runner-end.ts";
 import { fileFound, foundContext, tallyEnd, type FoundContext, type RunTally } from "./found.ts";
 import { handOver } from "./runner-deliver.ts";
+import { refreshIssue } from "./delivery-issue.ts";
 import { newReview, reviewAttempt, type ReviewState } from "./runner-review.ts";
 
 /** Added to a Blocked reason when every Attempt was a planning miss (red-on-base, or the Verifier after the Seam tests passed). */
@@ -85,6 +86,8 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
   const projectDir = join(projectsDir(), header.project);
   if (!existsSync(projectDir)) return blocked(`no Project ${header.project} with a main branch at ${projectDir}`);
   if (trustedGitDir(projectDir) === undefined) return blocked(`${projectDir}/.git is not a folder, so the Project's git folder cannot be told from a planted one`);
+  const stale = await refreshIssue(id, ticketFile, projectDir);
+  if (stale !== undefined) return blocked(`issue: ${stale}`);
   const copy = join(projectsDir(), `${header.project}--${id}`);
   const prepared = await prepareCopy(projectDir, header, id, copy);
   if ("error" in prepared) return blocked(prepared.error);

@@ -11,8 +11,7 @@ import { BacklogError, guarded, listItems, tasksAxi, BLOCKED_HOLD, PASSED_HOLD, 
 import { HOME_ROOT } from "./home-root.ts";
 import { stateDir } from "./state.ts";
 import { readyParent } from "./follow-up.ts";
-import { issueFor } from "./issue-body.ts";
-import { hitLines, holdsWord, noListWarning, privateMatchers } from "./private-words.ts";
+import { issueFor, privateProblem } from "./issue-body.ts";
 import { checkTicketFile, readTicket } from "./ticket.ts";
 import { checkWorkerTicket } from "./ticket-checks.ts";
 import { closeTicket } from "./ticket-close.ts";
@@ -47,18 +46,6 @@ const TICKET_USAGE = "ticket add <file> | ticket issue <file> | ticket close <id
 function ticketFileRef(path: string): string {
   const rel = relative(HOME_ROOT, path);
   return rel.startsWith("..") || isAbsolute(rel) ? path : rel;
-}
-
-/** Why the Issue cannot be shown or written (a private word in it, named by place, never by the word), or undefined. Warns when there is no list. */
-function privateProblem(issue: { title: string; body: string }): string | undefined {
-  const matchers = privateMatchers();
-  if (matchers === undefined) {
-    console.error(noListWarning());
-    return undefined;
-  }
-  if (holdsWord(matchers, issue.title)) return "a private word is in the Issue (title)";
-  const hits = hitLines(matchers, issue.body);
-  return hits.length > 0 ? `a private word is in the Issue (body line ${hits[0]})` : undefined;
 }
 
 /** `guild ticket issue <file>`: check the Ticket file, check private words, then print the GitHub Issue. */
@@ -141,7 +128,7 @@ async function addTicket(args: string[]): Promise<number> {
   const issue = issueFor(path);
   const problem = privateProblem(issue);
   if (problem !== undefined) return refuse(problem);
-  const written = await createIssue(join(projectsDir(), header.project), id, issue.title, issue.body);
+  const written = await createIssue(join(projectsDir(), header.project), id, issue, path);
   if ("error" in written) return refuse(`could not create the Ticket's Issue: ${written.error}`);
   const parentIssue = header.parent === undefined ? undefined : issueNumber(header.parent);
   if ("number" in written && parentIssue !== undefined) {

@@ -4,7 +4,7 @@ import { tempDir } from "./harness.ts";
 import { withOrigin, type Run } from "./runner-setup.ts";
 
 /** One call the stub `gh` recorded. */
-export type GhCall = { argv: string[]; cwd: string; stdin: string; bodyFile?: string };
+export type GhCall = { argv: string[]; cwd: string; stdin: string; bodyFile?: string; at?: number };
 
 /** The stub `gh` (already on the Runner's PATH by setup, now no longer failing), a bare `origin` for the fixture Project, and the log the stub writes; returns the bare repo and the log. */
 export function withDelivery(t: Run): { bare: string; log: string } {

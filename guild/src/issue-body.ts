@@ -4,6 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
+import { hitLines, holdsWord, noListWarning, privateMatchers } from "./private-words.ts";
 import { loadRole } from "./roles.ts";
 import { readTicket } from "./ticket.ts";
 
@@ -112,4 +113,16 @@ export function issueFor(ticketFile: string): { title: string; body: string } {
     title: header.title,
     body: out.join("\n\n"),
   };
+}
+
+/** Why the Issue cannot be shown or written (a private word in it, named by place, never by the word), or undefined. Warns when there is no list. */
+export function privateProblem(issue: { title: string; body: string }): string | undefined {
+  const matchers = privateMatchers();
+  if (matchers === undefined) {
+    console.error(noListWarning());
+    return undefined;
+  }
+  if (holdsWord(matchers, issue.title)) return "a private word is in the Issue (title)";
+  const hits = hitLines(matchers, issue.body);
+  return hits.length > 0 ? `a private word is in the Issue (body line ${hits[0]})` : undefined;
 }

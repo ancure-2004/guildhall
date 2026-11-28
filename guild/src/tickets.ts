@@ -17,7 +17,7 @@ import { checkTicketFile, readTicket } from "./ticket.ts";
 import { checkWorkerTicket } from "./ticket-checks.ts";
 import { closeTicket } from "./ticket-close.ts";
 import { retryTicket } from "./ticket-retry.ts";
-import { createIssue } from "./delivery-issue.ts";
+import { createIssue, issueNumber, linkSubIssue } from "./delivery-issue.ts";
 import { projectsDir } from "./copies.ts";
 
 export function queuedTickets(): Item[] {
@@ -143,6 +143,11 @@ async function addTicket(args: string[]): Promise<number> {
   if (problem !== undefined) return refuse(problem);
   const written = await createIssue(join(projectsDir(), header.project), id, issue.title, issue.body);
   if ("error" in written) return refuse(`could not create the Ticket's Issue: ${written.error}`);
+  const parentIssue = header.parent === undefined ? undefined : issueNumber(header.parent);
+  if ("number" in written && parentIssue !== undefined) {
+    const why = await linkSubIssue(join(projectsDir(), header.project), parentIssue, written.number);
+    if (why !== undefined) console.error(`could not link Issue #${written.number} under #${parentIssue}: ${why}`);
+  }
   const holdReason =
     header.kind === "parent"
       ? `Parent Ticket: ${(header.children ?? []).length} children`

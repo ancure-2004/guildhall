@@ -5,7 +5,7 @@
  * `pr merge` and any other `pr` or `repo` subcommand besides create fail, and `merge` is also recorded under "merge" so a test can
  * assert it never happened. `pr view <url> --json state,mergedAt` reports the PR as $STUB_GH_PR_STATE says (open, merged, closed, or unreachable:
  * exit 1; default open; a merged one's time is $STUB_GH_MERGED_AT, default now), `pr comment` succeeds, and `api` with `--jq` (the file's sha
- * lookup) prints "stub-sha". `issue create` prints an Issue link (#7). STUB_GH_FAIL=<pr-create|api|all|issue-create> makes that call (all: pr create and api, not the Issue) exit 1 with a message. Every runner test puts this stub on PATH failing (setup in runner-setup.ts), so no test can reach the real gh.
+ * lookup) prints "stub-sha". `issue create` prints an Issue link (#7). `api repos/<o>/<r>/issues/<n> --jq .id` prints 1000+n; a POST to `.../issues/<n>/sub_issues` prints "{}", and fails when STUB_GH_FAIL=sub-issue. STUB_GH_FAIL=<pr-create|api|all|issue-create> makes that call (all: pr create and api, not the Issue) exit 1 with a message. Every runner test puts this stub on PATH failing (setup in runner-setup.ts), so no test can reach the real gh.
  */
 import { appendFileSync, readFileSync } from "node:fs";
 
@@ -45,7 +45,17 @@ if (group === "pr" && verb === "view") {
     console.error("stub gh: api refused");
     process.exit(1);
   }
-  console.log(argv.includes("--jq") ? "stub-sha" : "{}");
+  const path = argv.find((a) => a.startsWith("repos/")) ?? "";
+  const jq = argv.includes("--jq") ? argv[argv.indexOf("--jq") + 1] : undefined;
+  const issue = path.match(/\/issues\/(\d+)$/);
+  if (jq === ".id" && issue) console.log(1000 + Number(issue[1]));
+  else if (/\/issues\/\d+\/sub_issues$/.test(path)) {
+    if (fail === "sub-issue") {
+      console.error("stub gh: sub-issue refused");
+      process.exit(1);
+    }
+    console.log("{}");
+  } else console.log(jq !== undefined ? "stub-sha" : "{}");
 } else {
   console.error(`stub gh: ${argv.join(" ")} is not allowed`);
   process.exit(99);

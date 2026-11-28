@@ -58,3 +58,17 @@ export async function createIssue(projectDir: string, ticket: string, title: str
   writeFileSync(issueFile(ticket), JSON.stringify({ number, url: link }) + "\n");
   return { number };
 }
+
+/** Link the Issue `child` as a sub-issue of the Issue `parent` in the repo the Master's copy `projectDir` names as `origin`. Returns why it failed, or undefined. */
+export async function linkSubIssue(projectDir: string, parent: number, child: number): Promise<string | undefined> {
+  const url = originUrl(projectDir);
+  const repo = url === undefined ? undefined : repoOf(url);
+  if (repo === undefined) return "the Project has no GitHub origin";
+  const env = { ...process.env, GH_PROMPT_DISABLED: "1" };
+  const opts = { timeoutMs: GH_ISSUE_TIMEOUT_MS };
+  const found = await exec("gh", ["api", `repos/${repo}/issues/${child}`, "--jq", ".id"], tmpdir(), env, opts);
+  const id = found.output.trim();
+  if (found.status !== 0 || found.error !== undefined || !/^\d+$/.test(id)) return `could not read the Issue's id: ${safeTail(found.output || howItEnded(found))}`;
+  const r = await exec("gh", ["api", "--method", "POST", `repos/${repo}/issues/${parent}/sub_issues`, "-F", `sub_issue_id=${id}`], tmpdir(), env, opts);
+  return r.status !== 0 || r.error !== undefined ? safeTail(r.output || howItEnded(r)) : undefined;
+}

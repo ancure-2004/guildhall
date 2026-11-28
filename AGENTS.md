@@ -56,7 +56,7 @@ What is built, piece by piece: `docs/built.md`. Read the paragraph for the piece
 
 Not built yet. Tell the Master plainly when a plan depends on one:
 
-- **Cloud Workers in the Runner:** the Cloud Adapter is built (`adapters/agy/cloud-worker.ts`, `docs/built.md`), but the Runner does not start it yet (C4, `docs/tickets/day-6/`).
+- **Delivery for Cloud Workers:** the Runner runs `where: cloud` Tickets through the Cloud Adapter and the Gate (`docs/built.md`), but delivery still pushes as for a local Ticket and does not check the pushed commit (C5, `docs/tickets/day-6/`).
 
 Build order and what's next: the spec's "Build order" and `docs/tickets/<day>/README.md`.
 

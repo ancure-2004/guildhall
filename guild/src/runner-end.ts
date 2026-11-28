@@ -12,8 +12,8 @@ import { holdTicket } from "./tickets.ts";
 /** How one Ticket ended: its state (ready: its PR is open, `pr` is the link), the reason, every Verifier exit code in order, the Attempts started, the turns its Workers used, and each Attempt's record (perAttempt). */
 export type Finish = { state: "held" | "ready" | "blocked"; reason: string; pr?: string; verifierExits: number[]; attempts: number; turns: number; perAttempt: AttemptRecord[]; review?: ReviewLog };
 
-/** The Ticket's role and model, once its file is read (empty when it never was). */
-export type Seen = { role: string; model: string };
+/** The Ticket's role, model and where it ran, once its file is read (empty, and local, when it never was). */
+export type Seen = { role: string; model: string; where: "local" | "cloud" };
 
 export const blocked = (reason: string, verifierExits: number[] = [], attempts = 0, turns = 0, perAttempt: AttemptRecord[] = []): Finish => ({ state: "blocked", reason, verifierExits, attempts, turns, perAttempt });
 
@@ -37,6 +37,7 @@ export function recordEnd(item: Item, finish: Finish, seen: Seen): void {
       project: item.project,
       role: seen.role,
       model: seen.model,
+      where: seen.where,
       attempts: finish.attempts,
       verifierExits: finish.verifierExits,
       turns: finish.turns,

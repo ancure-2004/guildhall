@@ -34,6 +34,8 @@ import { projectsDir } from "./copies.ts";
 import { readTurns } from "./turn-budget.ts";
 import { afterWorker, beginAttempt, beforeWorker, newStopPlan, stopOf, tooBigReason } from "./runner-hard-stop.ts";
 import { attemptEnv } from "./runner-attempt-env.ts";
+import { cloudBadges, cloudStopReason, CLOUD_STOP_EXITS } from "./runner-cloud.ts";
+import { pullCloudBranch } from "./runner-cloud-pull.ts";
 import { blocked, recordEnd, type Finish, type Seen } from "./runner-end.ts";
 import { fileFound, foundContext, tallyEnd, type FoundContext, type RunTally } from "./found.ts";
 import { handOver } from "./runner-deliver.ts";
@@ -43,7 +45,7 @@ import { newReview, reviewAttempt, type ReviewState } from "./runner-review.ts";
 const PLANNING_FLAG = "; likely a planning mistake: check the Seam";
 
 /** What one Ticket's run needs from the Runner: the Adapter, the Attempts per Ticket, the live state the Verifier queue lists waiting Tickets in, the run's tally and its fingerprint alarm. */
-export type RunOptions = { adapter: string; attempts: number; reviewerModel: string; live: RunnerLive; tally: RunTally; alarm: Alarm };
+export type RunOptions = { adapter: string; cloudAdapter: string; cloudMinutes: number; attempts: number; reviewerModel: string; live: RunnerLive; tally: RunTally; alarm: Alarm };
 
 /** How an Attempt ends when the Gate failed it: the step, or "Verifier exit n" for the Verifier. */
 function failureEnd(failure: Failure): string {
@@ -112,6 +114,9 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     if (hooks !== undefined) return blocked(`worker hooks: ${hooks}`, verifierExits, attempt - 1, turns, perAttempt);
     const dir = attemptDir(id, attempt);
     const env = attemptEnv({ header, id, base, copy, ticketFile, dir, attempt, plan, servers: servers.env, lint: lint.env, mustFix, failure });
+    const cloud = header.where === "cloud" ? cloudBadges(id, options.cloudMinutes) : {};
+    if ("error" in cloud) return blocked(String(cloud.error), verifierExits, attempt - 1, turns, perAttempt);
+    Object.assign(env, cloud);
     mkdirSync(join(dir, "state"), { recursive: true });
 
     const record: AttemptRecord = { attempt, turns: 0, end: "", seconds: 0 };
@@ -120,7 +125,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     const stop = stopOf(plan);
     beforeWorker(plan, projectDir, copy, base);
     const log = openWorkerLog(id, attempt);
-    const worker = await runWorker(options.adapter, copy, env, join(dir, "state"), (text) => appendLog(log, text)).finally(() => closeLog(log));
+    const worker = await runWorker(header.where === "cloud" ? options.cloudAdapter : options.adapter, copy, env, join(dir, "state"), (text) => appendLog(log, text)).finally(() => closeLog(log));
     removeAgyCopies(dir);
     removeDeliveryLeftovers(dir);
     const budget = readTurns(join(dir, "state"));
@@ -137,6 +142,13 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     const login = loginProblem(worker.status, join(dir, "worker.log"));
     if (login !== undefined) { closeAttempt(record, started, "login"); return blocked(login, verifierExits, attempt, turns, perAttempt); }
     say(`Worker ${worker.status !== null ? `exited ${worker.status}` : `ended by ${worker.signal}`}`);
+    if (header.where === "cloud" && CLOUD_STOP_EXITS.has(worker.status)) { closeAttempt(record, started, "cloud stop"); return blocked(`cloud: ${cloudStopReason(dir, worker.status)}`, verifierExits, attempt, turns, perAttempt); }
+    if (header.where === "cloud" && worker.status === 0) {
+      const pulled = await pullCloudBranch(projectDir, id, copy, dir);
+      if ("error" in pulled) { closeAttempt(record, started, "cloud branch"); return blocked(`cloud: ${pulled.error}`, verifierExits, attempt, turns, perAttempt); }
+      record.checkedCommit = pulled.commit;
+      say(`copy remade at guild/${id} ${pulled.commit.slice(0, 8)}, the commit the Cloud Worker pushed`);
+    }
     afterWorker(plan, budget.hardStopped, projectDir, copy, base);
     if (budget.hardStopped) {
       record.hardStop = true;
@@ -197,7 +209,7 @@ export async function runTicket(item: Item, options: RunOptions): Promise<void> 
   const id = item.id;
   const live = options.live;
   const say = (line: string) => console.log(`${id}: ${line}`);
-  const seen: Seen = { role: "", model: "" };
+  const seen: Seen = { role: "", model: "", where: "local" };
   /** The start marker comes first: a later Runner tells an ended Ticket from a stranded one by whether an outcome line came after it. */
   markStarted(id);
   startTicket(id);
@@ -212,6 +224,7 @@ export async function runTicket(item: Item, options: RunOptions): Promise<void> 
     } else {
       seen.role = header.role ?? "";
       seen.model = header.model ?? "";
+      seen.where = header.where;
       finish = await work(item, header, options, say);
     }
   } catch (err) {

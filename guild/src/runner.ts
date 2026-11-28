@@ -21,6 +21,7 @@ import { outcomeCounts, startedWith } from "./runner-started.ts";
 import { claimRunner, removeRunnerLive, type RunnerLive } from "./runner-state.ts";
 import { clock } from "./runner-status.ts";
 import { runPool } from "./runner-pool.ts";
+import { cloudAdapter } from "./runner-cloud.ts";
 import { newTicketsHalt, startAlarm } from "./runner-alarm.ts";
 import { endHold } from "./end-hold.ts";
 import { blocked, recordEnd, type Seen } from "./runner-end.ts";
@@ -67,7 +68,7 @@ function recoverStranded(): void {
       continue;
     }
     const header = readTicket(resolve(HOME_ROOT, item.body));
-    const seen: Seen = typeof header === "string" ? { role: "", model: "" } : { role: header.role ?? "", model: header.model ?? "" };
+    const seen: Seen = typeof header === "string" ? { role: "", model: "", where: "local" } : { role: header.role ?? "", model: header.model ?? "", where: header.where };
     console.log(`${item.id}: blocked - ${STOPPED_REASON}`);
     recordEnd(item, blocked(STOPPED_REASON), seen);
   }
@@ -78,7 +79,7 @@ function recoverStranded(): void {
  * The end-of-run notification is sent once, in the finally, and once more on an interrupt (before the exit) with
  * "interrupted" in its body; whichever comes first sends it, the other does nothing.
  */
-async function runClaimed(live: RunnerLive, options: { adapter: string; attempts: number; workers: number; cloudWorkers: number; reviewerModel: string }, only: string | undefined): Promise<number> {
+async function runClaimed(live: RunnerLive, options: { adapter: string; attempts: number; workers: number; cloudWorkers: number; cloudMinutes: number; reviewerModel: string }, only: string | undefined): Promise<number> {
   const tally = newTally();
   const alarm = startAlarm();
   let announced = false;
@@ -104,7 +105,7 @@ async function runClaimed(live: RunnerLive, options: { adapter: string; attempts
       console.log("Nothing queued.");
       return 0;
     }
-    await runPool({ adapter: options.adapter, attempts: options.attempts, reviewerModel: options.reviewerModel, live, tally, alarm }, { local: options.workers, cloud: options.cloudWorkers }, only);
+    await runPool({ adapter: options.adapter, cloudAdapter: cloudAdapter(), cloudMinutes: options.cloudMinutes, attempts: options.attempts, reviewerModel: options.reviewerModel, live, tally, alarm }, { local: options.workers, cloud: options.cloudWorkers }, only);
     const halt = newTicketsHalt(alarm);
     if (halt !== undefined) console.log(`guild run: ${halt}`);
     return 0;
@@ -138,7 +139,7 @@ async function runQueued(args: string[]): Promise<number> {
     console.error(`guild run: a Runner is already running since ${clock(held.startedAt)} (pid ${held.pid}); wait for it or stop it`);
     return 1;
   }
-  return runClaimed(live, { adapter, attempts: config.attempts, workers: config.workers, cloudWorkers: config.cloud.workers, reviewerModel: config.reviewer.model }, only);
+  return runClaimed(live, { adapter, attempts: config.attempts, workers: config.workers, cloudWorkers: config.cloud.workers, cloudMinutes: config.cloud.minutes, reviewerModel: config.reviewer.model }, only);
 }
 
 export const runCommand: Command = {

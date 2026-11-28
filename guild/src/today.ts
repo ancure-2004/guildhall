@@ -1,23 +1,11 @@
 /** `guild today`: the day's Requests and Tickets by Project, with the Runner's live state first. */
-import { join } from "node:path";
 import type { Command } from "./cli.ts";
 import { guarded, listItems } from "./backlog.ts";
 import { copiesLine } from "./copies.ts";
-import { asObject, readJson } from "./json.ts";
+import { issueNumber } from "./delivery-issue.ts";
 import { landedPass } from "./landed.ts";
 import { cleanEvidence } from "./landed-evidence.ts";
 import { runnerLine, verifierLines } from "./runner-status.ts";
-import { stateDir } from "./state.ts";
-
-/** The Issue number from `<state>/runs/<ticket>/issue.json`, or undefined when missing or unreadable. */
-function ticketIssueNumber(ticketId: string): number | undefined {
-  try {
-    const data = asObject(readJson(join(stateDir(), "runs", ticketId, "issue.json")));
-    return typeof data?.number === "number" ? data.number : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 function today(): number {
   /** Active = everything not done: in flight, queued, blocked and held. */
@@ -35,7 +23,7 @@ function today(): number {
       lines.push(p);
       group.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
       for (const it of group) {
-        const issue = it.kind === "ticket" ? ticketIssueNumber(it.id) : undefined;
+        const issue = it.kind === "ticket" ? issueNumber(it.id) : undefined;
         const tag = issue !== undefined ? ` #${issue}` : "";
         lines.push(`  ${it.state.replace("_", " ").padEnd(9)} ${it.kind.padEnd(7)} ${it.id}${tag}  ${it.title}`);
         if ((it.state === "held" || it.state === "blocked" || it.state === "ready") && it.reason !== "") {

@@ -20,6 +20,7 @@ import { githubActions, prBody } from "./delivery-body.ts";
 import { bundleTip, commitObjects, dropTip, entriesBetween, fetchBundle, originUrl, pushTip } from "./delivery-git.ts";
 import { bytesHits, scanHistory, textHits, tipProblem, type Privacy } from "./delivery-scan.ts";
 import { deliverySettings, EVIDENCE_REPO_HELP, MAX_SHOTS, recordUploads, shotTarget, uploadShot, type Shot } from "./delivery-evidence.ts";
+import { issueNumber, repoOf } from "./delivery-issue.ts";
 import { pairsFor } from "./delivery-pairs.ts";
 import { screenshotsIn } from "./screenshots.ts";
 import type { FollowUp } from "./follow-up.ts";
@@ -67,13 +68,6 @@ const blocked = (reason: string): Delivery => ({ kind: "blocked", reason });
 /** How long `gh pr create` may take: 2 minutes. */
 const GH_PR_TIMEOUT_MS = 120_000;
 
-/** `owner/name` from an origin URL: its last two parts. Only github.com over https is pushed to (a local path or file URL too, for tests); undefined for any other host or kind. */
-function repoOf(url: string): string | undefined {
-  if (!/^(https:\/\/github\.com\/|file:\/\/\/|\/)/.test(url)) return undefined;
-  const parts = url.replace(/\/+$/, "").replace(/\.git$/, "").split("/");
-  const [owner, name] = parts.slice(-2);
-  return owner !== undefined && name !== undefined && /^[\w.-]+$/.test(owner) && /^[\w.-]+$/.test(name) ? `${owner}/${name}` : undefined;
-}
 
 /** The `- [ ]` and `- [x]` lines of the Ticket file's text, after its front matter. */
 function criteriaOf(ticketFile: string): string[] {
@@ -193,7 +187,7 @@ export async function deliver(input: DeliveryInput): Promise<Delivery> {
       ticket, attempt: input.attempt, about: { title, what: whatOf(input.ticketFile) }, prSummary: input.review.prSummary, redOnBase: input.header.redOnBase, seamTests: input.header.seamTests, verifierExit: input.verifierExit,
       screenshots: listed.map((s) => ({ name: s.name, url: s.url })), moreScreenshots: shots.length - listed.length, screenshotsOn: input.header.visual, pairs,
       door: input.review.door, mergeDanger: danger, criteria: criteria.slice(0, MAX_CRITERIA), moreCriteria: Math.max(0, criteria.length - MAX_CRITERIA),
-      suggestions: last?.suggestions ?? [], strip: [input.copy, input.projectDir],
+      suggestions: last?.suggestions ?? [], strip: [input.copy, input.projectDir], issue: issueNumber(ticket),
     });
     hits.push(...placesIn(privacy, [["the PR body", body]]));
     [...uploads.values()].forEach((s, i) => {

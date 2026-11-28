@@ -1,6 +1,6 @@
 /** What delivery reads before anything leaves (day-4 ticket 10 review): binary files, raw Worker text, local folder paths, and Worker text that would auto-link or close an issue. */
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test, tempDir } from "./harness.ts";
 import { ghCalls, prCreates, privateWords, remoteBranches, withDelivery } from "./delivery-setup.ts";
@@ -11,6 +11,11 @@ function assertNothingLeft(t: Run, bare: string, log: string): void {
   assert.deepEqual(remoteBranches(t, bare), ["main"]);
   assert.equal(ghCalls(log).length, 0);
   assert.equal(existsSync(join(t.projects, "herald--H-02")), true);
+}
+
+/** Drop the Ticket's Issue record, so the PR body has no `Closes #N` of delivery's own: every reference left in it is Worker text. */
+function withoutIssue(t: Run): void {
+  rmSync(join(t.state, "runs", "H-02", "issue.json"), { force: true });
 }
 
 test("a private word inside a binary file (NUL bytes) is found", async () => {
@@ -53,6 +58,7 @@ test("Worker text cannot auto-link an issue or close one: references are broken 
   const t = setup();
   const { log } = withDelivery(t);
   await queue(t);
+  withoutIssue(t);
   workerChanges(t, passingChange);
   finalMessage(t, "Done.\n\n## PR summary\n\nFixes #12, closes owner/repo#3, resolves https://github.com/o/r/issues/4 and mentions #7\n\nFOUND (not fixed)\n- none\n");
   const r = await runner(t);
@@ -78,6 +84,7 @@ test("a closing keyword on one line and its reference on the next, and GH-<digit
   const t = setup();
   const { log } = withDelivery(t);
   await queue(t);
+  withoutIssue(t);
   workerChanges(t, passingChange);
   finalMessage(t, "Done.\n\n## PR summary\n\nCloses\nowner/repo#3 and GH-12 too\n\nFOUND (not fixed)\n- none\n");
   const r = await runner(t);

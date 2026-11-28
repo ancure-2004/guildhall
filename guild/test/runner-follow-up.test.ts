@@ -100,6 +100,7 @@ test("a follow-up is Blocked when the parent's branch moved on GitHub since it w
   assert.equal(ghCalls(log).some((c) => c.argv[1] === "comment"), false);
 });
 
+/** Since guild run lands merged PRs when it starts, a parent whose PR was merged is Landed (done) before its follow-up runs, so the follow-up is refused there; delivery's own last-moment check of the PR is not reached by this test. */
 test("a follow-up is Blocked, with nothing pushed or commented, when the parent's PR is no longer open", async () => {
   const { t, bare, log } = await readyParent();
   const tip = t.fixture.git("-C", bare, "rev-parse", "guild/H-02");
@@ -108,7 +109,7 @@ test("a follow-up is Blocked, with nothing pushed or commented, when the parent'
   t.env.STUB_GH_PR_STATE = "merged";
 
   const r = await runner(t);
-  assert.match(r.stdout, /H-03: blocked - the parent's PR is merged, so this follow-up is not pushed; nothing pushed, nothing commented/);
+  assert.match(r.stdout, /H-03: blocked - continues: H-02 is not Ready \(it is done\), so there is no open PR to update/);
   assert.equal(t.fixture.git("-C", bare, "rev-parse", "guild/H-02"), tip);
   assert.equal(ghCalls(log).some((c) => c.argv[1] === "comment"), false);
 });

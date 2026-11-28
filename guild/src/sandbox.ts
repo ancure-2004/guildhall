@@ -125,8 +125,8 @@ function pathUnderHome(realHome: string): string[] {
   return (process.env.PATH ?? "").split(delimiter).filter((dir) => dir.startsWith(`${realHome}/`) && existsSync(dir));
 }
 
-/** How a box differs from the default: `home` is a throwaway HOME on disk, fresh for each step, which also makes the real $HOME an empty tmpfs (Gate steps and setup), and `cache` a shared writable cache folder named to npm and pip by environment, never HOME; `emptyHome` makes the real $HOME an empty tmpfs and leaves HOME as it is (a lint run with nowhere to keep a cache). */
-export type BoxOptions = { home?: string; emptyHome?: boolean; cache?: string };
+/** How a box differs from the default: `home` is a throwaway HOME on disk, fresh for each step, which also makes the real $HOME an empty tmpfs (Gate steps and setup), and `cache` a shared writable cache folder named to npm and pip by environment, never HOME, and `npmCache` npm's own folder when it is kept apart (one per Project: npm checks each package against the lock file's checksum, pip does not); `emptyHome` makes the real $HOME an empty tmpfs and leaves HOME as it is (a lint run with nowhere to keep a cache). */
+export type BoxOptions = { home?: string; emptyHome?: boolean; cache?: string; npmCache?: string };
 
 /** The bwrap options for a box: the base, the session masks, the home or the private-path masks, each bind in the order given, the working folder, and die with the parent. */
 export function boxOptions(binds: Bind[], cwd: string, opts: BoxOptions = {}): string[] {
@@ -138,6 +138,7 @@ export function boxOptions(binds: Bind[], cwd: string, opts: BoxOptions = {}): s
     args.push(...maskOptions("", boxHome()));
     if (opts.home !== undefined) args.push("--bind", opts.home, opts.home);
     if (opts.cache !== undefined) args.push("--bind", opts.cache, opts.cache);
+    if (opts.npmCache !== undefined) args.push("--bind", opts.npmCache, opts.npmCache);
   } else {
     args.push(...maskOptions(realHome, boxHome()));
   }
@@ -173,6 +174,6 @@ export function gateBinds(copy: string, records: string): Bind[] {
 /** The program, arguments and environment that run `argv` inside the box: bwrap with its options, then the command, with `env` minus its secrets (boxEnv), and HOME the throwaway home when `opts.home` is set (no XDG_* then: they would name the real one). Callers check bwrapBinary() first. */
 export function boxedCommand(argv: string[], binds: Bind[], cwd: string, env: NodeJS.ProcessEnv, opts: BoxOptions = {}): { file: string; args: string[]; env: NodeJS.ProcessEnv } {
   const clean = boxEnv(env);
-  const boxed = opts.home === undefined ? clean : { ...Object.fromEntries(Object.entries(clean).filter(([key]) => !key.startsWith("XDG_"))), HOME: opts.home, ...(opts.cache === undefined ? {} : { npm_config_cache: join(opts.cache, "npm"), PIP_CACHE_DIR: join(opts.cache, "pip") }) };
+  const boxed = opts.home === undefined ? clean : { ...Object.fromEntries(Object.entries(clean).filter(([key]) => !key.startsWith("XDG_"))), HOME: opts.home, ...(opts.cache === undefined ? {} : { npm_config_cache: opts.npmCache ?? join(opts.cache, "npm"), PIP_CACHE_DIR: join(opts.cache, "pip") }) };
   return { file: bwrapBinary() ?? "bwrap", args: [...boxOptions(binds, cwd, opts), ...argv], env: boxed };
 }

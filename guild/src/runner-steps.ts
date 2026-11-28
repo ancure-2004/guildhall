@@ -13,7 +13,7 @@ import { errorMessage } from "./errors.ts";
 import { asObject, readJson } from "./json.ts";
 import { reachableWithoutLinks } from "./regular-file.ts";
 import { safeGitCommand, trustedGitDir } from "./git-safe.ts";
-import { newHome, type StepHomes } from "./runner-home.ts";
+import { newHome, stepCaches, type StepHomes } from "./runner-home.ts";
 import { retryOnNetworkError } from "./runner-steps-retry.ts";
 import { quietWatch, setupQuietMs, SETUP_NETWORK_ENV } from "./runner-steps-quiet.ts";
 import { bwrapBinary, BWRAP_MISSING, boxedCommand, projectBinds } from "./sandbox.ts";
@@ -273,7 +273,7 @@ function ownSetup(copy: string): "absent" | "refused" | "present" {
  */
 export async function runBoxedSetup(argv: string[], label: string, copy: string, homes: StepHomes): Promise<string | undefined> {
   if (bwrapBinary() === undefined) return BWRAP_MISSING;
-  const boxed = boxedCommand(argv, projectBinds(copy), copy, { ...inheritedEnv(), ...SETUP_NETWORK_ENV }, { home: newHome(homes), cache: homes.cache });
+  const boxed = boxedCommand(argv, projectBinds(copy), copy, { ...inheritedEnv(), ...SETUP_NETWORK_ENV }, { home: newHome(homes), ...stepCaches(homes) });
   const e = await exec(boxed.file, boxed.args, copy, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs(), quietMs: setupQuietMs(), stopGroupOnExit: true });
   if (e.status === 0 && e.error === undefined) return undefined;
   return `${label}${howItEnded(e)}: ${reasonTail(e.output)}`;

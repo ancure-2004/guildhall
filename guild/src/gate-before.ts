@@ -11,7 +11,7 @@
 import { existsSync } from "node:fs";
 import { join, basename, dirname } from "node:path";
 import { errorMessage } from "./errors.ts";
-import { newHome, type StepHomes } from "./runner-home.ts";
+import { newHome, stepCaches, type StepHomes } from "./runner-home.ts";
 import { boxedCommand, projectBinds } from "./sandbox.ts";
 import { appendLog, closeLog, openVerifyLog, removeRunnerPath, writeFresh } from "./runner-state.ts";
 import { addCopy, exec, gateStepTimeoutMs, howItEnded, inheritedEnv, runSetup } from "./runner-steps.ts";
@@ -53,7 +53,7 @@ async function verifyBase(input: BeforeInput, checkout: string, beforeDir: strin
     VERIFY_BASE: input.base,
     VERIFY_EVIDENCE_DIR: `${beforeDir}/`,
     VERIFY_JOURNEYS: journeys.join(","),
-  }, { home: newHome(input.homes), cache: input.homes.cache });
+  }, { home: newHome(input.homes), ...stepCaches(input.homes) });
   const e = await exec(boxed.file, boxed.args, checkout, boxed.env, { log: (text) => appendLog(log, text), detached: true, timeoutMs: gateStepTimeoutMs() });
   closeLog(log, `\n== Verifier run 1 (${howItEnded(e)}) ==\n`);
   return e.status === 0 ? "ran" : `failed: Verifier ${howItEnded(e)}`;

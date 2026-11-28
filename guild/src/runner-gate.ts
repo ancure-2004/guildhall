@@ -13,7 +13,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { judgeChangedFiles, type GateRequest } from "./gate.ts";
 import { changesBetween, copyChanges, type CopyChanges } from "./copy-changes.ts";
-import { newHome, type StepHomes } from "./runner-home.ts";
+import { newHome, stepCaches, type StepHomes } from "./runner-home.ts";
 import { findSwitchedOffChecks } from "./gate-switched-off.ts";
 import { judgeSeams, RED_STEP, type SeamStep } from "./gate-seams.ts";
 import { runBeforeRun } from "./gate-before.ts";
@@ -81,7 +81,7 @@ export async function verify(input: Pick<GateInput, "copy" | "base" | "evidence"
     ...inheritedEnv(),
     VERIFY_BASE: input.base,
     VERIFY_EVIDENCE_DIR: `${input.evidence}/`,
-  }, { home: newHome(input.homes), cache: input.homes.cache });
+  }, { home: newHome(input.homes), ...stepCaches(input.homes) });
   const e = await exec(boxed.file, boxed.args, input.copy, boxed.env, { log: (text) => appendLog(log, text), detached: true, timeoutMs: gateStepTimeoutMs() });
   closeLog(log, `\n== Verifier run ${runNumber} (${howItEnded(e)}) ==\n`);
   exits.push(e.status ?? -1);

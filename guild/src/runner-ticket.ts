@@ -99,7 +99,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
   const hidden = hideHooks(copy);
   if (hidden !== undefined) return blocked(`worker hooks: ${hidden}`);
 
-  const homes = ticketHomes(id);
+  const homes = ticketHomes(id, header.project);
   const setup = await runSetup(header.project, copy, homes);
   if (setup !== undefined) return blocked(`project setup failed: ${setup}`);
 

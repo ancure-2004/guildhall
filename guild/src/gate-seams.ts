@@ -13,7 +13,7 @@ import { lstatSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { boxedCommand, type Bind } from "./sandbox.ts";
 import { copyIntoBaseCheckout, removeRunnerPath } from "./runner-state.ts";
-import { newHome, type StepHomes } from "./runner-home.ts";
+import { newHome, stepCaches, type StepHomes } from "./runner-home.ts";
 import { addCopy, exec, gateStepTimeoutMs, howItEnded, inheritedEnv, runSetup } from "./runner-steps.ts";
 
 /** The step a Seam test that fails on the branch is reported at. */
@@ -64,7 +64,7 @@ export function isTestPath(path: string): boolean {
  * environment minus its GUILD_* and VERIFY_* keys and its secrets (sandbox.ts boxEnv), in its own group with the Gate step timeout.
  */
 function runCommand(command: string, cwd: string, binds: Bind[], homes: StepHomes) {
-  const boxed = boxedCommand(["sh", "-c", command], binds, cwd, inheritedEnv(), { home: newHome(homes), cache: homes.cache });
+  const boxed = boxedCommand(["sh", "-c", command], binds, cwd, inheritedEnv(), { home: newHome(homes), ...stepCaches(homes) });
   return exec(boxed.file, boxed.args, cwd, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs() });
 }
 

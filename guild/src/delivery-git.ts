@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { safeGitCommand, gitSync, trustedGitDir } from "./git-safe.ts";
 import { isSafeRefPart } from "./ref-names.ts";
 import { MAX_GIT_OUTPUT } from "./neutral-repo.ts";
-import { newHome, type StepHomes } from "./runner-home.ts";
+import { newHome, stepCaches, type StepHomes } from "./runner-home.ts";
 import { makeDeliveryFolder, removeRunnerPath, removeDeliveryLeftovers } from "./runner-state.ts";
 import { BWRAP_MISSING, boxedCommand, bwrapBinary, projectBinds } from "./sandbox.ts";
 import { tailOrWithheld } from "./private-words.ts";
@@ -48,7 +48,7 @@ export async function bundleTip(copy: string, ticket: string, base: string, reco
   removeDeliveryLeftovers(records);
   const folder = makeDeliveryFolder(records);
   const file = join(folder, "delivery.bundle");
-  const boxed = boxedCommand(["git", "bundle", "create", "--quiet", file, `refs/heads/guild/${branchId}`, `^${base}`], [...projectBinds(copy), { source: folder }], copy, inheritedEnv(), { home: newHome(homes), cache: homes.cache });
+  const boxed = boxedCommand(["git", "bundle", "create", "--quiet", file, `refs/heads/guild/${branchId}`, `^${base}`], [...projectBinds(copy), { source: folder }], copy, inheritedEnv(), { home: newHome(homes), ...stepCaches(homes) });
   const e = await exec(boxed.file, boxed.args, copy, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs(), stopGroupOnExit: true });
   const failed = (why: string): { error: string } => {
     removeRunnerPath(folder);

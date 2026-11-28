@@ -2,22 +2,28 @@
  * The one writer of a Ticket's throwaway homes (ADR 0006; day-4 ticket 14): every boxed step of the Ticket gets its own fresh,
  * empty HOME on disk under `<state>/runs/<ticket>/homes`, so nothing a step leaves in its HOME is seen by the next one, and
  * package caches go in one shared cache folder, `<state>/runs/<ticket>/cache`, named to npm and pip by environment (never
- * HOME). Called outside the box, before each boxed step starts.
+ * HOME). npm's cache is the Project's instead, `<state>/caches/<project>/npm`, kept across Tickets and never emptied: npm checks
+ * every package against the lock file's checksum when it reads it, so a step cannot feed another a changed package; pip does
+ * not check, so its cache stays the Ticket's and is emptied (emptyCache). Called outside the box, before each boxed step starts.
  */
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { stateDir } from "./state.ts";
 
 /** Where a Ticket's boxed steps get their HOME (a fresh folder each, in `homes`) and keep their package caches (`cache`). */
-export type StepHomes = { homes: string; cache: string };
+export type StepHomes = { homes: string; cache: string; npmCache?: string };
 
-/** The Ticket's folders for step homes and cache, made when missing. */
-export function ticketHomes(ticket: string): StepHomes {
+/** The Ticket's folders for step homes and cache, and its Project's npm cache, made when missing. */
+export function ticketHomes(ticket: string, project: string): StepHomes {
   const run = join(stateDir(), "runs", ticket);
-  const made = { homes: join(run, "homes"), cache: join(run, "cache") };
-  mkdirSync(made.homes, { recursive: true });
-  mkdirSync(made.cache, { recursive: true });
+  const made = { homes: join(run, "homes"), cache: join(run, "cache"), npmCache: join(stateDir(), "caches", project, "npm") };
+  for (const dir of Object.values(made)) mkdirSync(dir, { recursive: true });
   return made;
+}
+
+/** The cache options a boxed step of these homes gets (sandbox.ts BoxOptions). */
+export function stepCaches(homes: StepHomes): { cache: string; npmCache?: string } {
+  return homes.npmCache === undefined ? { cache: homes.cache } : { cache: homes.cache, npmCache: homes.npmCache };
 }
 
 /** A new empty HOME for one boxed step. */

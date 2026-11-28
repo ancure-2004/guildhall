@@ -1,1 +1,1 @@
-{ "command": ["npx", "eslint", "--format", "unix", "{file}"] }
+{ "command": ["npx", "eslint", "{file}"] }

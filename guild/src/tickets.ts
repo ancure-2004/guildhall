@@ -4,6 +4,7 @@
  * the Runner's Ticket states: queued, in flight, held, blocked (BLOCKED_HOLD).
  * Only `guild` changes a Ticket's state; the Gate and the Runner decide each one.
  */
+import { readFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import type { Command } from "./cli.ts";
 import { BacklogError, guarded, listItems, tasksAxi, BLOCKED_HOLD, PASSED_HOLD, READY_HOLD, type Item } from "./backlog.ts";
@@ -13,6 +14,7 @@ import { readyParent } from "./follow-up.ts";
 import { issueFor } from "./issue-body.ts";
 import { hitLines, holdsWord, noListWarning, privateMatchers } from "./private-words.ts";
 import { checkTicketFile, readTicket } from "./ticket.ts";
+import { checkWorkerTicket } from "./ticket-checks.ts";
 import { closeTicket } from "./ticket-close.ts";
 import { createIssue } from "./delivery-issue.ts";
 import { projectsDir } from "./copies.ts";
@@ -120,6 +122,20 @@ async function addTicket(args: string[]): Promise<number> {
   } catch (e) {
     if (e instanceof BacklogError) return refuse(e.message);
     throw e;
+  }
+  if (header.who === "worker" && header.kind !== "parent") {
+    const text = readFileSync(path, "utf8");
+    const masterDir = join(projectsDir(), header.project);
+    const checks = checkWorkerTicket(header, text, masterDir);
+    if (checks.refusals.length > 0) {
+      for (const r of checks.refusals) {
+        console.error(`guild ticket add: ${r}`);
+      }
+      return 1;
+    }
+    for (const w of checks.warnings) {
+      console.error(`guild ticket add: warning: ${w}`);
+    }
   }
   const issue = issueFor(path);
   const problem = privateProblem(issue);

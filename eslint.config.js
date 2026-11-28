@@ -41,6 +41,8 @@ const FILE_OWNERS = {
   "guild/src/runner-home.ts": "<state>/runs/<ticket>/homes and cache, the Ticket's throwaway HOMEs and shared package cache for boxed steps",
   "adapters/install-log.ts": "harness config through InstallLog",
   "adapters/agy/agy-state.ts": "the throwaway agy state folder, <attempt>/gemini (a copy of the agy parts of ~/.gemini)",
+  "adapters/agy/cloud-records.ts": "a Cloud Worker Attempt's records: <attempt>/screen.txt, cloud-stop.txt and cloud-done.json",
+  "guild/src/delivery-issue.ts": "runs/<ticket>/issue.json, the number of the Ticket's Issue",
 };
 const FS_WRITES = [
   "writeFile", "writeFileSync", "appendFile", "appendFileSync", "rename", "renameSync", "rm", "rmSync",

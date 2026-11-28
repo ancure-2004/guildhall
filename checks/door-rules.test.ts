@@ -98,7 +98,7 @@ test("bad: node:child_process outside the exec and Box modules fails lint, namin
     for (const path of [PLAIN, "guild/src/commands/today.ts", "adapters/agy/install.ts"]) {
       const found = await findings("guild/process-door", path, code);
       assert.equal(found.length, 1, `${path}: ${name}: ${JSON.stringify(found)}`);
-      assert.match(found[0], /guild\/src\/runner-steps\.ts/);
+      assert.match(found[0], /guild\/src\/runner-steps\*\.ts/);
     }
   }
 });

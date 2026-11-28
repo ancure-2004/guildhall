@@ -27,7 +27,7 @@ export const DOORS = {
   },
   "process-door": {
     id: "guild/process-door",
-    doors: ["guild/src/runner-steps.ts", "guild/src/git-safe.ts"],
+    doors: ["guild/src/runner-steps*.ts", "guild/src/git-safe.ts"],
     allowed: [
       "guild/src/backlog.ts",
       "guild/src/copies.ts",

@@ -20,7 +20,7 @@ import { afterPoll, cloudCheckMs, cloudLimitMs, cloudPollMs, idle, looping, noPr
 import { originUrl, remoteBranchCommit, remoteHeads, repoOfOrigin } from "./cloud-origin.ts";
 import { buildPrompt } from "./cloud-prompt.ts";
 import { writeDoneRecord, writeProgressRecord, writeScreenRecord, writeStopRecord } from "./cloud-records.ts";
-import { COLOR_QUERY_REGEX, commandLines, lastNonEmptyLines, MATCH_WINDOW, stripAnsi, waitingForInput } from "./cloud-screen.ts";
+import { COLOR_QUERY_REGEX, commandLines, lastNonEmptyLines, MATCH_WINDOW, MAX_WELCOME_ANSWERS, stripAnsi, waitingForInput, welcomePages } from "./cloud-screen.ts";
 import { LOGIN_MISSING_EXIT, loginLine, tokenProblem } from "./login.ts";
 
 /** The value of a badge the Runner sets, or undefined when missing. */
@@ -122,6 +122,7 @@ async function main(): Promise<number> {
   let rawOutput = "";
   let lastStrippedLength = 0;
   let trustAnswered = false;
+  let welcomeAnswered = 0;
   let colorAnswered = false;
   let promptDoneOffset: number | undefined;
   let doneDetected = false;
@@ -157,6 +158,9 @@ async function main(): Promise<number> {
           colorAnswered = true;
           proc.write("\x1b]11;rgb:0000/0000/0000\x1b\\");
         }
+
+        const pages = Math.min(welcomePages(strippedWindow), MAX_WELCOME_ANSWERS);
+        for (; welcomeAnswered < pages; welcomeAnswered++) proc.write("\r");
 
         if (!trustAnswered && strippedWindow.includes("Do you trust the contents of this project?")) {
           trustAnswered = true;

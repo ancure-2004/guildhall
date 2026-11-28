@@ -32,5 +32,13 @@ export function lastNonEmptyLines(text: string, count = 3): string {
   return text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0).slice(-count).join(" / ");
 }
 
+/** How many first-run welcome pages agy has shown: `[Next]` pages whose footer says `enter Confirm` (FACTS [PR]); each waits for Enter. */
+export function welcomePages(stripped: string): number {
+  return stripped.includes("enter Confirm") ? stripped.split("[Next]").length - 1 : 0;
+}
+
+/** At most this many welcome pages are answered, so a page agy keeps showing cannot be answered for ever. */
+export const MAX_WELCOME_ANSWERS = 6;
+
 /** Match window for terminal screen checking: 64 KB. */
 export const MATCH_WINDOW = 64 * 1024;

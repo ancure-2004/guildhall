@@ -14,7 +14,11 @@ export type FrameOptions = { width: number; height: number; colour: boolean; clo
 
 /** The sections, each with its rows before the pane's height is taken into account. */
 function sections(d: BoardData): Section[] {
-  const running = d.running.map((r): Row => ({ text: r.id, tail: `${r.role}  att ${r.attempt}/${r.attempts}  turn ${r.turns}/${r.turnStop}`, colour: "yellow" }));
+  const tail = (r: BoardData["running"][number]) =>
+    r.where === "cloud"
+      ? `${r.role}  cloud ${r.attempt}/${r.attempts}  ${r.minutes ?? 0}/${r.minutesStop ?? 0}m  ${r.pushes ?? 0}↑${r.sinceLastPush === undefined ? "" : ` ${r.sinceLastPush}m`}`
+      : `${r.role}  att ${r.attempt}/${r.attempts}  turn ${r.turns}/${r.turnStop}`;
+  const running = d.running.map((r): Row => ({ text: r.id, tail: tail(r), colour: "yellow" }));
   const queue = d.queue.map((q, i): Row => ({ text: `${i + 1}. ${q.id} (${q.holding ? "verifying" : "waiting"})` }));
   const ready = d.ready.map((r): Row => ({ text: `✓ ${r.id}  ${r.pr}`, colour: "green" }));
   const blocked = d.blocked.map((b): Row => ({ text: `✗ ${b.id}  ${b.reason}`, colour: "red" }));
@@ -60,7 +64,7 @@ export function renderBoard(d: BoardData, o: FrameOptions): string[] {
     return head + "─".repeat(Math.max(0, o.width - columns(head) - columns(end))) + end;
   };
   const lines = [rule("╭", "guild board", o.clock, "╮")];
-  const slots = `slots ${d.runner.used}/${d.runner.slots}`;
+  const slots = `slots ${d.runner.used}/${d.runner.slots}  cloud ${d.runner.cloudUsed}/${d.runner.cloudSlots}`;
   const state = d.runner.live ? "● running" : "○ not running";
   const gap = " ".repeat(Math.max(1, inner - columns(`Runner ${state}`) - columns(slots)));
   lines.push(row({ text: `Runner ${state}${gap}${slots}`, colour: d.runner.live ? "green" : "dim" }));

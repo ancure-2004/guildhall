@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Command } from "./cli.ts";
 import { BacklogError, findItem } from "./backlog.ts";
 import { lastAttempt } from "./run-attempts.ts";
+import { isCloudTicket, peekCloud } from "./peek-cloud.ts";
 import { attemptDir, liveRunner } from "./runner-state.ts";
 
 const USAGE = "peek <ticket>";
@@ -87,7 +88,7 @@ async function follow(ticket: string, first: number): Promise<void> {
 }
 
 /**
- * `guild peek <ticket>`: checks the Ticket is in the Backlog, then prints its latest Attempt's worker.log and
+ * `guild peek <ticket>`: checks the Ticket is in the Backlog, then prints its latest Attempt's worker.log (a cloud Ticket's screen.txt) and
  * follows it while the Ticket runs. A Ticket not running prints its last log and exits 0; one with no Attempt is said so.
  */
 async function peek(args: string[]): Promise<number> {
@@ -100,6 +101,10 @@ async function peek(args: string[]): Promise<number> {
   if ("problem" in found) {
     console.error(`guild: ${found.problem}`);
     return 1;
+  }
+  if (isCloudTicket(ticket)) {
+    await peekCloud(ticket, () => isRunning(ticket));
+    return 0;
   }
   const attempt = lastAttempt(ticket);
   if (attempt === 0 && !isRunning(ticket)) {

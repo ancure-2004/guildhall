@@ -16,9 +16,14 @@ type Line = Record<string, unknown>;
 type Row = { name: string; s: Summary };
 
 /** The period's numbers for one group. Landed Tickets' turns and attempts come from their latest Ready line; the rates count Tickets, not lines. */
-type Summary = { landed: number; measured: number; turns: number; attempts: number; withEnd: number; blocked: number; mustFix: number };
+type Summary = { landed: number; measured: number; turns: number; attempts: number; withEnd: number; blocked: number; mustFix: number; byWhere: Record<Where, { landed: number; blocked: number }> };
 
-const EMPTY: Summary = { landed: 0, measured: 0, turns: 0, attempts: 0, withEnd: 0, blocked: 0, mustFix: 0 };
+/** Where a Ticket's Worker ran; outcome lines written before `where` existed count as local. */
+type Where = "local" | "cloud";
+
+const emptySummary = (): Summary => ({ landed: 0, measured: 0, turns: 0, attempts: 0, withEnd: 0, blocked: 0, mustFix: 0, byWhere: { local: { landed: 0, blocked: 0 }, cloud: { landed: 0, blocked: 0 } } });
+
+const whereOf = (o: Line | undefined): Where => (o !== undefined && str(o, "where") === "cloud" ? "cloud" : "local");
 
 function str(o: Line, key: string): string {
   const v = o[key];
@@ -62,12 +67,19 @@ function latestReady(lines: Line[]): Map<string, Line> {
   return ready;
 }
 
+/** Each Ticket's latest end line (ready, blocked or held) in the whole log: where a Landed Ticket ran (its Landed line has no `where`). */
+function latestEnds(lines: Line[]): Map<string, Line> {
+  const ends = new Map<string, Line>();
+  for (const o of lines) if (END_STATES.has(str(o, "state"))) ends.set(ticketKey(o), later(ends.get(ticketKey(o)), o));
+  return ends;
+}
+
 /**
  * The period's numbers for a group of its lines. A Ticket counts once: its latest end (ready, blocked or held) in the period
  * decides its Blocked state and its must-fix count; a Ticket whose latest end is held has no end and is not in the rates.
  */
-function summarise(lines: Line[], ready: Map<string, Line>): Summary {
-  const s = { ...EMPTY };
+function summarise(lines: Line[], ready: Map<string, Line>, ends: Map<string, Line>): Summary {
+  const s = emptySummary();
   const landed = new Set<string>();
   const latestEnd = new Map<string, Line>();
   for (const o of lines) {
@@ -77,6 +89,7 @@ function summarise(lines: Line[], ready: Map<string, Line>): Summary {
   }
   for (const key of landed) {
     s.landed++;
+    s.byWhere[whereOf(ends.get(key))].landed++;
     const r = ready.get(key);
     if (r !== undefined) {
       s.measured++;
@@ -88,7 +101,10 @@ function summarise(lines: Line[], ready: Map<string, Line>): Summary {
     const state = str(o, "state");
     if (state === STATE.held) continue;
     s.withEnd++;
-    if (state === STATE.blocked) s.blocked++;
+    if (state === STATE.blocked) {
+      s.blocked++;
+      s.byWhere[whereOf(o)].blocked++;
+    }
     s.mustFix += sumOf(o, "reviewMustFix");
   }
   return s;
@@ -99,6 +115,12 @@ function cells({ name, s }: Row): string[] {
   const avg = (sum: number): string => (s.measured === 0 ? "-" : (sum / s.measured).toFixed(1));
   const blocked = s.withEnd === 0 ? "-" : `${Math.round((100 * s.blocked) / s.withEnd)}% (${s.blocked}/${s.withEnd})`;
   return [name, String(s.landed), avg(s.turns), avg(s.attempts), blocked, String(s.mustFix)];
+}
+
+/** The line under a Project's row: its Landed and Blocked Tickets split by where they ran. */
+function whereLine({ s }: Row): string {
+  const part = (w: Where) => `${w} ${s.byWhere[w].landed} landed, ${s.byWhere[w].blocked} blocked`;
+  return `  where: ${part("local")} · ${part("cloud")}`;
 }
 
 /** Columns padded to their widest cell: the Project column left, the numbers right, two spaces between. */
@@ -118,11 +140,13 @@ export function statsReport(log: { outcomes: Line[]; malformed: number }, now: n
     if (period.length === 0) lines.push(`no outcomes in the ${label}`);
     else {
       const ready = latestReady(log.outcomes);
+      const ends = latestEnds(log.outcomes);
       const groups = [...Map.groupBy(period, (o) => str(o, "project"))];
       groups.sort(([a], [b]) => (a === "home" ? -1 : b === "home" ? 1 : a.localeCompare(b)));
-      const rows: Row[] = groups.map(([name, group]) => ({ name, s: summarise(group, ready) }));
-      const total: Row = { name: "Total", s: summarise(period, ready) };
-      lines.push(...table([["Project", "Landed", "Avg turns", "Avg attempts", "Blocked", "Must-fix"], ...[...rows, total].map(cells)]));
+      const rows: Row[] = groups.map(([name, group]) => ({ name, s: summarise(group, ready, ends) }));
+      const total: Row = { name: "Total", s: summarise(period, ready, ends) };
+      const printed = table([["Project", "Landed", "Avg turns", "Avg attempts", "Blocked", "Must-fix"], ...[...rows, total].map(cells)]);
+      lines.push(printed[0], ...rows.flatMap((r, i) => [printed[i + 1], whereLine(r)]), printed[printed.length - 1]);
       lines.push(REVERT_NOTE);
     }
   }

@@ -14,13 +14,26 @@ import { readTicket } from "./ticket.ts";
 import { readTurns } from "./turn-budget.ts";
 
 /** A Ticket a Worker is working on now. `role` is "?" when its Ticket file cannot be read. */
-export type RunningTicket = { id: string; role: string; attempt: number; attempts: number; turns: number; turnStop: number };
+export type RunningTicket = {
+  id: string;
+  role: string;
+  attempt: number;
+  attempts: number;
+  turns: number;
+  turnStop: number;
+  where: "local" | "cloud";
+  /** Cloud only: whole minutes since the Attempt started, the stop in minutes, pushes so far, and whole minutes since the last push (absent before one). */
+  minutes?: number;
+  minutesStop?: number;
+  pushes?: number;
+  sinceLastPush?: number;
+};
 
 /** One line of the Verifier queue: the Ticket holding the Verifier, or one waiting for it. */
 export type QueueEntry = { id: string; holding: boolean };
 
 export type BoardData = {
-  runner: { live: boolean; slots: number; used: number };
+  runner: { live: boolean; slots: number; used: number; cloudSlots: number; cloudUsed: number };
   running: RunningTicket[];
   queue: QueueEntry[];
   ready: Array<{ id: string; pr: string }>;
@@ -29,14 +42,34 @@ export type BoardData = {
   requests: { queued: number; foundToday: number; urgent: number };
 };
 
+/** Whole minutes from an ISO time to now (0 when it is not a time or lies ahead). */
+function minutesSince(at: unknown): number {
+  const then = typeof at === "string" ? Date.parse(at) : NaN;
+  return Number.isNaN(then) ? 0 : Math.max(0, Math.floor((Date.now() - then) / 60000));
+}
+
+/** A cloud Attempt's minutes and pushes from its `cloud-progress.json`; zero for both when it is missing or unreadable. */
+function cloudProgress(dir: string, minutesStop: number): Pick<RunningTicket, "minutes" | "minutesStop" | "pushes" | "sinceLastPush"> {
+  try {
+    const p: unknown = JSON.parse(readFileSync(join(dir, "cloud-progress.json"), "utf8"));
+    const { startedAt, pushes, lastPushAt } = p as { startedAt?: unknown; pushes?: unknown; lastPushAt?: unknown };
+    return { minutes: minutesSince(startedAt), minutesStop, pushes: typeof pushes === "number" ? pushes : 0, ...(typeof lastPushAt === "string" ? { sinceLastPush: minutesSince(lastPushAt) } : {}) };
+  } catch {
+    return { minutes: 0, minutesStop, pushes: 0 };
+  }
+}
+
 /** A Ticket in flight: its Role from the Ticket file its Backlog entry names, its Attempt and its turns. */
 function runningTicket(id: string, items: Item[]): RunningTicket {
   const config = readConfig();
-  const { attempts, turns } = typeof config === "string" ? DEFAULT_CONFIG : config;
+  const { attempts, turns, cloud } = typeof config === "string" ? DEFAULT_CONFIG : config;
   const body = items.find((it) => it.id === id)?.body ?? "";
   const header = body === "" ? "" : readTicket(resolve(HOME_ROOT, body));
   const attempt = Math.max(1, lastAttempt(id));
-  return { id, role: typeof header === "string" ? "?" : (header.role ?? "?"), attempt, attempts, turns: readTurns(join(stateDir(), "runs", id, `attempt-${attempt}`, "state")).used, turnStop: stopFor(turns.stop, 0) };
+  const dir = join(stateDir(), "runs", id, `attempt-${attempt}`);
+  const where = typeof header === "string" ? "local" : header.where;
+  const base = { id, role: typeof header === "string" ? "?" : (header.role ?? "?"), attempt, attempts, turns: readTurns(join(dir, "state")).used, turnStop: stopFor(turns.stop, 0), where };
+  return where === "cloud" ? { ...base, ...cloudProgress(dir, cloud.minutes) } : base;
 }
 
 /** Whether a Ticket's urgent FOUND item is the one this Request records (its last Attempt's log). */
@@ -72,9 +105,12 @@ export function gatherBoard(): BoardData {
   const queue: QueueEntry[] = [...(holder ? [{ id: holder.ticket, holding: true }] : []), ...waiting.map((id) => ({ id, holding: false }))];
   const readyToday = new Set(readOutcomes().filter((o) => o.state === "ready" && isToday(o.at)).map((o) => String(o.ticket)));
   const ticketItems = items.filter((it) => it.kind === "ticket");
+  const running = (live?.inFlight ?? []).map((id) => runningTicket(id, items));
+  const cloudUsed = running.filter((r) => r.where === "cloud").length;
+  const { workers, cloud } = typeof config === "string" ? DEFAULT_CONFIG : config;
   return {
-    runner: { live: live !== undefined, slots: (typeof config === "string" ? DEFAULT_CONFIG : config).workers, used: live?.inFlight.length ?? 0 },
-    running: (live?.inFlight ?? []).map((id) => runningTicket(id, items)),
+    runner: { live: live !== undefined, slots: workers, used: running.length - cloudUsed, cloudSlots: cloud.workers, cloudUsed },
+    running,
     queue,
     ready: ticketItems.filter((it) => it.state === "ready" && readyToday.has(it.id)).map((it) => ({ id: it.id, pr: prOf(it)?.replace(/^.*\/pull\//, "PR #") ?? it.reason })),
     blocked: ticketItems.filter((it) => it.state === "blocked").map((it) => ({ id: it.id, reason: it.reason.split("\n")[0] })),

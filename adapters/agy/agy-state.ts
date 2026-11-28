@@ -1,6 +1,7 @@
 /**
  * The throwaway agy state folder of one Worker (day-3 ticket 11; adapters/agy/FACTS.md [BW]): a copy of the parts of
- * ~/.gemini agy needs to start (config, and antigravity-cli's bin, settings.json and installation_id), bound writable
+ * ~/.gemini agy needs to start (config, and antigravity-cli's bin, settings.json, installation_id and jetski_state.pbtxt, which records
+ * the first-run welcome as done so an interactive Cloud Worker never shows it, FACTS [PR]), bound writable
  * at ~/.gemini inside the box, so the project file --new-project writes lands in the copy. The old conversations stay
  * out. The Guild login files (login.ts) are copied the same way into the Worker's own login copy. This module is the one
  * writer of those copies (eslint.config.js FILE_OWNERS).
@@ -11,7 +12,7 @@ import { LOGIN_SCOPE, LOGIN_TOKEN } from "./login.ts";
 
 /** What agy needs from ~/.gemini: the config folder and these antigravity-cli entries. */
 const CONFIG = "config";
-const CLI_ENTRIES = ["bin", "settings.json", "installation_id"];
+const CLI_ENTRIES = ["bin", "settings.json", "installation_id", "jetski_state.pbtxt"];
 
 /** Copy what agy needs from the user's ~/.gemini into `dir` (laid out as ~/.gemini); a missing source is skipped. */
 export function makeAgyState(userGemini: string, dir: string): void {

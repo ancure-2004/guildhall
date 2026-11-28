@@ -70,6 +70,7 @@ export function fixture(attempt = 1, extra: NodeJS.ProcessEnv = {}): Fixture {
   writeFileSync(join(gemini, "antigravity-cli/bin/helper"), "helper\n");
   writeFileSync(join(gemini, "antigravity-cli/settings.json"), "{}\n");
   writeFileSync(join(gemini, "antigravity-cli/installation_id"), "id\n");
+  writeFileSync(join(gemini, "antigravity-cli/jetski_state.pbtxt"), "post_onboarding: {}\n");
   writeFileSync(join(gemini, "antigravity-cli/conversations.db"), "old conversations stay out\n");
   const record = join(root, "record");
   mkdirSync(record, { recursive: true });

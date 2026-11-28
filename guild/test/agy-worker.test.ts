@@ -84,7 +84,7 @@ test("the throwaway copy is deleted afterwards, and the real ~/.gemini is untouc
   assert.deepEqual(readFileSync(join(f.home, ".gemini/antigravity-cli/conversations.db"), "utf8"), "old conversations stay out\n");
 });
 
-test("the copy holds only config, bin, settings.json and installation_id while agy runs", () => {
+test("the copy holds only config, bin, settings.json, installation_id and jetski_state.pbtxt (the welcome already done, FACTS [PR]) while agy runs", () => {
   const f = fixture();
   const seen = join(f.record, "copy-listing.txt");
   fakeProgram(f.bin, "agy", `cd "$FAKE_GEMINI_SRC" && find . -type f | sort > "${seen}"\necho done`);
@@ -94,6 +94,7 @@ test("the copy holds only config, bin, settings.json and installation_id while a
   assert.deepEqual(listing, [
     "./antigravity-cli/bin/helper",
     "./antigravity-cli/installation_id",
+    "./antigravity-cli/jetski_state.pbtxt",
     "./antigravity-cli/settings.json",
     "./config/projects/keep.json",
   ]);

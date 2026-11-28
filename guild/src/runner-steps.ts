@@ -170,14 +170,15 @@ export type Base = { commit: string; ref: string } | { error: string };
 
 /**
  * The commit a Ticket starts from (ticket 16), read in the Master's copy: when the Project has an `origin` remote, `origin` is
- * fetched first (fetch only, through git-safe.ts) and the base is `origin/main`; a fetch that fails Blocks the Ticket rather than
+ * fetched first (fetch only, through git-safe.ts, with the Home's login `gh auth git-credential` so a private repo works) and
+ * the base is `origin/main`; a fetch that fails Blocks the Ticket rather than
  * start it from a stale main. Without an `origin` remote, or without an `origin/main`, the base is the local `main`.
  */
 export async function baseOf(projectDir: string): Promise<Base> {
   const trusted = trustedGitDir(projectDir);
   const origin = await git(projectDir, ["config", "--get", "remote.origin.url"]);
   if (origin !== undefined && origin !== "") {
-    const fetched = await gitIn(projectDir, trusted, ["fetch", "--quiet", "--no-tags", "origin"], { timeoutMs: FETCH_TIMEOUT_MS });
+    const fetched = await gitIn(projectDir, trusted, ["-c", "credential.helper=!gh auth git-credential", "fetch", "--quiet", "--no-tags", "origin"], { timeoutMs: FETCH_TIMEOUT_MS });
     if (fetched.status !== 0 || fetched.error !== undefined) return { error: `could not fetch origin in ${projectDir}: ${reasonTail(fetched.output || howItEnded(fetched))}` };
   }
   for (const ref of origin !== undefined && origin !== "" ? ["refs/remotes/origin/main", "refs/heads/main"] : ["refs/heads/main"]) {

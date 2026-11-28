@@ -88,6 +88,8 @@ export type BodyInput = {
   /** The Ticket's title and its "What to fix" lines: the plain "why and what" the Summary opens with. */
   about: { title: string; what: string };
   prSummary: string;
+  /** The number of the Ticket's Issue (delivery-issue.ts), which the PR closes; undefined when it has none. */
+  issue?: number;
   redOnBase: boolean;
   seamTests: string[];
   verifierExit: number | undefined;
@@ -151,6 +153,7 @@ export function prBody(i: BodyInput): string {
     "",
     i.prSummary.trim() === "" ? "The Builder wrote no PR summary." : slot(i.prSummary, i.strip),
     "",
+    ...(i.issue === undefined ? [] : [`Closes #${i.issue}.`, ""]),
     "## Evidence",
     "",
     ...evidenceLines(i),

@@ -1,5 +1,6 @@
 /**
- * Tickets in the Backlog: `guild ticket add <file>` queues one (its header checked), and
+ * Tickets in the Backlog: `guild ticket add <file>` queues one (its header checked; for a Project with an `origin`, its Issue is
+ * written first, delivery-issue.ts), and
  * the Runner's Ticket states: queued, in flight, held, blocked (BLOCKED_HOLD).
  * Only `guild` changes a Ticket's state; the Gate and the Runner decide each one.
  */
@@ -13,6 +14,8 @@ import { issueFor } from "./issue-body.ts";
 import { hitLines, holdsWord, noListWarning, privateMatchers } from "./private-words.ts";
 import { checkTicketFile } from "./ticket.ts";
 import { closeTicket } from "./ticket-close.ts";
+import { createIssue } from "./delivery-issue.ts";
+import { projectsDir } from "./copies.ts";
 
 export function queuedTickets(): Item[] {
   return listItems().filter((it) => it.kind === "ticket" && it.state === "queued");
@@ -43,6 +46,18 @@ function ticketFileRef(path: string): string {
   return rel.startsWith("..") || isAbsolute(rel) ? path : rel;
 }
 
+/** Why the Issue cannot be shown or written (a private word in it, named by place, never by the word), or undefined. Warns when there is no list. */
+function privateProblem(issue: { title: string; body: string }): string | undefined {
+  const matchers = privateMatchers();
+  if (matchers === undefined) {
+    console.error(noListWarning());
+    return undefined;
+  }
+  if (holdsWord(matchers, issue.title)) return "a private word is in the Issue (title)";
+  const hits = hitLines(matchers, issue.body);
+  return hits.length > 0 ? `a private word is in the Issue (body line ${hits[0]})` : undefined;
+}
+
 /** `guild ticket issue <file>`: check the Ticket file, check private words, then print the GitHub Issue. */
 function printTicketIssue(args: string[]): number {
   const usage = "usage: guild ticket issue <file>";
@@ -58,30 +73,14 @@ function printTicketIssue(args: string[]): number {
   if (typeof header === "string") return refuse(header);
 
   const issue = issueFor(path);
-  const matchers = privateMatchers();
-  if (matchers === undefined) {
-    console.log(`${issue.title}\n\n${issue.body}`);
-    console.error(noListWarning());
-    return 0;
-  }
-
-  if (holdsWord(matchers, issue.title)) {
-    console.error("guild ticket issue: a private word is in the Issue (title)");
-    return 1;
-  }
-
-  const hits = hitLines(matchers, issue.body);
-  if (hits.length > 0) {
-    console.error(`guild ticket issue: a private word is in the Issue (body line ${hits[0]})`);
-    return 1;
-  }
-
+  const problem = privateProblem(issue);
+  if (problem !== undefined) return refuse(problem);
   console.log(`${issue.title}\n\n${issue.body}`);
   return 0;
 }
 
-/** `guild ticket add <file>`: check the Ticket file, then add its Backlog entry, queued. */
-function addTicket(args: string[]): number {
+/** `guild ticket add <file>`: check the Ticket file, write its Issue (a Project with an `origin`), then add its Backlog entry, queued. */
+async function addTicket(args: string[]): Promise<number> {
   const usage = `usage: guild ticket add <file>`;
   const refuse = (reason: string) => {
     console.error(`guild ticket add: ${reason}`);
@@ -101,17 +100,31 @@ function addTicket(args: string[]): number {
   try {
     const existing = listItems().find((it) => it.id === id || it.body === body);
     if (existing) return refuse(`already added as Ticket ${existing.id}: ${body}`);
+  } catch (e) {
+    if (e instanceof BacklogError) return refuse(e.message);
+    throw e;
+  }
+  const issue = issueFor(path);
+  const problem = privateProblem(issue);
+  if (problem !== undefined) return refuse(problem);
+  const written = await createIssue(join(projectsDir(), header.project), id, issue.title, issue.body);
+  if ("error" in written) return refuse(`could not create the Ticket's Issue: ${written.error}`);
+  try {
     tasksAxi(["add", id, header.title, "--kind", "ticket", "--repo", header.project, "--body", body]);
   } catch (e) {
     if (e instanceof BacklogError) return refuse(e.message);
     throw e;
   }
-  console.log(`Added Ticket ${id} for ${header.project} (queued).`);
+  console.log(`Added Ticket ${id} for ${header.project} (queued)${"number" in written ? `, Issue #${written.number}` : ""}.`);
   return 0;
 }
 
-function ticket(args: string[]): number {
-  if (args[0] === "add") return addTicket(args.slice(1));
+/** `guild ticket`: add (async: it may write the Issue), or issue and close, guarded against Backlog errors. */
+function ticket(args: string[]): Promise<number> | number {
+  return args[0] === "add" ? addTicket(args.slice(1)) : guarded(otherTicket)(args);
+}
+
+function otherTicket(args: string[]): number {
   if (args[0] === "issue") return printTicketIssue(args.slice(1));
   if (args[0] === "close") return closeTicket(args.slice(1));
   console.error(`guild ticket: usage: guild ${TICKET_USAGE}`);
@@ -122,5 +135,5 @@ export const ticketCommand: Command = {
   name: "ticket",
   usage: TICKET_USAGE,
   summary: "Queue a Ticket from its file in state/tickets/<project>/, print its Issue, or close one",
-  run: guarded(ticket),
+  run: ticket,
 };

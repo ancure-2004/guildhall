@@ -15,10 +15,10 @@ export function withDelivery(t: Run): { bare: string; log: string } {
   return { bare: withOrigin(t), log };
 }
 
-/** Every call the stub `gh` recorded, in order. */
+/** Every delivery call the stub `gh` recorded, in order: the Ticket's Issue, written by `guild ticket add` before any run, is left out. */
 export function ghCalls(log: string): GhCall[] {
   if (!existsSync(log)) return [];
-  return readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as GhCall);
+  return readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as GhCall).filter((c) => !(c.argv[0] === "issue" && c.argv[1] === "create"));
 }
 
 /** The recorded `pr create` calls. */

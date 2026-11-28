@@ -40,7 +40,7 @@ function badge(name: string): string | undefined {
 }
 
 /** What a commit Attempt's Worker is told, and nothing more (the Runner sets GUILD_COMMIT_ATTEMPT after a hard stop). */
-const COMMIT_PROMPT = `Your previous Attempt hit the turn limit. Your work is in this copy but may not be committed. Run git status; commit everything that belongs to the Ticket with a clear message (git add -A && git commit -m "..."); run the Ticket's Seam test once; then finish. Do not start new work.`;
+const COMMIT_PROMPT = `Your previous Attempt hit the turn limit. Your work is in this copy but may not be committed. Run git status; commit everything that belongs to the Ticket with a clear message (git add -A && git commit -m "..."); run the Ticket's Seam test once; then finish. Do not start new work. In your final message, name files by their path from the repo root, never as file:// links or absolute paths.`;
 
 /** The prompt: the Ticket, its Playbook, the Ticket's copy, and on a later Attempt the Gate report to read first. */
 function promptFor(role: string, ticket: string, ticketFile: string, playbook: string, copy: string, attempt: number): string {

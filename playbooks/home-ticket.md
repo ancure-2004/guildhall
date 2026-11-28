@@ -14,4 +14,4 @@ Steps marked **Enforced** are checked by the Gate or a Rail, so skipping them fa
 8. **Enforced (Gate):** each new Seam test fails on the base commit and passes on your branch; no lint suppressions.
 9. Keep the diff to the acceptance criteria. Change a statement in `guild/README.md` in the same diff as the behaviour it describes; note any `AGENTS.md` change it needs for the Chief (`AGENTS.md` is not yours).
 
-**Final message:** what you built and why this shape, then a `PR summary` section (a diff sketch, call tree or file tree) and a `FOUND (not fixed)` section.
+**Final message:** what you built and why this shape, then a `PR summary` section (a diff sketch, call tree or file tree) and a `FOUND (not fixed)` section. Name files by their path from the repo root (`guild/src/x.ts`), never as file:// links or absolute paths.

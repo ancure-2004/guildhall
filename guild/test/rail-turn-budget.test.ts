@@ -43,7 +43,7 @@ function warningOf(answer: Answer): string | undefined {
   return answer.injectSteps[0].systemMessage?.systemMessage;
 }
 
-const WARNING = "You have used 3 of 5 turns. Finish now, or stop and end Blocked naming what is left.";
+const WARNING = 'You have used 3 of 5 turns. Commit your work now (git add -A && git commit -m "<what it does>"), then finish, or end Blocked naming what is left. Work left uncommitted cannot be delivered.';
 const SPENT = "turn budget spent (5 of 5): stop now and say what is left; this Ticket is too big and will be split";
 
 test("the warning arrives once, at turns.warn, through post-invocation", async () => {

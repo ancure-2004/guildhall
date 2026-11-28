@@ -68,7 +68,7 @@ test("a last Attempt that hit the hard stop and failed the Gate is Blocked too b
   const lines = outcomes(t);
   assert.equal(lines[0].state, "blocked");
   assert.equal(lines[0].attempts, 3);
-  assert.deepEqual((lines[0].perAttempt as Entry[]).map((e) => e.hardStop), [true, true, true]);
+  assert.deepEqual((lines[0].perAttempt as Entry[]).map((e) => e.hardStop), [true, undefined, true], "Attempt 2 is the commit Attempt: 7 turns, within its 15");
 });
 
 test("a last-Attempt Gate failure without the hard stop keeps the ordinary reason", async () => {

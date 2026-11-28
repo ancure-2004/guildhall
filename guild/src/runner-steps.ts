@@ -15,12 +15,13 @@ import { reachableWithoutLinks } from "./regular-file.ts";
 import { safeGitCommand, trustedGitDir } from "./git-safe.ts";
 import { newHome, type StepHomes } from "./runner-home.ts";
 import { retryOnNetworkError } from "./runner-steps-retry.ts";
+import { quietWatch, setupQuietMs, SETUP_NETWORK_ENV } from "./runner-steps-quiet.ts";
 import { bwrapBinary, BWRAP_MISSING, boxedCommand, projectBinds } from "./sandbox.ts";
 import { interrupted, stopGroup, trackGroup, untrackGroup } from "./process-group.ts";
 import { stateDir } from "./state.ts";
 
 /** What a program did: its exit status (or the signal that ended it), its output (stdout, then stderr), and why it could not start. */
-export type Exec = { status: number | null; signal: string | null; output: string; error?: string; timedOut?: number };
+export type Exec = { status: number | null; signal: string | null; output: string; error?: string; timedOut?: number; quiet?: number };
 
 /** How long one Gate step that runs Project code may run before its process group is stopped: 30 minutes. */
 export const GATE_STEP_TIMEOUT_MS = 30 * 60_000;
@@ -40,6 +41,8 @@ export function gateStepTimeoutMs(): number {
 export type ExecOptions = {
   detached?: boolean;
   timeoutMs?: number;
+  /** Stop the group when the program prints nothing new for this long (the result then has `quiet`); implies a group. */
+  quietMs?: number;
   log?: (text: string) => void;
   onSpawn?: (child: ChildProcess) => void;
   /** Stop the group when the program's own process exits, so what it left running ends too (the pipes then close). */
@@ -65,7 +68,7 @@ const keepTail = (kept: string, piece: string): string => {
  */
 export function exec(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, opts: ExecOptions = {}): Promise<Exec> {
   return new Promise((done) => {
-    const group = opts.detached === true || opts.timeoutMs !== undefined;
+    const group = opts.detached === true || opts.timeoutMs !== undefined || opts.quietMs !== undefined;
     if (group && interrupted()) {
       done({ status: null, signal: null, output: "", error: "guild run was interrupted" });
       return;
@@ -83,25 +86,25 @@ export function exec(file: string, args: string[], cwd: string, env: NodeJS.Proc
     let stdout = "";
     let stderr = "";
     let fired = false;
-    const timer = opts.timeoutMs === undefined ? undefined : setTimeout(() => {
-      fired = true;
-      if (child.pid !== undefined) void stopGroup(child.pid);
-    }, opts.timeoutMs);
+    const stopChild = () => { if (child.pid !== undefined) void stopGroup(child.pid); };
+    const timer = opts.timeoutMs === undefined ? undefined : setTimeout(() => { fired = true; stopChild(); }, opts.timeoutMs);
+    const watch = quietWatch(opts.quietMs, stopChild);
     /** The group stop started when the leader exits (stopGroupOnExit): the result waits for it, so nothing it left is still running. */
     let stopped: Promise<void> | undefined;
     const finish = (result: Exec) => {
       clearTimeout(timer);
+      watch.clear();
       if (group) untrackGroup(child);
-      const out = fired && opts.timeoutMs !== undefined ? { ...result, timedOut: opts.timeoutMs } : result;
+      const out = { ...result, ...(fired && opts.timeoutMs !== undefined ? { timedOut: opts.timeoutMs } : {}), ...watch.result() };
       if (stopped === undefined) done(out);
       else void stopped.then(() => done(out));
     };
     child.stdout?.setEncoding("utf8").on("data", (d: string) => {
-      stdout = keepTail(stdout, d);
+      stdout = keepTail(stdout, d); watch.poke();
       opts.log?.(d);
     });
     child.stderr?.setEncoding("utf8").on("data", (d: string) => {
-      stderr = keepTail(stderr, d);
+      stderr = keepTail(stderr, d); watch.poke();
       opts.log?.(d);
     });
     child.on("exit", () => {
@@ -126,6 +129,7 @@ const span = (ms: number): string => (ms % 60_000 === 0 ? `${ms / 60_000} min` :
 /** One line for a failed program: "exit 3", "signal SIGKILL", "timed out after 30 min", or why it could not start. */
 export function howItEnded(e: Exec): string {
   if (e.timedOut !== undefined) return `timed out after ${span(e.timedOut)}`;
+  if (e.quiet !== undefined) return `printed nothing for ${span(e.quiet)} (stopped)`;
   if (e.error !== undefined) return e.error;
   return e.status !== null ? `exit ${e.status}` : `signal ${e.signal ?? "unknown"}`;
 }
@@ -269,8 +273,8 @@ function ownSetup(copy: string): "absent" | "refused" | "present" {
  */
 export async function runBoxedSetup(argv: string[], label: string, copy: string, homes: StepHomes): Promise<string | undefined> {
   if (bwrapBinary() === undefined) return BWRAP_MISSING;
-  const boxed = boxedCommand(argv, projectBinds(copy), copy, inheritedEnv(), { home: newHome(homes), cache: homes.cache });
-  const e = await exec(boxed.file, boxed.args, copy, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs(), stopGroupOnExit: true });
+  const boxed = boxedCommand(argv, projectBinds(copy), copy, { ...inheritedEnv(), ...SETUP_NETWORK_ENV }, { home: newHome(homes), cache: homes.cache });
+  const e = await exec(boxed.file, boxed.args, copy, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs(), quietMs: setupQuietMs(), stopGroupOnExit: true });
   if (e.status === 0 && e.error === undefined) return undefined;
   return `${label}${howItEnded(e)}: ${reasonTail(e.output)}`;
 }

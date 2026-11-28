@@ -64,6 +64,16 @@ test("Attempt 2's prompt names the Gate report, and Attempt 1's does not", () =>
   assert.equal(envOf(second, "agy").GUILD_GATE_REPORT, report);
 });
 
+test("a commit Attempt's prompt says only to commit the work and finish", () => {
+  const f = fixture(2, { GUILD_ATTEMPT: "2", GUILD_COMMIT_ATTEMPT: "1" });
+  const r = runWorker(f);
+  assert.equal(r.status, 0, r.stderr);
+  const prompt = agyArgs(f).at(-1) ?? "";
+  assert.ok(prompt.includes(PROMPT_TAIL), prompt);
+  assert.match(prompt, /Your previous Attempt hit the turn limit\. Your work is in this copy but may not be committed\. Run git status; commit everything that belongs to the Ticket with a clear message \(git add -A && git commit -m "\.\.\."\); run the Ticket's Seam test once; then finish\. Do not start new work\./);
+  assert.doesNotMatch(prompt, /FOUND/);
+});
+
 test("the throwaway copy is deleted afterwards, and the real ~/.gemini is untouched", () => {
   const f = fixture();
   const before = readFileSync(join(f.home, ".gemini/config/projects/keep.json"), "utf8");

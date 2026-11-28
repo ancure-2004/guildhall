@@ -84,7 +84,7 @@ export function takeWarning(dir: string): string | undefined {
     if ((err as NodeJS.ErrnoException).code === "EEXIST") return undefined;
     throw err;
   }
-  return `You have used ${config.turns.warn} of ${stopNow(config)} turns. Finish now, or stop and end Blocked naming what is left.`;
+  return `You have used ${config.turns.warn} of ${stopNow(config)} turns. Commit your work now (git add -A && git commit -m "<what it does>"), then finish, or end Blocked naming what is left. Work left uncommitted cannot be delivered.`;
 }
 
 /** Whether a Worker's state folder holds the turn-stop marker: the Worker was denied past the hard stop. */

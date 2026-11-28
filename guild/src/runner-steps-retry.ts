@@ -5,7 +5,7 @@
 import { interrupted } from "./process-group.ts";
 
 /** What npm and pip print when the network fails, matched against the failure's reason (its last output lines). */
-const NETWORK_ERROR = /npm error network|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|Could not find a version that satisfies the requirement|Connection reset by peer|connection broken/i;
+const NETWORK_ERROR = /npm error network|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|Could not find a version that satisfies the requirement|Connection reset by peer|connection broken|printed nothing for/i;
 
 /** How long to wait before the retry: 30 s, or GUILD_SETUP_RETRY_MS (tests only) when it is a number of milliseconds. */
 export function setupRetryMs(): number {

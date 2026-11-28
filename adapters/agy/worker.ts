@@ -39,12 +39,18 @@ function badge(name: string): string | undefined {
   return value;
 }
 
+/** What a commit Attempt's Worker is told, and nothing more (the Runner sets GUILD_COMMIT_ATTEMPT after a hard stop). */
+const COMMIT_PROMPT = `Your previous Attempt hit the turn limit. Your work is in this copy but may not be committed. Run git status; commit everything that belongs to the Ticket with a clear message (git add -A && git commit -m "..."); run the Ticket's Seam test once; then finish. Do not start new work.`;
+
 /** The prompt: the Ticket, its Playbook, the Ticket's copy, and on a later Attempt the Gate report to read first. */
 function promptFor(role: string, ticket: string, ticketFile: string, playbook: string, copy: string, attempt: number): string {
   const lines = [
     `you are the ${role} Worker for Ticket ${ticket}; read the Ticket at ${ticketFile} and follow the Playbook at ${join(HOME_ROOT, "playbooks", `${playbook}.md`)}.`,
     `You work only in ${copy} and commit your work there. When done, end with your FOUND (not fixed) section.`,
   ];
+  if (process.env.GUILD_COMMIT_ATTEMPT === "1") {
+    return `you are the ${role} Worker for Ticket ${ticket}; the Ticket is at ${ticketFile}. You work only in ${copy}. ${COMMIT_PROMPT}`;
+  }
   if (attempt > 1 && process.env.GUILD_GATE_REPORT) {
     lines.push(`This is Attempt ${attempt}. The Gate refused the last Attempt; read its Gate report first: ${process.env.GUILD_GATE_REPORT}`);
   }

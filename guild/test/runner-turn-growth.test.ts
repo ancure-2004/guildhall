@@ -21,7 +21,7 @@ function stopsSeen(dir: string, attempts: number): string[] {
   return Array.from({ length: attempts }, (_, i) => String((JSON.parse(readFileSync(join(dir, `H-02.attempt-${i + 1}.json`), "utf8")) as Record<string, string>).GUILD_TURN_STOP));
 }
 
-test("the budget moves to the next entry after a hard stop with progress, and stays at the last", async () => {
+test("the budget moves to the next entry after a hard stop with progress; the commit Attempt in between does not move it", async () => {
   const t = setup();
   await queue(t);
   config(t.env, JSON.stringify({ turns: { warn: 3, stop: [5, 6, 7] } }));
@@ -32,8 +32,8 @@ test("the budget moves to the next entry after a hard stop with progress, and st
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.deepEqual(stopsSeen(t.env.STUB_ENV_DIR, 3), ["5", "6", "7"]);
-  assert.match(r.stdout, /H-02: blocked - too big, split it: the Worker hit the 7-turn hard stop/);
+  assert.deepEqual(stopsSeen(t.env.STUB_ENV_DIR, 3), ["5", "15", "6"], "Attempt 2 is the commit Attempt (15 turns); the budget moved to 6 after Attempt 1");
+  assert.match(r.stdout, /H-02: blocked - too big, split it: the Worker hit the 6-turn hard stop/);
 });
 
 test("a hard stop with no change to the files keeps the same entry", async () => {
@@ -47,7 +47,7 @@ test("a hard stop with no change to the files keeps the same entry", async () =>
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.deepEqual(stopsSeen(t.env.STUB_ENV_DIR, 3), ["5", "5", "5"]);
+  assert.deepEqual(stopsSeen(t.env.STUB_ENV_DIR, 3), ["5", "15", "5"]);
 });
 
 test("a Gate failure without a hard stop keeps the same entry, however much the Worker changed", async () => {
@@ -76,7 +76,7 @@ test("a single number still works: the same stop for every Attempt", async () =>
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.deepEqual(stopsSeen(t.env.STUB_ENV_DIR, 3), ["5", "5", "5"]);
+  assert.deepEqual(stopsSeen(t.env.STUB_ENV_DIR, 3), ["5", "15", "5"]);
 });
 
 test("guild config shows a list, and refuses a malformed one in one line", async () => {

@@ -34,7 +34,7 @@ import { readTicket, type TicketHeader } from "./ticket.ts";
 import { configFile } from "./config.ts";
 import { projectsDir } from "./copies.ts";
 import { readTurns } from "./turn-budget.ts";
-import { afterWorker, beforeWorker, newStopPlan, stopOf, tooBigReason } from "./runner-hard-stop.ts";
+import { afterWorker, beginAttempt, beforeWorker, newStopPlan, stopOf, tooBigReason, turnEnv } from "./runner-hard-stop.ts";
 import { fileFound, foundContext, tallyEnd, type FoundContext, type RunTally } from "./found.ts";
 import { handOver } from "./runner-deliver.ts";
 import { newReview, reviewAttempt, writeMustFix, type ReviewLog, type ReviewState } from "./runner-review.ts";
@@ -111,7 +111,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
   const perAttempt: AttemptRecord[] = [];
   const plan = newStopPlan();
   for (let attempt = 1; ; attempt++) {
-    say(`attempt ${attempt} of ${options.attempts}`);
+    say(beginAttempt(plan, failure !== undefined, attempt, options.attempts));
     const servers = await baseServers(projectDir, base);
     const lint = await baseLint(projectDir, base);
     if (lint.error !== undefined) return blocked(lint.error, verifierExits, attempt - 1, turns, perAttempt);
@@ -132,7 +132,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
       GUILD_RECORDS: dir,
       GUILD_ATTEMPT: String(attempt),
       GUILD_CONFIG: configFile(),
-      GUILD_TURN_STOP: String(stopOf(plan)),
+      ...turnEnv(plan),
       GUILD_LOGIN_DIR: loginDir(),
     };
     if (servers.env !== undefined) env.GUILD_SERVERS = servers.env;

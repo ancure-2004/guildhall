@@ -13,11 +13,21 @@ import type { Door } from "./review-output.ts";
 export const TICKET_ROLES = ["builder", "check-maker", "verifier-keeper", "home-builder"] as const;
 export type TicketRole = (typeof TICKET_ROLES)[number];
 
+export const TICKET_WHOS = ["worker", "chief"] as const;
+export type TicketWho = (typeof TICKET_WHOS)[number];
+
+export const TICKET_KINDS = ["build", "tests", "docs", "refactor", "parent"] as const;
+export type TicketKind = (typeof TICKET_KINDS)[number];
+
 export type TicketHeader = {
   project: string;
-  role: TicketRole;
-  playbook: string;
-  model: string;
+  who: TicketWho;
+  kind: TicketKind;
+  parent?: string;
+  children?: string[];
+  role?: TicketRole;
+  playbook?: string;
+  model?: string;
   redOnBase: boolean;
   /** How hard a merge is to take back: `one-way` (a migration, a deletion, a published change) or `two-way`; the Reviewer may only make it stricter. */
   door: Door;
@@ -33,12 +43,28 @@ export type TicketHeader = {
   title: string;
 };
 
-const SCALAR_FIELDS = ["project", "role", "playbook", "model", "door", "red-on-base"] as const;
-/** Fields a Ticket may leave out. */
-const OPTIONAL_FIELDS = ["visual", "continues"] as const;
+const ALL_SCALAR_FIELDS = [
+  "project",
+  "role",
+  "playbook",
+  "model",
+  "door",
+  "red-on-base",
+  "who",
+  "kind",
+  "parent",
+  "visual",
+  "continues",
+] as const;
+
 /** A Project name, as the Backlog tags items. */
 export const PROJECT_NAME = /^[a-z0-9][a-z0-9._-]*$/;
 const PLAYBOOK_NAME = /^[a-z0-9][a-z0-9-]*$/;
+
+/** Whether an id is a valid Ticket id: letters, digits, `.`, `-`, no `..`. */
+export function isValidTicketId(id: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9.-]*$/.test(id) && !id.includes("..");
+}
 
 /** Read a Ticket file's header: the parsed header, or the reason it is refused (one line, naming the field). */
 export function readTicket(file: string): TicketHeader | string {
@@ -56,12 +82,13 @@ export function readTicket(file: string): TicketHeader | string {
   const scalars = new Map<string, string>();
   let seamTests: string[] | undefined;
   let touches: string[] | undefined;
+  let children: string[] | undefined;
   let current: string[] | undefined;
   for (const line of lines.slice(1, end)) {
     if (line.trim() === "") continue;
     const item = line.match(/^ {2}-(?: (.*))?$/);
     if (item) {
-      if (!current) return `unexpected list item (only seam-tests and touches take a list): ${line.trim()}`;
+      if (!current) return `unexpected list item (only seam-tests, touches and children take a list): ${line.trim()}`;
       current.push((item[1] ?? "").trim());
       continue;
     }
@@ -83,30 +110,75 @@ export function readTicket(file: string): TicketHeader | string {
       current = touches;
       continue;
     }
+    if (key === "children") {
+      if (value !== "") return "children: must be a list, one `  - <id>` line per child Ticket";
+      if (children) return "children: given twice";
+      children = [];
+      current = children;
+      continue;
+    }
     current = undefined;
-    if (!(SCALAR_FIELDS as readonly string[]).includes(key) && !(OPTIONAL_FIELDS as readonly string[]).includes(key)) return `unknown field: ${key}`;
+    if (!(ALL_SCALAR_FIELDS as readonly string[]).includes(key)) return `unknown field: ${key}`;
     if (scalars.has(key)) return `duplicate field: ${key}`;
     if (value === "") return `${key}: must not be empty`;
     scalars.set(key, value);
   }
 
-  for (const key of SCALAR_FIELDS) {
-    if (!scalars.has(key)) return `missing field: ${key}`;
-  }
+  if (!scalars.has("project")) return "missing field: project";
+  if (!scalars.has("door")) return "missing field: door";
+
   const project = scalars.get("project") ?? "";
   if (!PROJECT_NAME.test(project)) return `project: not a Project name: ${project}`;
-  const role = scalars.get("role") ?? "";
-  if (!(TICKET_ROLES as readonly string[]).includes(role)) {
+  const door = scalars.get("door");
+  if (door !== "one-way" && door !== "two-way") return `door: must be one-way or two-way, not ${door}`;
+
+  const who = scalars.get("who") ?? "worker";
+  if (!(TICKET_WHOS as readonly string[]).includes(who)) {
+    return `who: must be ${TICKET_WHOS.join(", ")}, not ${who}`;
+  }
+
+  const kind = scalars.get("kind") ?? "build";
+  if (!(TICKET_KINDS as readonly string[]).includes(kind)) {
+    return `kind: must be ${TICKET_KINDS.join(", ")}, not ${kind}`;
+  }
+
+  const parent = scalars.get("parent");
+  if (parent !== undefined && !isValidTicketId(parent)) return `parent: not a Ticket id: ${parent}`;
+
+  if (children !== undefined) {
+    const badChild = children.find((c) => !isValidTicketId(c));
+    if (badChild !== undefined) return `children: not a Ticket id: ${badChild === "" ? "(empty entry)" : badChild}`;
+  }
+
+  if (kind === "parent") {
+    if (children === undefined || children.length === 0) return "children: required on a Parent Ticket";
+    if (parent !== undefined) return "parent: not allowed on a Parent Ticket";
+    if (seamTests !== undefined) return "seam-tests: not allowed on a Parent Ticket";
+    if (touches !== undefined) return "touches: not allowed on a Parent Ticket";
+  } else {
+    if (children !== undefined) return `children: not allowed on a ${kind} Ticket`;
+  }
+
+  const isWorker = who === "worker" && kind !== "parent";
+  if (isWorker) {
+    for (const key of ["role", "playbook", "model", "red-on-base"]) {
+      if (!scalars.has(key)) return `missing field: ${key}`;
+    }
+  }
+
+  const role = scalars.get("role");
+  if (role !== undefined && !(TICKET_ROLES as readonly string[]).includes(role)) {
     return `role: must be ${TICKET_ROLES.join(", ")}, not ${role}`;
   }
-  const playbook = scalars.get("playbook") ?? "";
-  if (!PLAYBOOK_NAME.test(playbook) || !existsSync(join(HOME_ROOT, "playbooks", `${playbook}.md`))) {
+  const playbook = scalars.get("playbook");
+  if (playbook !== undefined && (!PLAYBOOK_NAME.test(playbook) || !existsSync(join(HOME_ROOT, "playbooks", `${playbook}.md`)))) {
     return `playbook: no playbooks/${playbook}.md in the Home`;
   }
   const redOnBase = scalars.get("red-on-base");
-  if (redOnBase !== "yes" && redOnBase !== "no") return `red-on-base: must be yes or no, not ${redOnBase}`;
-  const door = scalars.get("door");
-  if (door !== "one-way" && door !== "two-way") return `door: must be one-way or two-way, not ${door}`;
+  if (redOnBase !== undefined && redOnBase !== "yes" && redOnBase !== "no") {
+    return `red-on-base: must be yes or no, not ${redOnBase}`;
+  }
+
   const visual = scalars.get("visual") ?? "no";
   if (visual !== "yes" && visual !== "no") return `visual: must be yes or no, not ${visual}`;
   const continues = scalars.get("continues");
@@ -123,9 +195,13 @@ export function readTicket(file: string): TicketHeader | string {
 
   return {
     project,
-    role: role as TicketRole,
-    playbook,
-    model: scalars.get("model") ?? "",
+    who: who as TicketWho,
+    kind: kind as TicketKind,
+    ...(parent === undefined ? {} : { parent }),
+    ...(children === undefined ? {} : { children }),
+    ...(role === undefined ? {} : { role: role as TicketRole }),
+    ...(playbook === undefined ? {} : { playbook }),
+    ...(scalars.has("model") ? { model: scalars.get("model") } : {}),
     redOnBase: redOnBase === "yes",
     door,
     visual: visual === "yes",

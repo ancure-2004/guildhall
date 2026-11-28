@@ -101,7 +101,7 @@ export function issueFor(ticketFile: string): { title: string; body: string } {
   const pattern = findSection(sections, "Follow the pattern in");
   if (pattern) out.push(`## Follow the pattern in\n${pattern}`);
 
-  out.push(`## Files\n${filesContent(header.role)}`);
+  out.push(`## Files\n${filesContent(header.role ?? "")}`);
 
   const outOfScope = findSection(sections, "Out of scope");
   if (outOfScope) out.push(`## Out of scope\n${outOfScope}`);

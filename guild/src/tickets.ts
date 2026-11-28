@@ -12,7 +12,7 @@ import { stateDir } from "./state.ts";
 import { readyParent } from "./follow-up.ts";
 import { issueFor } from "./issue-body.ts";
 import { hitLines, holdsWord, noListWarning, privateMatchers } from "./private-words.ts";
-import { checkTicketFile } from "./ticket.ts";
+import { checkTicketFile, readTicket } from "./ticket.ts";
 import { closeTicket } from "./ticket-close.ts";
 import { createIssue } from "./delivery-issue.ts";
 import { projectsDir } from "./copies.ts";
@@ -95,6 +95,23 @@ async function addTicket(args: string[]): Promise<number> {
   const parent = header.continues === undefined ? undefined : readyParent(header);
   if (parent !== undefined && "problem" in parent) return refuse(parent.problem);
 
+  if (header.parent !== undefined) {
+    const parentId = header.parent;
+    let parentItem: Item | undefined;
+    try {
+      parentItem = listItems().find((it) => it.id === parentId && it.kind === "ticket");
+    } catch (e) {
+      if (e instanceof BacklogError) return refuse(e.message);
+      throw e;
+    }
+    if (parentItem === undefined) return refuse(`parent: ${parentId} is not a Ticket in the Backlog`);
+    const parentFile = resolve(HOME_ROOT, parentItem.body);
+    const parentHeader = readTicket(parentFile);
+    if (typeof parentHeader === "string" || parentHeader.kind !== "parent") {
+      return refuse(`parent: ${parentId} is not a Parent Ticket`);
+    }
+  }
+
   const id = basename(path, ".md");
   const body = ticketFileRef(path);
   try {
@@ -109,13 +126,23 @@ async function addTicket(args: string[]): Promise<number> {
   if (problem !== undefined) return refuse(problem);
   const written = await createIssue(join(projectsDir(), header.project), id, issue.title, issue.body);
   if ("error" in written) return refuse(`could not create the Ticket's Issue: ${written.error}`);
+  const holdReason =
+    header.kind === "parent"
+      ? `Parent Ticket: ${(header.children ?? []).length} children`
+      : header.who === "chief"
+        ? "the Chief's work"
+        : undefined;
   try {
     tasksAxi(["add", id, header.title, "--kind", "ticket", "--repo", header.project, "--body", body]);
+    if (holdReason !== undefined) {
+      holdTicket(id, PASSED_HOLD, holdReason);
+    }
   } catch (e) {
     if (e instanceof BacklogError) return refuse(e.message);
     throw e;
   }
-  console.log(`Added Ticket ${id} for ${header.project} (queued)${"number" in written ? `, Issue #${written.number}` : ""}.`);
+  const state = holdReason !== undefined ? "held" : "queued";
+  console.log(`Added Ticket ${id} for ${header.project} (${state})${"number" in written ? `, Issue #${written.number}` : ""}.`);
   return 0;
 }
 

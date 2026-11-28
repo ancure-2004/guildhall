@@ -9,39 +9,20 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { errorMessage } from "../../guild/src/errors.ts";
-import { trustedGitDir } from "../../guild/src/git-safe.ts";
 import { HOME_ROOT } from "../../guild/src/home-root.ts";
 import { readBaseFile } from "../../guild/src/runner-base-file.ts";
-import { gitIn } from "../../guild/src/runner-steps.ts";
 import { startInteractive } from "../../guild/src/runner-steps-interactive.ts";
 import { bwrapBinary, BWRAP_MISSING } from "../../guild/src/sandbox.ts";
 import { removeAgyCopies } from "./agy-state.ts";
 import { cloudBoxedCommand } from "./cloud-box.ts";
+import { originUrl, remoteBranchCommit, repoOfOrigin } from "./cloud-origin.ts";
+import { buildPrompt } from "./cloud-prompt.ts";
+import { COLOR_QUERY_REGEX, MATCH_WINDOW, stripAnsi } from "./cloud-screen.ts";
 import { writeDoneRecord, writeScreenRecord, writeStopRecord } from "./cloud-records.ts";
 import { LOGIN_MISSING_EXIT, loginLine, tokenProblem } from "./login.ts";
 
-/** Escape byte. */
-const ESC = String.fromCharCode(0x1b);
-
-/** Bell byte. */
-const BEL = String.fromCharCode(0x07);
-
-/** Matches ANSI escape sequences (CSI and OSC). */
-const ANSI_REGEX = new RegExp(String.raw`${ESC}(?:][\s\S]*?(?:${BEL}|${ESC}\\)|\[[0-?]*[ -/]*[@-~]|[@-Z\\-_])`, "g");
-
-/** Matches terminal background-colour query (OSC 11;?). */
-const COLOR_QUERY_REGEX = new RegExp(String.raw`${ESC}\]\s*11\s*;\s*\?\s*(?:${BEL}|${ESC}\\)`);
-
-/** Strip ANSI CSI and OSC escape sequences from terminal output. */
-export function stripAnsi(text: string): string {
-  return text.replace(ANSI_REGEX, "");
-}
-
 /** The default Cloud Worker session time limit: 30 minutes. */
 export const DEFAULT_CLOUD_LIMIT_MS = 30 * 60_000;
-
-/** Match window for terminal screen checking: 64 KB. */
-export const MATCH_WINDOW = 64 * 1024;
 
 /**
  * Determine the Cloud Worker time limit in milliseconds:
@@ -70,42 +51,6 @@ function badge(name: string): string | undefined {
     return undefined;
   }
   return value;
-}
-
-/** Parse owner/repo from an origin URL or file path. */
-export function repoOfOrigin(url: string): string | undefined {
-  const cleaned = url.trim().replace(/\.git$/, "").replace(/\/+$/, "");
-  const parts = cleaned.split(/[/:]/).filter(Boolean);
-  if (parts.length < 2) return undefined;
-  const [owner, name] = parts.slice(-2);
-  return `${owner}/${name}`;
-}
-
-/** Build the prompt for the Cloud Worker. */
-function buildPrompt(roleText: string, playbookText: string, issue: string, repo: string, ticket: string, reportText?: string): string {
-  const instructions = [
-    `Read Issue #${issue} of ${repo} and do what it says.`,
-    `Work on branch guild/${ticket} from main. Push after each working step. Push no other branch.`,
-    `End with your FOUND section, then the line GUILD-DONE.`,
-  ].join("\n");
-  const sections = [roleText.trim(), playbookText.trim(), instructions];
-  if (reportText !== undefined && reportText.trim() !== "") {
-    sections.push(reportText.trim());
-  }
-  return sections.join("\n\n");
-}
-
-/** Read the commit sha of a branch on origin using git ls-remote through gitIn (as remoteBranchExists does). */
-async function remoteBranchCommit(projectDir: string, branch: string): Promise<string | undefined> {
-  const urlResult = await gitIn(projectDir, trustedGitDir(projectDir), ["config", "--get", "remote.origin.url"]);
-  if (urlResult.status !== 0 || urlResult.error !== undefined || !urlResult.output.trim()) return undefined;
-  const r = await gitIn(projectDir, trustedGitDir(projectDir), ["-c", "credential.helper=!gh auth git-credential", "ls-remote", "--heads", "--", urlResult.output.trim(), `refs/heads/${branch}`]);
-  if (r.status !== 0 || r.error !== undefined) return undefined;
-  for (const line of r.output.split("\n")) {
-    const [sha, ref] = line.trim().split(/\s+/);
-    if (ref === `refs/heads/${branch}`) return sha;
-  }
-  return undefined;
 }
 
 /** The Cloud Worker Adapter: validate badges, login, prompt, run interactive agy in box, answer screen prompts, verify branch on origin. */
@@ -137,12 +82,12 @@ async function main(): Promise<number> {
     return LOGIN_MISSING_EXIT;
   }
 
-  const gitResult = await gitIn(projectDir ?? "", trustedGitDir(projectDir ?? ""), ["config", "--get", "remote.origin.url"]);
-  if (gitResult.status !== 0 || gitResult.error !== undefined || !gitResult.output.trim()) {
+  const url = await originUrl(projectDir ?? "");
+  if (url === undefined) {
     console.error("agy cloud worker: origin URL could not be read");
     return 1;
   }
-  const repo = repoOfOrigin(gitResult.output.trim());
+  const repo = repoOfOrigin(url);
   if (repo === undefined) {
     console.error("agy cloud worker: origin URL has no owner/repo");
     return 1;

@@ -17,6 +17,7 @@ import { bwrapBinary, BWRAP_MISSING } from "../../guild/src/sandbox.ts";
 import { removeAgyCopies } from "./agy-state.ts";
 import { cloudBoxedCommand } from "./cloud-box.ts";
 import { afterPoll, cloudCheckMs, cloudLimitMs, cloudPollMs, idle, looping, noProgress, otherBranch, startProgress } from "./cloud-checks.ts";
+import { ConsentOptOut } from "./cloud-consent.ts";
 import { originUrl, remoteBranchCommit, remoteHeads, repoOfOrigin } from "./cloud-origin.ts";
 import { buildPrompt } from "./cloud-prompt.ts";
 import { writeDoneRecord, writeProgressRecord, writeScreenRecord, writeStopRecord } from "./cloud-records.ts";
@@ -123,6 +124,8 @@ async function main(): Promise<number> {
   let lastStrippedLength = 0;
   let trustAnswered = false;
   let welcomeAnswered = 0;
+  const consent = new ConsentOptOut();
+  let consentTimer: NodeJS.Timeout | undefined;
   let colorAnswered = false;
   let promptDoneOffset: number | undefined;
   let doneDetected = false;
@@ -142,6 +145,7 @@ async function main(): Promise<number> {
     if (checkpointTimer) clearInterval(checkpointTimer);
     if (checkTimer) clearTimeout(checkTimer);
     if (limitTimer) clearTimeout(limitTimer);
+    if (consentTimer) clearInterval(consentTimer);
     pollTimer = checkpointTimer = checkTimer = limitTimer = undefined;
   }
 
@@ -161,6 +165,7 @@ async function main(): Promise<number> {
 
         const pages = Math.min(welcomePages(strippedWindow), MAX_WELCOME_ANSWERS);
         for (; welcomeAnswered < pages; welcomeAnswered++) proc.write("\r");
+        if (!stopped) consent.answer(rawOutput, strippedWindow, (k) => proc.write(k));
 
         if (!trustAnswered && strippedWindow.includes("Do you trust the contents of this project?")) {
           trustAnswered = true;
@@ -250,6 +255,7 @@ async function main(): Promise<number> {
       }
     }
 
+    consentTimer = setInterval(() => !stopped && consent.answer(rawOutput, stripAnsi(rawOutput.slice(-MATCH_WINDOW * 2)).slice(-MATCH_WINDOW), (k) => proc.write(k)), 500);
     pollTimer = setInterval(() => void pollProgress(), pollMs);
     checkpointTimer = setInterval(() => void checkpoint(), checkMs);
 

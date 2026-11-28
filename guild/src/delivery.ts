@@ -9,6 +9,7 @@
  *    the raw Worker text, the PR title, the finished body and the screenshots' bytes; a hit names a place, never the word, and Blocks with nothing pushed;
  * 4. the Master's copy pushes the branch to `origin` (login from the Home, delivery-git.ts), the screenshots go to the Evidence repo
  *    (delivery-evidence.ts; a `visual: yes` Ticket's base-run screenshots too, paired in the body by delivery-pairs.ts), and `gh pr create` opens the PR against main. The Runner never merges.
+ * A cloud Ticket (C5.1) pushes nothing: its branch is already on origin, and the PR is opened only while origin's tip is still the commit the Gate checked.
  * A follow-up Ticket (`continues:`) pushes to its parent's branch after `gh pr view` shows the PR still open, and adds its body as a `gh pr comment` on that PR: the PR's own text and title stay, and no second PR is opened.
  * A Project with no `origin` is held as before (no PR is possible). Any failure Blocks with its reason and keeps the copy.
  */
@@ -17,7 +18,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { changesBetween, copyChanges, type CopyChanges } from "./copy-changes.ts";
 import { githubActions, prBody } from "./delivery-body.ts";
-import { bundleTip, commitObjects, dropTip, entriesBetween, fetchBundle, originUrl, pushTip } from "./delivery-git.ts";
+import { bundleTip, cloudTipCheck, commitObjects, dropTip, entriesBetween, fetchBundle, originUrl, pushTip } from "./delivery-git.ts";
 import { bytesHits, scanHistory, textHits, tipProblem, type Privacy } from "./delivery-scan.ts";
 import { deliverySettings, EVIDENCE_REPO_HELP, MAX_SHOTS, recordUploads, shotTarget, uploadShot, type Shot } from "./delivery-evidence.ts";
 import { issueNumber, repoOf } from "./delivery-issue.ts";
@@ -57,6 +58,8 @@ export type DeliveryInput = {
   homes: StepHomes;
   /** A follow-up Ticket (day-4 ticket 11): its parent, whose branch `guild/<parent>` is pushed to and whose PR (a link) is updated instead of opening another. */
   followUp?: FollowUp;
+  /** A cloud Ticket (C5.1): the commit its Cloud Worker pushed and the Gate checked; its branch is already on origin, so it is compared, never pushed. */
+  cloudCommit?: string;
   say: (line: string) => void;
 };
 
@@ -202,10 +205,16 @@ export async function deliver(input: DeliveryInput): Promise<Delivery> {
       if (seen.state === "unreachable") return blocked(`could not check that the PR is still open (${seen.why.slice(0, 100)}), so nothing is pushed`);
       if (seen.state !== "open") return blocked(`the parent's PR is ${seen.state === "merged" ? "merged" : "closed"}, so this follow-up is not pushed; nothing pushed, nothing commented`);
     }
-    const failedPush = await pushTip(input.projectDir, url, fetched.tip, branchId, input.followUp !== undefined);
-    if (failedPush !== undefined) return blocked(failedPush);
+    if (input.cloudCommit !== undefined) {
+      const onOrigin = await cloudTipCheck(input.projectDir, url, branchId, fetched.tip, input.cloudCommit);
+      if (onOrigin !== undefined) return blocked(onOrigin);
+      say(`guild/${branchId} is on origin at ${fetched.tip.slice(0, 8)}, the commit the Gate checked; nothing pushed`);
+    } else {
+      const failedPush = await pushTip(input.projectDir, url, fetched.tip, branchId, input.followUp !== undefined);
+      if (failedPush !== undefined) return blocked(failedPush);
+      say(`pushed guild/${branchId}`);
+    }
     writeRunFile(ticket, "pushed.json", JSON.stringify({ branch: branchId, tip: fetched.tip }));
-    say(`pushed guild/${branchId}`);
     for (const shot of uploads.values()) {
       recordUploads(ticket, settings.evidenceRepo ?? "", shot.path);
       const failed = await uploadShot(settings.evidenceRepo ?? "", shot.path, join(input.evidence, shot.file), ticket);

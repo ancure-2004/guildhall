@@ -241,3 +241,32 @@ export function killRecorded(pidFile: string): void {
     }
   }
 }
+
+/** A stub Cloud Adapter (C4.5): pushes one new file on guild/<ticket> of `$STUB_ORIGIN` (on top of what is there), writes cloud-done.json with the commit, and logs "<attempt> <gate report or none> <sha>" to `$STUB_CLOUD_LOG`. */
+export const PUSHING_CLOUD_ADAPTER = `#!/bin/sh
+set -e
+w=$(mktemp -d)
+git clone -q "$STUB_ORIGIN" "$w/r"
+cd "$w/r"
+git checkout -q -B "guild/$GUILD_TICKET" "origin/guild/$GUILD_TICKET" 2>/dev/null || git checkout -q -B "guild/$GUILD_TICKET"
+mkdir -p src
+printf 'export const cloud%s = 1;\\n' "$GUILD_ATTEMPT" > "src/cloud$GUILD_ATTEMPT.ts"
+git add .
+git -c user.name=cloud -c user.email=cloud@example.com commit -qm "cloud attempt $GUILD_ATTEMPT"
+git push -q origin "HEAD:refs/heads/guild/$GUILD_TICKET"
+sha=$(git rev-parse HEAD)
+printf '{"branch":"guild/%s","commit":"%s"}\\n' "$GUILD_TICKET" "$sha" > "$GUILD_RECORDS/cloud-done.json"
+echo "$GUILD_ATTEMPT \${GUILD_GATE_REPORT:-none} $sha" >> "$STUB_CLOUD_LOG"
+rm -rf "$w"
+`;
+
+/** Make `script` the Run's Cloud Adapter, pushing to the bare repo `bare`; returns the path of the log PUSHING_CLOUD_ADAPTER writes. */
+export function withCloudAdapter(t: Run, bare: string, script = PUSHING_CLOUD_ADAPTER): string {
+  const dir = tempDir("guild-cloud-adapter-");
+  writeFileSync(join(dir, "adapter.sh"), script);
+  chmodSync(join(dir, "adapter.sh"), 0o755);
+  t.env.GUILD_CLOUD_ADAPTER = join(dir, "adapter.sh");
+  t.env.STUB_ORIGIN = bare;
+  t.env.STUB_CLOUD_LOG = join(dir, "cloud.log");
+  return t.env.STUB_CLOUD_LOG;
+}

@@ -156,3 +156,15 @@ export async function pushTip(master: string, url: string, tip: string, branchId
   if (followUp && /rejected|non-fast-forward|fetch first/.test(r.output)) return `the push was rejected: another follow-up or a person pushed to guild/${branchId} first, so nothing was changed; check the branch by hand`;
   return `the push failed: ${safeTail(r.output || howItEnded(r))}`;
 }
+
+/**
+ * A cloud Ticket's branch before its PR (C5.1): the copy's tip must be the commit its Cloud Worker pushed and the Gate checked, and
+ * `guild/<branchId>` on origin must still point at it (`ls-remote`, the URL on the command line, the Home's login). The reason not, or undefined.
+ */
+export async function cloudTipCheck(master: string, url: string, branchId: string, tip: string, checked: string): Promise<string | undefined> {
+  if (tip !== checked) return `the copy's tip ${tip.slice(0, 8)} is not the ${checked.slice(0, 8)} the Gate checked, so no PR is opened`;
+  const r = await gitIn(master, trustedGitDir(master), ["-c", "credential.helper=!gh auth git-credential", "ls-remote", "--heads", "--", url, `refs/heads/guild/${branchId}`], { timeoutMs: GIT_TIMEOUT_MS });
+  if (r.status !== 0 || r.error !== undefined) return `could not read guild/${branchId} on origin: ${safeTail(r.output || howItEnded(r))}`;
+  const onOrigin = r.output.trim().split(/\s+/)[0] ?? "";
+  return onOrigin === checked ? undefined : `the branch moved after the Gate: ${checked.slice(0, 8)} != ${onOrigin.slice(0, 8) || "gone"}`;
+}

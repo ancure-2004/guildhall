@@ -3,42 +3,19 @@
  * really pushes `guild/<ticket>` to a bare origin and reports the commit in cloud-done.json, as adapters/agy/cloud-worker.ts does.
  */
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test, tempDir } from "./harness.ts";
-import { outcomes, queue, runner, setup, withOrigin, type Run } from "./runner-setup.ts";
-
-/** A stub Cloud Adapter: pushes one new file on guild/<ticket> (on top of what origin has there), reports the commit, logs "<attempt> <gate report or none> <sha>". */
-const PUSHING_ADAPTER = `#!/bin/sh
-set -e
-w=$(mktemp -d)
-git clone -q "$STUB_ORIGIN" "$w/r"
-cd "$w/r"
-git checkout -q -B "guild/$GUILD_TICKET" "origin/guild/$GUILD_TICKET" 2>/dev/null || git checkout -q -B "guild/$GUILD_TICKET"
-mkdir -p src
-printf 'export const cloud%s = 1;\\n' "$GUILD_ATTEMPT" > "src/cloud$GUILD_ATTEMPT.ts"
-git add .
-git -c user.name=cloud -c user.email=cloud@example.com commit -qm "cloud attempt $GUILD_ATTEMPT"
-git push -q origin "HEAD:refs/heads/guild/$GUILD_TICKET"
-sha=$(git rev-parse HEAD)
-printf '{"branch":"guild/%s","commit":"%s"}\\n' "$GUILD_TICKET" "$sha" > "$GUILD_RECORDS/cloud-done.json"
-echo "$GUILD_ATTEMPT \${GUILD_GATE_REPORT:-none} $sha" >> "$STUB_CLOUD_LOG"
-rm -rf "$w"
-`;
+import { test } from "./harness.ts";
+import { outcomes, PUSHING_CLOUD_ADAPTER, queue, runner, setup, withCloudAdapter, withOrigin, type Run } from "./runner-setup.ts";
 
 /** A cloud Ticket H-02 with an Issue, a bare origin, and the pushing stub as its Cloud Adapter; returns the stub's log path. */
 async function cloudTicket(t: Run, verifierExits: Array<0 | 1>): Promise<string> {
   await queue(t, "H-02", "builder", { where: "cloud" });
   t.fixture.setVerifierExits(...verifierExits);
-  t.env.STUB_ORIGIN = withOrigin(t);
+  const bare = withOrigin(t);
   mkdirSync(join(t.state, "runs", "H-02"), { recursive: true });
   writeFileSync(join(t.state, "runs", "H-02", "issue.json"), JSON.stringify({ number: 9 }) + "\n");
-  const dir = tempDir("guild-cloud-adapter-");
-  writeFileSync(join(dir, "adapter.sh"), PUSHING_ADAPTER);
-  chmodSync(join(dir, "adapter.sh"), 0o755);
-  t.env.GUILD_CLOUD_ADAPTER = join(dir, "adapter.sh");
-  t.env.STUB_CLOUD_LOG = join(dir, "cloud.log");
-  return t.env.STUB_CLOUD_LOG;
+  return withCloudAdapter(t, bare);
 }
 
 /** The stub's log lines as [attempt, gate report, sha]. */
@@ -79,10 +56,7 @@ test("a pushed branch that fails the Gate: each later Attempt's Cloud Worker get
 test("a branch moved after the Cloud Worker finished is Blocked with both commits, before the Gate", async () => {
   const t = setup();
   await cloudTicket(t, [0]);
-  const dir = tempDir("guild-cloud-liar-");
-  writeFileSync(join(dir, "adapter.sh"), PUSHING_ADAPTER.replace('"$GUILD_TICKET" "$sha" >', '"$GUILD_TICKET" "0000000000000000000000000000000000000000" >'));
-  chmodSync(join(dir, "adapter.sh"), 0o755);
-  t.env.GUILD_CLOUD_ADAPTER = join(dir, "adapter.sh");
+  withCloudAdapter(t, t.env.STUB_ORIGIN ?? "", PUSHING_CLOUD_ADAPTER.replace('"$GUILD_TICKET" "$sha" >', '"$GUILD_TICKET" "0000000000000000000000000000000000000000" >'));
 
   const r = await runner(t);
   assert.match(r.stdout, /H-02: blocked - cloud: guild\/H-02 on origin is at [0-9a-f]{8}, not the 00000000 the Cloud Worker finished on/);

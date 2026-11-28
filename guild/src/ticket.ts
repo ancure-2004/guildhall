@@ -33,6 +33,8 @@ export type TicketHeader = {
   door: Door;
   /** Whether the Ticket changes what a person sees, so the Verifier's screenshots belong in its PR (default no). */
   visual: boolean;
+  /** Where its Worker runs (Day 6 ticket C4.1, ADR 0010): `local` on this machine (the default) or `cloud` on a vendor's machine. */
+  where: "local" | "cloud";
   /** The Ready Ticket this one carries on (a follow-up: same branch, same PR); undefined for an ordinary Ticket (day-4 ticket 11). */
   continues?: string;
   /** One command per Seam test; empty when red-on-base is no. */
@@ -54,6 +56,7 @@ const ALL_SCALAR_FIELDS = [
   "kind",
   "parent",
   "visual",
+  "where",
   "continues",
 ] as const;
 
@@ -155,6 +158,7 @@ export function readTicket(file: string): TicketHeader | string {
     if (parent !== undefined) return "parent: not allowed on a Parent Ticket";
     if (seamTests !== undefined) return "seam-tests: not allowed on a Parent Ticket";
     if (touches !== undefined) return "touches: not allowed on a Parent Ticket";
+    if (scalars.has("where")) return "where: not allowed on a Parent Ticket";
   } else {
     if (children !== undefined) return `children: not allowed on a ${kind} Ticket`;
   }
@@ -181,6 +185,8 @@ export function readTicket(file: string): TicketHeader | string {
 
   const visual = scalars.get("visual") ?? "no";
   if (visual !== "yes" && visual !== "no") return `visual: must be yes or no, not ${visual}`;
+  const where = scalars.get("where") ?? "local";
+  if (where !== "local" && where !== "cloud") return `where: must be local or cloud, not ${where}`;
   const continues = scalars.get("continues");
   if (continues !== undefined && !isSafeRefPart(continues)) return `continues: not a Ticket id: ${continues}`;
   const badTouch = (touches ?? []).find((t) => t === "" || t.startsWith("/") || t.split("/").includes(".."));
@@ -205,6 +211,7 @@ export function readTicket(file: string): TicketHeader | string {
     redOnBase: redOnBase === "yes",
     door,
     visual: visual === "yes",
+    where,
     ...(continues === undefined ? {} : { continues }),
     seamTests: tests,
     touches: touches ?? [],

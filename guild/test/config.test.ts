@@ -13,19 +13,19 @@ function configWith(text: string): Record<string, string> {
 test("no settings file means the defaults: 2 Workers, 3 Attempts, turns 40 and 80", async () => {
   const r = await runGuild(["config"], { env: { GUILD_CONFIG: join(tempDir("guild-config-"), "missing.json") } });
   assert.equal(r.code, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout.slice(r.stdout.indexOf("{"))), { workers: 2, attempts: 3, turns: { warn: 40, stop: 80 }, reviewer: { model: "gemini-4-hydrogen-medium" } });
+  assert.deepEqual(JSON.parse(r.stdout.slice(r.stdout.indexOf("{"))), { workers: 2, attempts: 3, turns: { warn: 40, stop: 80 }, reviewer: { model: "gemini-4-hydrogen-medium" }, cloud: { workers: 2, minutes: 30 } });
 });
 
 test("the Home's own guild.config.json holds the pilot's numbers", async () => {
   const r = await runGuild(["config"]);
   assert.equal(r.code, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout.slice(r.stdout.indexOf("{"))), { workers: 2, attempts: 3, turns: { warn: 40, stop: 80 }, reviewer: { model: "gemini-4-hydrogen-medium" } });
+  assert.deepEqual(JSON.parse(r.stdout.slice(r.stdout.indexOf("{"))), { workers: 2, attempts: 3, turns: { warn: 40, stop: 80 }, reviewer: { model: "gemini-4-hydrogen-medium" }, cloud: { workers: 2, minutes: 30 } });
 });
 
 test("a key left out takes its default; the others are kept", async () => {
   const r = await runGuild(["config"], { env: configWith('{"workers": 1, "turns": {"stop": 60}}') });
   assert.equal(r.code, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout.slice(r.stdout.indexOf("{"))), { workers: 1, attempts: 3, turns: { warn: 40, stop: 60 }, reviewer: { model: "gemini-4-hydrogen-medium" } });
+  assert.deepEqual(JSON.parse(r.stdout.slice(r.stdout.indexOf("{"))), { workers: 1, attempts: 3, turns: { warn: 40, stop: 60 }, reviewer: { model: "gemini-4-hydrogen-medium" }, cloud: { workers: 2, minutes: 30 } });
 });
 
 test("a malformed settings file is refused with one line naming the problem", async () => {

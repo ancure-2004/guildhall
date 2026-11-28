@@ -18,9 +18,11 @@ export type Config = {
   turns: { warn: number; stop: number | number[] };
   /** The Reviewer Worker (day-4 ticket 09): the model it runs on. */
   reviewer: { model: string };
+  /** Cloud Workers (Day 6 ticket C4.1, ADR 0010): how many at once, apart from the local `workers`, and each one's time limit in minutes. */
+  cloud: { workers: number; minutes: number };
 };
 
-export const DEFAULT_CONFIG: Config = { workers: 2, attempts: 3, turns: { warn: 40, stop: 80 }, reviewer: { model: "gemini-4-hydrogen-medium" } };
+export const DEFAULT_CONFIG: Config = { workers: 2, attempts: 3, turns: { warn: 40, stop: 80 }, reviewer: { model: "gemini-4-hydrogen-medium" }, cloud: { workers: 2, minutes: 30 } };
 
 /** The hard stop of Attempt number `index` (0 is the first), counting along `stop` and staying at its last entry. */
 export function stopFor(stop: number | number[], index: number): number {
@@ -54,6 +56,19 @@ function unknownKey(obj: Record<string, unknown>, allowed: string[]): string | u
   return Object.keys(obj).find((k) => !allowed.includes(k));
 }
 
+/** The `cloud` settings, defaults filled in; or the reason they are refused. */
+function cloudSettings(value: unknown): Config["cloud"] | string {
+  const obj = value === undefined ? {} : asObject(value);
+  if (!obj) return "cloud must be an object with workers and minutes";
+  const extra = unknownKey(obj, ["workers", "minutes"]);
+  if (extra !== undefined) return `unknown setting cloud.${extra}`;
+  const workers = obj.workers === undefined ? DEFAULT_CONFIG.cloud.workers : count(obj.workers, "cloud.workers");
+  if (typeof workers === "string") return workers;
+  const minutes = obj.minutes === undefined ? DEFAULT_CONFIG.cloud.minutes : count(obj.minutes, "cloud.minutes");
+  if (typeof minutes === "string") return minutes;
+  return { workers, minutes };
+}
+
 /** The settings, defaults filled in; or the one-line reason the file is refused. */
 export function readConfig(): Config | string {
   const file = configFile();
@@ -66,7 +81,7 @@ export function readConfig(): Config | string {
   }
   const obj = asObject(raw);
   if (!obj) return `${file} must hold a JSON object`;
-  const extra = unknownKey(obj, ["workers", "attempts", "turns", "reviewer"]);
+  const extra = unknownKey(obj, ["workers", "attempts", "turns", "reviewer", "cloud"]);
   if (extra !== undefined) return `${file}: unknown setting ${extra}`;
 
   const workers = obj.workers === undefined ? DEFAULT_CONFIG.workers : count(obj.workers, "workers");
@@ -92,5 +107,8 @@ export function readConfig(): Config | string {
   const model = reviewerObj.model === undefined ? DEFAULT_CONFIG.reviewer.model : reviewerObj.model;
   if (typeof model !== "string" || model.trim() === "") return `${file}: reviewer.model must be a model name`;
 
-  return { workers, attempts, turns: { warn, stop }, reviewer: { model: model.trim() } };
+  const cloud = cloudSettings(obj.cloud);
+  if (typeof cloud === "string") return `${file}: ${cloud}`;
+
+  return { workers, attempts, turns: { warn, stop }, reviewer: { model: model.trim() }, cloud };
 }

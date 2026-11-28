@@ -2,8 +2,8 @@
  * The one writer of a Ticket's throwaway homes (ADR 0006; day-4 ticket 14): every boxed step of the Ticket gets its own fresh,
  * empty HOME on disk under `<state>/runs/<ticket>/homes`, so nothing a step leaves in its HOME is seen by the next one, and
  * package caches go in one shared cache folder, `<state>/runs/<ticket>/cache`, named to npm and pip by environment (never
- * HOME). npm's cache is the Project's instead, `<state>/caches/<project>/npm`, kept across Tickets and never emptied: npm checks
- * every package against the lock file's checksum when it reads it, so a step cannot feed another a changed package; pip does
+ * HOME). npm's cache is the Project's instead, `<state>/caches/<project>/npm`, kept across Tickets and never emptied, and written only by trusted steps (the Ticket's first setup, `guild project check`),
+ * every other step gets it read-only (npm ci checks packages against the lock file, other npm commands trust cached metadata); pip does
  * not check, so its cache stays the Ticket's and is emptied (emptyCache). Called outside the box, before each boxed step starts.
  */
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
@@ -21,9 +21,9 @@ export function ticketHomes(ticket: string, project: string): StepHomes {
   return made;
 }
 
-/** The cache options a boxed step of these homes gets (sandbox.ts BoxOptions). */
-export function stepCaches(homes: StepHomes): { cache: string; npmCache?: string } {
-  return homes.npmCache === undefined ? { cache: homes.cache } : { cache: homes.cache, npmCache: homes.npmCache };
+/** The cache options a boxed step of these homes gets (sandbox.ts BoxOptions). The Project's npm cache is read-only unless `writable`: only a trusted step (the Ticket's first setup, `guild project check`) may write it, since a Gate step runs Worker-written code. */
+export function stepCaches(homes: StepHomes, writable = false): { cache: string; npmCache?: string; npmCacheReadOnly?: boolean } {
+  return homes.npmCache === undefined ? { cache: homes.cache } : { cache: homes.cache, npmCache: homes.npmCache, npmCacheReadOnly: !writable };
 }
 
 /** A new empty HOME for one boxed step. */

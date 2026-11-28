@@ -4,7 +4,8 @@
  * virtual environment), and the Gate's change list ignores what the base's `.gitignore` files ignore, so a tampered linter, compiler or
  * test runner could pass a Ticket. Running setup again over the same folders would not undo that (an install that finds a file in place
  * may keep it), so first every file the copy holds that the base does not have and the base's `.gitignore` files ignore is removed
- * (at most IGNORED_CAP of them), the package cache is emptied, then the Project's setup runs again, boxed like the first one. The Gate
+ * (at most IGNORED_CAP of them), the package cache is emptied, then the Project's setup runs again, boxed like the first one, with the Project's npm cache read-only
+ * (a Seam test may have written to it; only the Ticket's first setup may). When that fails (the Ticket changed the lock file, so a package is not in the cache), the Ticket's own cache is emptied and setup runs once more with no shared npm cache. The Gate
  * calls it inside the Verifier queue before the lint check and again before each ./verify run (the Seam tests run in between). Before
  * anything runs, the copy's root `setup`, `verify` and `checks/` must match the base unless the Role may change them: a script rewritten
  * or swapped for a link to plant a tool and put itself back would otherwise run. A Project with no setup is left alone: nothing could put the tools back.
@@ -26,7 +27,7 @@ function ignoredCap(): number {
 }
 
 /** What a re-run needs: the Project and its Master copy, the Ticket's copy and base, the Role, and the step homes. */
-export type ReinstallInput = { project: string; master: string; copy: string; base: string; role: string; homes: StepHomes };
+export type ReinstallInput = { project: string; master: string; copy: string; base: string; role: string; homes: StepHomes; say?: (line: string) => void };
 
 /** The scripts the Gate trusts to put the tools back, as they were at the base. */
 const GUARDED = (file: string): boolean => file === "setup" || file === "verify" || file.startsWith("checks/");
@@ -74,6 +75,16 @@ export async function reinstall(input: ReinstallInput): Promise<string | undefin
   } catch (error) {
     return `the Gate could not clear the installed tools in ${copy} before ./verify: ${(error as Error).message}`;
   }
-  const failed = await retryOnNetworkError(() => runBoxedSetup(plan.argv, plan.label, copy, homes));
+  let failed = await retryOnNetworkError(() => runBoxedSetup(plan.argv, plan.label, copy, homes));
+  if (failed !== undefined && homes.npmCache !== undefined) {
+    const own = { homes: homes.homes, cache: homes.cache };
+    try {
+      emptyCache(own);
+    } catch (error) {
+      return `the Gate could not clear the installed tools in ${copy} before ./verify: ${(error as Error).message}`;
+    }
+    input.say?.("setup with the Project's read-only npm cache failed; the Gate ran it again with the Ticket's own npm cache");
+    failed = await retryOnNetworkError(() => runBoxedSetup(plan.argv, plan.label, copy, own, true));
+  }
   return failed === undefined ? undefined : `project setup failed before ./verify: ${failed}`;
 }

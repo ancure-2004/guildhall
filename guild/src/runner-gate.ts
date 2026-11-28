@@ -106,7 +106,7 @@ export async function runGate(input: GateInput, exits: number[], say: (line: str
 
   const release = await waitForVerifier();
   try {
-    const blocked = await reinstallOrBlock(input);
+    const blocked = await reinstallOrBlock(input, say);
     if (blocked !== undefined) return blocked;
     const linted = input.lint === undefined ? undefined : judge(input, lint, changes.files);
     if (linted !== undefined) return linted;
@@ -128,8 +128,8 @@ function judge(input: GateInput, lint: GateRequest["lint"], files: string[]): Ga
 }
 
 /** Put the installed tools back (gate-reinstall.ts); a Block when that fails, undefined when it passed or the Project has no setup. */
-async function reinstallOrBlock(input: GateInput): Promise<GateResult | undefined> {
-  const failure = await reinstall({ project: input.project, master: input.projectDir, copy: input.copy, base: input.base, role: input.role, homes: input.homes });
+async function reinstallOrBlock(input: GateInput, say: (line: string) => void): Promise<GateResult | undefined> {
+  const failure = await reinstall({ project: input.project, master: input.projectDir, copy: input.copy, base: input.base, role: input.role, homes: input.homes, say });
   return failure === undefined ? undefined : { kind: "blocked", reason: failure };
 }
 
@@ -165,12 +165,12 @@ async function projectSteps(input: GateInput, baseline: CopyChanges, binds: Bind
 
   const moved = seamsChangedFiles(input, baseline);
   if (moved !== undefined) return { kind: "blocked", reason: moved };
-  const blocked = await reinstallOrBlock(input);
+  const blocked = await reinstallOrBlock(input, say);
   if (blocked !== undefined) return blocked;
   let result = await verify(input, binds, exits, 1);
   say(`Verifier ${howItEnded(result)}${couldNotRun(result) ? ", re-running once" : ""}`);
   if (couldNotRun(result)) {
-    const rerunBlocked = await reinstallOrBlock(input);
+    const rerunBlocked = await reinstallOrBlock(input, say);
     if (rerunBlocked !== undefined) return rerunBlocked;
     result = await verify(input, binds, exits, 2);
     say(`Verifier ${howItEnded(result)}`);

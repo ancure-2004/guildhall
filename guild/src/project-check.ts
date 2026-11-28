@@ -26,7 +26,7 @@ async function steps(name: string, copy: string, base: string, root: string): Pr
   const homes = { homes: join(root, "homes"), cache: join(root, "cache") };
   mkdirSync(homes.homes, { recursive: true });
   mkdirSync(homes.cache, { recursive: true });
-  const setup = await runSetup(name, copy, homes);
+  const setup = await runSetup(name, copy, homes, true);
   if (setup !== undefined) return { lines: [`setup: FAILED: ${setup}`], passed: false };
   const evidence = join(root, "evidence");
   const exits: number[] = [];

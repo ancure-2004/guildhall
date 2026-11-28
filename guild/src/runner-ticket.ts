@@ -100,7 +100,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
   if (hidden !== undefined) return blocked(`worker hooks: ${hidden}`);
 
   const homes = ticketHomes(id, header.project);
-  const setup = await runSetup(header.project, copy, homes);
+  const setup = await runSetup(header.project, copy, homes, true);
   if (setup !== undefined) return blocked(`project setup failed: ${setup}`);
 
   const verifierExits: number[] = [];

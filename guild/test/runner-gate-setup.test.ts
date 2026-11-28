@@ -171,15 +171,30 @@ test("a Seam test that rewrites ./setup to plant a tool Blocks the Ticket naming
   assert.match(r.stdout, /H-02: blocked - a Seam step changed the Ticket.s files: setup/);
 });
 
-test("a package cache a Seam test poisoned is emptied before the re-run, so setup does not see it", async () => {
+test("a Seam test cannot write into the Project's shared npm cache, so setup does not see a poison file there", async () => {
   const t = setup();
   oneAttempt(t);
   commitProject(t, { setup: installs('mkdir -p "$npm_config_cache"\nif [ -e "$npm_config_cache/poison" ]; then echo "poisoned cache" >&2; exit 4; fi\n'), verify: verifyWants("real") });
-  await queue(t, "H-02", "builder", { seamTests: ['mkdir -p "$npm_config_cache" && touch "$npm_config_cache/poison"'] });
+  await queue(t, "H-02", "builder", { seamTests: ['if touch "$npm_config_cache/poison" 2>/dev/null; then echo wrote > "$npm_config_cache/wrote"; fi'] });
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /H-02: held - /, r.stdout);
+  assert.equal(existsSync(join(t.state, "caches", "herald", "npm", "poison")), false, "no poison in the shared cache");
+  assert.equal(existsSync(join(t.state, "caches", "herald", "npm", "wrote")), false, "the Seam test's write was refused");
+});
+
+test("a Gate re-setup that fails with the read-only npm cache runs once more with the Ticket's own writable npm cache, and passes", async () => {
+  const t = setup();
+  oneAttempt(t);
+  const needsWritable = 'mkdir -p "$npm_config_cache" 2>/dev/null\nif [ ! -w "$npm_config_cache" ]; then echo "cache is read-only" >&2; exit 5; fi\n';
+  commitProject(t, { setup: installs(needsWritable), verify: verifyWants("real") });
+  await queue(t);
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: held/, r.stdout);
+  assert.match(r.stdout, /ran it again with the Ticket's own npm cache/);
 });
 
 test("more ignored files than the cap Blocks the Ticket rather than clearing them", async () => {
@@ -233,11 +248,11 @@ test("a Seam test that edits a tracked file ./setup reads (a lockfile) Blocks th
   assert.match(r.stdout, /H-02: blocked - a Seam step changed the Ticket's files: deps\.txt/);
 });
 
-test("a package cache folder a Seam test made unreadable does not stop the Gate from emptying the cache", async () => {
+test("a pip cache folder a Seam test made unreadable does not stop the Gate from emptying the cache", async () => {
   const t = setup();
   oneAttempt(t);
   commitProject(t, { setup: installs(), verify: verifyWants("real") });
-  await queue(t, "H-02", "builder", { seamTests: ['mkdir -p "$npm_config_cache/locked/in" && touch "$npm_config_cache/locked/in/f" && chmod 000 "$npm_config_cache/locked"'] });
+  await queue(t, "H-02", "builder", { seamTests: ['mkdir -p "$PIP_CACHE_DIR/locked/in" && touch "$PIP_CACHE_DIR/locked/in/f" && chmod 000 "$PIP_CACHE_DIR/locked"'] });
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);

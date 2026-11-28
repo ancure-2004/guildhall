@@ -271,9 +271,9 @@ function ownSetup(copy: string): "absent" | "refused" | "present" {
  * so nothing it left running survives. Returns why it failed (`label`, its exit or signal, or the timeout, then its last output
  * lines), or undefined when it passed.
  */
-export async function runBoxedSetup(argv: string[], label: string, copy: string, homes: StepHomes): Promise<string | undefined> {
+export async function runBoxedSetup(argv: string[], label: string, copy: string, homes: StepHomes, writable = false): Promise<string | undefined> {
   if (bwrapBinary() === undefined) return BWRAP_MISSING;
-  const boxed = boxedCommand(argv, projectBinds(copy), copy, { ...inheritedEnv(), ...SETUP_NETWORK_ENV }, { home: newHome(homes), ...stepCaches(homes) });
+  const boxed = boxedCommand(argv, projectBinds(copy), copy, { ...inheritedEnv(), ...SETUP_NETWORK_ENV }, { home: newHome(homes), ...stepCaches(homes, writable) });
   const e = await exec(boxed.file, boxed.args, copy, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs(), quietMs: setupQuietMs(), stopGroupOnExit: true });
   if (e.status === 0 && e.error === undefined) return undefined;
   return `${label}${howItEnded(e)}: ${reasonTail(e.output)}`;
@@ -292,9 +292,9 @@ export function setupPlan(project: string, copy: string): SetupPlan {
   return argv.length === 0 ? undefined : { argv, label: "" };
 }
 
-/** Run the Project's setup (setupPlan) in the Ticket's copy, boxed. Returns why it failed, or undefined when it passed (or there is none); a network failure is retried once (runner-steps-retry.ts). */
-export async function runSetup(project: string, copy: string, homes: StepHomes): Promise<string | undefined> {
+/** Run the Project's setup (setupPlan) in the Ticket's copy, boxed (`writable`: a trusted run that may write the shared npm cache). Returns why it failed, or undefined when it passed (or there is none); a network failure is retried once (runner-steps-retry.ts). */
+export async function runSetup(project: string, copy: string, homes: StepHomes, writable = false): Promise<string | undefined> {
   const plan = setupPlan(project, copy);
   if (plan === undefined) return undefined;
-  return "error" in plan ? plan.error : retryOnNetworkError(() => runBoxedSetup(plan.argv, plan.label, copy, homes));
+  return "error" in plan ? plan.error : retryOnNetworkError(() => runBoxedSetup(plan.argv, plan.label, copy, homes, writable));
 }

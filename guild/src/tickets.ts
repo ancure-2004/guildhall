@@ -16,6 +16,7 @@ import { hitLines, holdsWord, noListWarning, privateMatchers } from "./private-w
 import { checkTicketFile, readTicket } from "./ticket.ts";
 import { checkWorkerTicket } from "./ticket-checks.ts";
 import { closeTicket } from "./ticket-close.ts";
+import { retryTicket } from "./ticket-retry.ts";
 import { createIssue } from "./delivery-issue.ts";
 import { projectsDir } from "./copies.ts";
 
@@ -40,7 +41,7 @@ export function holdTicket(id: string, kind: typeof PASSED_HOLD | typeof BLOCKED
   tasksAxi(["hold", id, "--kind", kind, "--reason", reason.replace(/\(/g, "[").replace(/\)/g, "]")]);
 }
 
-const TICKET_USAGE = "ticket add <file> | ticket issue <file> | ticket close <id> --note <why>";
+const TICKET_USAGE = "ticket add <file> | ticket issue <file> | ticket close <id> --note <why> | ticket retry <id>";
 
 /** Where a Ticket's Backlog entry points (its body): the file's path relative to the Home when inside it, else absolute. */
 function ticketFileRef(path: string): string {
@@ -170,6 +171,7 @@ function ticket(args: string[]): Promise<number> | number {
 function otherTicket(args: string[]): number {
   if (args[0] === "issue") return printTicketIssue(args.slice(1));
   if (args[0] === "close") return closeTicket(args.slice(1));
+  if (args[0] === "retry") return retryTicket(args.slice(1));
   console.error(`guild ticket: usage: guild ${TICKET_USAGE}`);
   return 1;
 }

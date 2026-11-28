@@ -18,7 +18,7 @@ const USAGE = "usage: guild ticket close <id> --note <why>";
 const CLOSABLE = ["queued", "held", "blocked"];
 
 /** Delete the Ticket's copy; true when something was there. Throws when it cannot be removed. */
-function deleteCopy(path: string): boolean {
+export function deleteCopy(path: string): boolean {
   if (lstatSync(path, { throwIfNoEntry: false }) === undefined) return false;
   removeRunnerPath(path);
   return true;

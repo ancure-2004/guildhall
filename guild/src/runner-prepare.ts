@@ -1,7 +1,8 @@
 /**
  * A Ticket's copy and base, before setup (day-3 ticket 03, day-4 tickets 16 and 11). An ordinary Ticket is refused when its copy folder
  * or its branch `guild/<id>` already exists (in the Master's copy, or on `origin`, looked up live); its copy is cloned from the Master's
- * copy on that branch at `origin/main` (or `main`). A follow-up Ticket (`continues:`) is refused unless its parent is Ready (follow-up.ts); its
+ * copy on that branch at `origin/main` (or `main`). Copies of one Project are prepared one at a time, so two Tickets starting together never
+ * fetch the Master's copy's `origin` at once (git refuses the second ref update: "incorrect old value"). A follow-up Ticket (`continues:`) is refused unless its parent is Ready (follow-up.ts); its
  * copy is cloned on the PARENT's branch `guild/<parent>`, at the tip the parent pushed (fetched from `origin`), which is its base.
  */
 import { existsSync } from "node:fs";
@@ -12,8 +13,17 @@ import type { TicketHeader } from "./ticket.ts";
 /** The Ticket's branch, its base commit, one line saying where the base came from, and (a follow-up) the parent and the PR to update; or why there is no copy. */
 export type Prepared = { branch: string; base: string; note: string; followUp?: FollowUp } | { error: string };
 
-/** Make the Ticket's copy at `copy`. */
-export async function prepareCopy(projectDir: string, header: TicketHeader, id: string, copy: string): Promise<Prepared> {
+/** The last copy started for each Project's folder, so the next one waits for it. */
+const preparing = new Map<string, Promise<unknown>>();
+
+/** Make the Ticket's copy at `copy`, after any copy of the same Project still being prepared. */
+export function prepareCopy(projectDir: string, header: TicketHeader, id: string, copy: string): Promise<Prepared> {
+  const next = (preparing.get(projectDir) ?? Promise.resolve()).then(() => prepareNow(projectDir, header, id, copy));
+  preparing.set(projectDir, next.catch(() => undefined));
+  return next;
+}
+
+async function prepareNow(projectDir: string, header: TicketHeader, id: string, copy: string): Promise<Prepared> {
   if (existsSync(copy)) return { error: `copy ${copy} already exists` };
   if (header.continues !== undefined) return prepareFollowUp(projectDir, header, id, header.continues, copy);
   const branch = `guild/${id}`;

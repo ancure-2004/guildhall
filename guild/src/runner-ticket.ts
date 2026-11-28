@@ -111,7 +111,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
   const perAttempt: AttemptRecord[] = [];
   const plan = newStopPlan();
   for (let attempt = 1; ; attempt++) {
-    say(beginAttempt(plan, failure !== undefined, attempt, options.attempts));
+    say(beginAttempt(plan, attempt, options.attempts));
     const servers = await baseServers(projectDir, base);
     const lint = await baseLint(projectDir, base);
     if (lint.error !== undefined) return blocked(lint.error, verifierExits, attempt - 1, turns, perAttempt);
@@ -167,7 +167,9 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     afterWorker(plan, budget.hardStopped, projectDir, copy, base);
     if (budget.hardStopped) {
       record.hardStop = true;
-      say(`Worker hit the ${stop}-turn hard stop; running the Gate on what it left`);
+      const commitNext = plan.next === true && attempt < options.attempts;
+      say(`Worker hit the ${stop}-turn hard stop; ${commitNext ? "a commit Attempt follows before the Gate" : "running the Gate on what it left"}`);
+      if (commitNext) { closeAttempt(record, started, "hard stop"); continue; }
     }
 
     const evidence = join(evidenceDir(), id, `attempt-${attempt}`);
@@ -177,10 +179,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
       say,
       () => enterVerifierQueue(id, options.live),
     );
-    if (interrupted()) {
-      closeAttempt(record, started, "interrupted");
-      return blocked(STOPPED_REASON, verifierExits, attempt, turns, perAttempt);
-    }
+    if (interrupted()) { closeAttempt(record, started, "interrupted"); return blocked(STOPPED_REASON, verifierExits, attempt, turns, perAttempt); }
     if (gate.kind === "passed") {
       const verdict = await reviewAttempt(review, { adapter: options.adapter, ticket: id, ticketFile, projectDir, copy, base, attempt, builderLog: found.lastLog, alarm: options.alarm, say });
       if (verdict.kind === "passed") {

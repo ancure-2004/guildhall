@@ -27,11 +27,11 @@ export function stopOf(plan: StopPlan): number {
 export const COMMIT_STOP = 15;
 
 /**
- * Called at the start of each Attempt: whether it is a commit Attempt (the last one hit the hard stop and the Gate failed what it left,
- * so `failed`; never two in a row), and the line the Runner says for it. A commit Attempt gets COMMIT_STOP turns and the commit prompt.
+ * Called at the start of each Attempt: whether it is a commit Attempt (the last one hit the hard stop, so the Gate has not judged it yet;
+ * never two in a row), and the line the Runner says for it. A commit Attempt gets COMMIT_STOP turns and the commit prompt.
  */
-export function beginAttempt(plan: StopPlan, failed: boolean, attempt: number, attempts: number): string {
-  plan.commit = plan.next === true && failed;
+export function beginAttempt(plan: StopPlan, attempt: number, attempts: number): string {
+  plan.commit = plan.next === true;
   plan.next = false;
   return plan.commit ? `attempt ${attempt} of ${attempts} is a commit Attempt (${COMMIT_STOP} turns) after the hard stop` : `attempt ${attempt} of ${attempts}`;
 }

@@ -7,10 +7,10 @@ import { outcomes, passingChange, queue, runner, setup, smallBudget, workerChang
 
 type Entry = { attempt: number; turns: number; end: string; hardStop?: boolean };
 
-test("a Worker at the hard stop whose files pass the Gate goes on to be held, its Attempt recorded as hard-stopped", async () => {
+test("a last-Attempt Worker at the hard stop whose files pass the Gate goes on to be held, its Attempt recorded as hard-stopped", async () => {
   const t = setup();
   await queue(t);
-  smallBudget(t.env);
+  smallBudget(t.env, 1);
   t.env.STUB_TOOL_CALLS = "7";
   workerChanges(t, passingChange);
 
@@ -30,7 +30,7 @@ test("a Worker at the hard stop whose files pass the Gate goes on to be held, it
   assert.equal(list[0].turns, 7);
 });
 
-test("a hard-stopped Attempt whose Gate fails starts the next Attempt with the Gate report", async () => {
+test("a hard-stopped Attempt with Attempts left is followed by a commit Attempt before the Gate; the Gate then judges once, and its failure gives the next Attempt the Gate report", async () => {
   const t = setup();
   await queue(t);
   smallBudget(t.env);
@@ -41,16 +41,19 @@ test("a hard-stopped Attempt whose Gate fails starts the next Attempt with the G
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /H-02: attempt 2 of 3/);
+  assert.match(r.stdout, /H-02: Worker hit the 5-turn hard stop; a commit Attempt follows before the Gate/);
+  assert.match(r.stdout, /H-02: attempt 2 of 3 is a commit Attempt/);
+  assert.equal(r.stdout.match(/H-02: Verifier exit/g)?.length, 2, "one Gate run for the pair, then one for Attempt 3");
   assert.match(r.stdout, /H-02: held - /);
-  const report = join(t.env.STUB_ENV_DIR, "H-02.attempt-2.report.md");
-  assert.ok(existsSync(report), "Attempt 2 was given the Gate report");
+  const report = join(t.env.STUB_ENV_DIR, "H-02.attempt-3.report.md");
+  assert.ok(existsSync(report), "Attempt 3 was given the Gate report");
   assert.match(readFileSync(report, "utf8"), /Verifier/);
 
   const list = outcomes(t)[0].perAttempt as Entry[];
-  assert.equal(list[0].end, "Verifier exit 1");
+  assert.equal(list[0].end, "hard stop");
   assert.equal(list[0].hardStop, true);
-  assert.equal(list[1].end, "held");
+  assert.equal(list[1].end, "Verifier exit 1");
+  assert.equal(list[2].end, "held");
 });
 
 test("a last Attempt that hit the hard stop and failed the Gate is Blocked too big, naming the hard stop", async () => {

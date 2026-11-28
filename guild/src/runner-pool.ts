@@ -1,5 +1,5 @@
 /**
- * The Runner's concurrency loop (day-3 ticket 07): it keeps up to `workers` Tickets in flight, each one a
+ * The Runner's concurrency loop (day-3 ticket 07): it keeps up to `workers` local and `cloud.workers` cloud Tickets in flight (C4.3), each one a
  * runTicket promise. Whenever one ends, the queue is read again and the next queued Ticket starts, in
  * Backlog order, so Tickets queued meanwhile are picked up. With `only` (a named Ticket), just that one runs.
  * A queued Ticket whose `touches:` share a path with one in flight (same Project) is skipped for now, once said (runner-touches.ts); the next
@@ -35,15 +35,23 @@ function waits(it: Item, flying: Map<string, Footprint | undefined>, said: Set<s
   return true;
 }
 
-/** Run the queued Tickets, up to `workers` at once, until none is left to start and none is in flight. */
-export async function runPool(options: RunOptions, workers: number, only: string | undefined): Promise<void> {
+/** How many Tickets of each kind may be in flight at once: `workers` local, `cloud.workers` cloud (C4.3). */
+export type Slots = { local: number; cloud: number };
+
+/** Where a queued Ticket's Worker runs: its header's `where`, local when the header cannot be read (runTicket Blocks that one). */
+const whereOf = (footprint: Footprint | undefined): "local" | "cloud" => footprint?.where ?? "local";
+
+/** Run the queued Tickets, up to the slots of each kind at once, until none is left to start and none is in flight. */
+export async function runPool(options: RunOptions, slots: Slots, only: string | undefined): Promise<void> {
   const tried = new Set<string>();
   const running = new Map<string, Promise<void>>();
   const flying = new Map<string, Footprint | undefined>();
   const said = new Set<string>();
+  const used = (kind: "local" | "cloud") => [...flying.values()].filter((f) => whereOf(f) === kind).length;
+  const free = (kind: "local" | "cloud") => used(kind) < slots[kind];
   for (;;) {
-    while (running.size < workers && !interrupted() && newTicketsHalt(options.alarm) === undefined) {
-      const next = queuedTickets().find((it) => !tried.has(it.id) && (only === undefined || it.id === only) && !waits(it, flying, said));
+    while ((free("local") || free("cloud")) && !interrupted() && newTicketsHalt(options.alarm) === undefined) {
+      const next = queuedTickets().find((it) => !tried.has(it.id) && (only === undefined || it.id === only) && free(whereOf(footprintOf(it))) && !waits(it, flying, said));
       if (!next) break;
       tried.add(next.id);
       flying.set(next.id, footprintOf(next));

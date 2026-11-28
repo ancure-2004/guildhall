@@ -7,13 +7,13 @@ import type { Item } from "./backlog.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { readTicket } from "./ticket.ts";
 
-/** What a Ticket will change: its Project and the files it lists. */
-export type Footprint = { project: string; touches: string[] };
+/** What a Ticket will change: its Project and the files it lists, and where its Worker runs (C4.3: local and cloud slots are counted apart). */
+export type Footprint = { project: string; touches: string[]; where: "local" | "cloud" };
 
 /** The Footprint of a queued Ticket, from its file's header; undefined when the header cannot be read. */
 export function footprintOf(item: Item): Footprint | undefined {
   const header = readTicket(resolve(HOME_ROOT, item.body));
-  return typeof header === "string" ? undefined : { project: header.project, touches: header.touches };
+  return typeof header === "string" ? undefined : { project: header.project, touches: header.touches, where: header.where };
 }
 
 /** The first path two Footprints share, when they are of the same Project; undefined when they are apart. */

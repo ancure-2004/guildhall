@@ -78,7 +78,7 @@ function recoverStranded(): void {
  * The end-of-run notification is sent once, in the finally, and once more on an interrupt (before the exit) with
  * "interrupted" in its body; whichever comes first sends it, the other does nothing.
  */
-async function runClaimed(live: RunnerLive, options: { adapter: string; attempts: number; workers: number; reviewerModel: string }, only: string | undefined): Promise<number> {
+async function runClaimed(live: RunnerLive, options: { adapter: string; attempts: number; workers: number; cloudWorkers: number; reviewerModel: string }, only: string | undefined): Promise<number> {
   const tally = newTally();
   const alarm = startAlarm();
   let announced = false;
@@ -104,7 +104,7 @@ async function runClaimed(live: RunnerLive, options: { adapter: string; attempts
       console.log("Nothing queued.");
       return 0;
     }
-    await runPool({ adapter: options.adapter, attempts: options.attempts, reviewerModel: options.reviewerModel, live, tally, alarm }, options.workers, only);
+    await runPool({ adapter: options.adapter, attempts: options.attempts, reviewerModel: options.reviewerModel, live, tally, alarm }, { local: options.workers, cloud: options.cloudWorkers }, only);
     const halt = newTicketsHalt(alarm);
     if (halt !== undefined) console.log(`guild run: ${halt}`);
     return 0;
@@ -138,7 +138,7 @@ async function runQueued(args: string[]): Promise<number> {
     console.error(`guild run: a Runner is already running since ${clock(held.startedAt)} (pid ${held.pid}); wait for it or stop it`);
     return 1;
   }
-  return runClaimed(live, { adapter, attempts: config.attempts, workers: config.workers, reviewerModel: config.reviewer.model }, only);
+  return runClaimed(live, { adapter, attempts: config.attempts, workers: config.workers, cloudWorkers: config.cloud.workers, reviewerModel: config.reviewer.model }, only);
 }
 
 export const runCommand: Command = {

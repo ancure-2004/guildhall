@@ -14,6 +14,7 @@ import { asObject, readJson } from "./json.ts";
 import { reachableWithoutLinks } from "./regular-file.ts";
 import { safeGitCommand, trustedGitDir } from "./git-safe.ts";
 import { newHome, type StepHomes } from "./runner-home.ts";
+import { retryOnNetworkError } from "./runner-steps-retry.ts";
 import { bwrapBinary, BWRAP_MISSING, boxedCommand, projectBinds } from "./sandbox.ts";
 import { interrupted, stopGroup, trackGroup, untrackGroup } from "./process-group.ts";
 import { stateDir } from "./state.ts";
@@ -287,9 +288,9 @@ export function setupPlan(project: string, copy: string): SetupPlan {
   return argv.length === 0 ? undefined : { argv, label: "" };
 }
 
-/** Run the Project's setup (setupPlan) in the Ticket's copy, boxed. Returns why it failed, or undefined when it passed (or there is none). */
+/** Run the Project's setup (setupPlan) in the Ticket's copy, boxed. Returns why it failed, or undefined when it passed (or there is none); a network failure is retried once (runner-steps-retry.ts). */
 export async function runSetup(project: string, copy: string, homes: StepHomes): Promise<string | undefined> {
   const plan = setupPlan(project, copy);
   if (plan === undefined) return undefined;
-  return "error" in plan ? plan.error : runBoxedSetup(plan.argv, plan.label, copy, homes);
+  return "error" in plan ? plan.error : retryOnNetworkError(() => runBoxedSetup(plan.argv, plan.label, copy, homes));
 }

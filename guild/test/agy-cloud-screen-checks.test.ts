@@ -17,7 +17,7 @@ test("cloud worker that repeats command 5 times exits 4 with same command repeat
     },
     customAgyBody: `
       node -e '
-        process.stdout.write("● Running (npm test) (ctrl+o to expand)\\n".repeat(5));
+        process.stdout.write(["10:00:01", "10:00:09", "10:00:20", "10:00:31", "10:00:45"].map((t) => "  ● [" + t + "] npm test... running\\n").join(""));
         setInterval(() => {}, 1000);
       '
     `,
@@ -39,10 +39,10 @@ test("cloud worker that runs 4 different commands is not stopped for looping", (
     },
     customAgyBody: `
       node -e '
-        process.stdout.write("● Running (git status) (ctrl+o to expand)\\n");
-        process.stdout.write("● Running (git diff) (ctrl+o to expand)\\n");
-        process.stdout.write("● Running (npm test) (ctrl+o to expand)\\n");
-        process.stdout.write("● Running (ls) (ctrl+o to expand)\\n");
+        process.stdout.write("  ● [10:00:00] git status... running\\n");
+        process.stdout.write("  ● [10:00:01] git diff... running\\n");
+        process.stdout.write("  ● [10:00:02] npm test... running\\n");
+        process.stdout.write("  ● [10:00:03] ls... running\\n");
         setInterval(() => {}, 1000);
       '
     `,
@@ -54,6 +54,21 @@ test("cloud worker that runs 4 different commands is not stopped for looping", (
   assert.ok(existsSync(stopPath), "cloud-stop.txt exists");
   assert.notEqual(readFileSync(stopPath, "utf8").trim(), "same command repeated: npm test");
   assert.equal(readFileSync(stopPath, "utf8").trim(), "no new commit for 2 checkpoints");
+});
+
+test("one long command whose status line is redrawn many times is not a loop (FACTS [PR])", () => {
+  const f = fixture({
+    extra: { GUILD_CLOUD_POLL_MS: "25", GUILD_CLOUD_CHECK_MS: "300", GUILD_CLOUD_LIMIT_MS: "4000" },
+    customAgyBody: `
+      node -e '
+        process.stdout.write("  ● [10:00:01] node verifier/verify.ts... running\\r".repeat(12));
+        setInterval(() => {}, 1000);
+      '
+    `,
+  });
+  const r = runCloudWorker(f);
+  assert.equal(r.status, 4, r.stderr);
+  assert.equal(readFileSync(join(f.attemptDir, "cloud-stop.txt"), "utf8").trim(), "no new commit for 2 checkpoints");
 });
 
 test("cloud worker that waits for input without GUILD-DONE exits 4 with idle reason", () => {

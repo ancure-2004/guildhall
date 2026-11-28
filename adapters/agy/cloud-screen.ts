@@ -15,9 +15,21 @@ export function stripAnsi(text: string): string {
   return text.replace(ANSI_REGEX, "");
 }
 
-/** The commands named by `● Running (<command>) (ctrl+o to expand)` lines, in order; matched across the whole text, since agy's redraws may separate lines with a bare carriage return (FACTS [SC]). */
+/**
+ * The commands the Worker started, in order, one per start: agy shows a running command as a status line `● [hh:mm:ss] <command>… running`
+ * that it redraws in place while the command runs (FACTS [PR]), so a line is counted once per timestamp and command. Lines without a
+ * timestamp (`● Running (<command>)`) are not counted: they may be redraws.
+ */
 export function commandLines(stripped: string): string[] {
-  return [...stripped.matchAll(/● Running \((.+?)\) \(ctrl\+o to expand\)/g)].map((m) => m[1]);
+  const seen = new Set<string>();
+  const commands: string[] = [];
+  for (const m of stripped.matchAll(/● \[(\d{2}:\d{2}:\d{2})\] (.+?)(?:\.\.\.|…| running|\r|\n|$)/g)) {
+    const command = m[2].trim();
+    if (seen.has(`${m[1]} ${command}`)) continue;
+    seen.add(`${m[1]} ${command}`);
+    commands.push(command);
+  }
+  return commands;
 }
 
 /** Determine whether the last footer in stripped screen text is "? for shortcuts" rather than "esc to cancel". */

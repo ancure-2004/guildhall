@@ -5,6 +5,7 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFixtureProject, HOME_ROOT, runSync, tempDir, type FixtureProject } from "./harness.ts";
+import { FAKE_BWRAP_BODY } from "./agy-worker-fixture.ts";
 
 export const CLOUD_WORKER = join(HOME_ROOT, "adapters/agy/cloud-worker.ts");
 export const TOKEN_PATH = ".gemini/antigravity-cli/antigravity-oauth-token";
@@ -40,7 +41,9 @@ const exitCode = process.env.FAKE_EXIT_CODE !== undefined ? Number(process.env.F
 function pushBranch() {
   try {
     const ticket = process.env.GUILD_TICKET || "H-02";
-    execSync("git push origin HEAD:refs/heads/guild/" + ticket, { stdio: "ignore" });
+    const dir = process.env.GUILD_PROJECT_DIR;
+    const gitCmd = dir ? "git -C " + dir : "git";
+    execSync(gitCmd + " push origin HEAD:refs/heads/guild/" + ticket, { stdio: "ignore" });
   } catch {}
 }
 
@@ -139,6 +142,7 @@ export function fixture(opts: FixtureOptions = {}): Fixture {
   writeFileSync(scriptPath, FAKE_CLOUD_AGY_NODE);
   const agyBody = opts.customAgyBody ?? `exec node "${scriptPath}" "$@"`;
   fakeProgram(bin, "agy", agyBody);
+  fakeProgram(bin, "bwrap", FAKE_BWRAP_BODY);
 
   const origin = join(root, "remote", "repo.git");
   mkdirSync(origin, { recursive: true });
@@ -172,6 +176,7 @@ export function fixture(opts: FixtureOptions = {}): Fixture {
     PATH: `${bin}:${process.env.PATH ?? ""}`,
     HOME: home,
     FAKE_RECORD_DIR: record,
+    GUILD_BWRAP: join(bin, "bwrap"),
     GUILD_ROLE: "builder",
     GUILD_TICKET: "H-02",
     GUILD_BASE: baseSha,

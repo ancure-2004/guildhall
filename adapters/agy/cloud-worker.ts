@@ -45,7 +45,8 @@ async function main(): Promise<number> {
   const login = badge("GUILD_LOGIN_DIR");
   const issue = badge("GUILD_ISSUE");
   const records = badge("GUILD_RECORDS");
-  if ([role, ticket, base, projectDir, model, playbook, login, issue, records].includes(undefined)) return 1;
+  const cloudProject = badge("GUILD_CLOUD_PROJECT");
+  if ([role, ticket, base, projectDir, model, playbook, login, issue, records, cloudProject].includes(undefined)) return 1;
 
   const home = process.env.HOME ?? "";
   if (home === "") {
@@ -150,7 +151,7 @@ async function main(): Promise<number> {
   }
 
   try {
-    const boxed = cloudBoxedCommand(records ?? "", login ?? "", model ?? "", prompt);
+    const boxed = cloudBoxedCommand(records ?? "", login ?? "", model ?? "", prompt, cloudProject ?? "");
     const proc = startInteractive(boxed.file, boxed.args, {
       cwd: boxed.cwd,
       env: boxed.env,
@@ -181,7 +182,7 @@ async function main(): Promise<number> {
             const past = rawOutput.length - promptDoneOffset > MATCH_WINDOW
               ? strippedWindow
               : strippedWindow.slice(strippedWindow.indexOf("GUILD-DONE") + "GUILD-DONE".length);
-            if (/(?:^|\r?\n)GUILD-DONE(?:\r?\n|$)/.test(past)) {
+            if (/(?:^|\r?\n)[ \t]*GUILD-DONE[ \t]*(?:\r?\n|$)/.test(past)) {
               doneDetected = true;
               if (checkpointTimer) {
                 clearInterval(checkpointTimer);

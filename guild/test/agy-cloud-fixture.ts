@@ -189,6 +189,7 @@ export function fixture(opts: FixtureOptions = {}): Fixture {
     GUILD_ATTEMPT: String(attempt),
     GUILD_LOGIN_DIR: login,
     GUILD_ISSUE: "42",
+    GUILD_CLOUD_PROJECT: "herald-remote",
     GUILD_POLL_INTERVAL_MS: "50",
     ...opts.extra,
   };

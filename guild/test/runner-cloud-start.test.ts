@@ -3,10 +3,10 @@
  * cloud Adapter: its badges, a checkpoint or time-limit stop Blocking the Ticket after one Attempt, and `where` in the outcome line.
  */
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, tempDir } from "./harness.ts";
-import { outcomes, passingChange, queue, runner, setup, workerChanges, type Run } from "./runner-setup.ts";
+import { outcomes, passingChange, queue, runner, setup, withCloudProject, workerChanges, type Run } from "./runner-setup.ts";
 
 /** A stub cloud Adapter that records its environment to $STUB_CLOUD_ENV, writes `reason` to cloud-stop.txt and exits `code`. */
 function stubCloudAdapter(t: Run, code: number, reason: string): string {
@@ -16,6 +16,7 @@ function stubCloudAdapter(t: Run, code: number, reason: string): string {
   chmodSync(file, 0o755);
   t.env.GUILD_CLOUD_ADAPTER = file;
   t.env.STUB_CLOUD_ENV = join(dir, "env.txt");
+  withCloudProject(t);
   return t.env.STUB_CLOUD_ENV;
 }
 
@@ -37,6 +38,7 @@ test("a cloud Ticket starts the Cloud Adapter with its badges; a checkpoint stop
   assert.match(env, /^GUILD_ISSUE=17$/m);
   assert.match(env, /^GUILD_TICKET=H-02$/m);
   assert.match(env, /^GUILD_CLOUD_MINUTES=30$/m);
+  assert.match(env, /^GUILD_CLOUD_PROJECT=herald-remote$/m);
   assert.match(env, new RegExp(`^GUILD_PROJECT_DIR=${join(t.projects, "herald")}$`, "m"), "the Cloud Adapter reads origin from the Master's copy, since the Ticket's copy has none");
   assert.match(env, new RegExp(`^GUILD_RECORDS=${join(t.state, "runs", "H-02", "attempt-1")}$`, "m"));
   assert.match(r.stdout, /H-02: blocked - cloud: no new commit for 2 checkpoints/);
@@ -69,4 +71,16 @@ test("a local Ticket's outcome line says where: local, and it still runs on the 
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /H-02: held/);
   assert.equal(outcomes(t)[0].where, "local");
+});
+
+test("a cloud Ticket whose Project names no remote project is Blocked before any Adapter, saying what to set", async () => {
+  const t = setup();
+  await queue(t, "H-02", "builder", { where: "cloud" });
+  withIssue(t, "H-02", 3);
+  const envFile = stubCloudAdapter(t, 4, "should not run");
+  writeFileSync(join(t.state, "projects", "herald.json"), "{}\n");
+
+  const r = await runner(t);
+  assert.match(r.stdout, /H-02: blocked - a cloud Ticket needs its Project's Antigravity remote project: set "cloudProject" in .*projects\/herald\.json/);
+  assert.equal(existsSync(envFile), false, "the Cloud Adapter never started");
 });

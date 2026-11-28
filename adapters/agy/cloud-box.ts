@@ -27,6 +27,7 @@ export function cloudBoxedCommand(
   login: string,
   model: string,
   prompt: string,
+  cloudProject: string,
 ): { file: string; args: string[]; env: NodeJS.ProcessEnv; cwd: string } {
   const home = process.env.HOME ?? "";
   const cloudCwd = join(records, "cloud-cwd");
@@ -41,7 +42,7 @@ export function cloudBoxedCommand(
     ...loginScopeBinds(loginCopy, home),
     { source: cloudCwd },
   ];
-  const innerCmd = ["agy", "--remote-agent", "--mode", "auto", "--model", model, "--prompt-interactive", prompt]
+  const innerCmd = ["agy", "--remote-agent", "--project", cloudProject, "--mode", "auto", "--model", model, "--prompt-interactive", prompt]
     .map(shellQuote)
     .join(" ");
   const argv = ["script", "-qfc", innerCmd, "/dev/null"];

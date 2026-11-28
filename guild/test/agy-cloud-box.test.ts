@@ -56,6 +56,7 @@ test("cloud worker starts agy inside bwrap with throwaway gemini, login token, c
   assert.deepEqual(args.slice(0, 9), ["--unshare-pid", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs"], "PID namespace and read-only root come first");
   assert.equal(args[9], "/tmp");
   assert.ok(args.includes("--die-with-parent"), "bwrap has --die-with-parent");
+  assert.ok(args.some((a) => a.includes("'--remote-agent'") && a.includes("'--project' 'herald-remote'")), "agy opens the Project's own remote project (GUILD_CLOUD_PROJECT), never a new one");
   assert.deepEqual(args.slice(args.indexOf("--chdir"), args.indexOf("--chdir") + 2), ["--chdir", cloudCwd], "--chdir points to cloud-cwd");
 
   const loginTokenSrc = join(f.attemptDir, "agy-login", TOKEN_PATH);

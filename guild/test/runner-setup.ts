@@ -268,5 +268,12 @@ export function withCloudAdapter(t: Run, bare: string, script = PUSHING_CLOUD_AD
   t.env.GUILD_CLOUD_ADAPTER = join(dir, "adapter.sh");
   t.env.STUB_ORIGIN = bare;
   t.env.STUB_CLOUD_LOG = join(dir, "cloud.log");
+  withCloudProject(t);
   return t.env.STUB_CLOUD_LOG;
+}
+
+/** Name the Antigravity remote project the fixture Project's Cloud Workers open (state/projects/herald.json `cloudProject`, C4 follow-up). */
+export function withCloudProject(t: Run, name = "herald-remote"): void {
+  mkdirSync(join(t.state, "projects"), { recursive: true });
+  writeFileSync(join(t.state, "projects", "herald.json"), JSON.stringify({ cloudProject: name }) + "\n");
 }

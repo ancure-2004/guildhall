@@ -117,7 +117,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     if (hooks !== undefined) return blocked(`worker hooks: ${hooks}`, verifierExits, attempt - 1, turns, perAttempt);
     const dir = attemptDir(id, attempt);
     const env = attemptEnv({ header, id, base, copy, ticketFile, dir, attempt, plan, servers: servers.env, lint: lint.env, mustFix, failure });
-    const cloud = header.where === "cloud" ? cloudBadges(id, options.cloudMinutes, projectDir) : {};
+    const cloud = header.where === "cloud" ? cloudBadges(id, options.cloudMinutes, projectDir, header.project) : {};
     if ("error" in cloud) return blocked(String(cloud.error), verifierExits, attempt - 1, turns, perAttempt);
     Object.assign(env, cloud);
     mkdirSync(join(dir, "state"), { recursive: true });

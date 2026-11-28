@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, tempDir } from "./harness.ts";
-import { outcomes, passingChange, queue, runner, setup, workerChanges, type Run } from "./runner-setup.ts";
+import { outcomes, passingChange, queue, runner, setup, withCloudProject, workerChanges, type Run } from "./runner-setup.ts";
 
 /** A settings file for this run. */
 function withConfig(t: Run, config: unknown): void {
@@ -21,6 +21,7 @@ function withCloudStub(t: Run, ids: string[]): void {
   writeFileSync(file, `#!/bin/sh\necho "start $GUILD_TICKET" >> "$STUB_WORK_LOG"\nsleep 0.6\necho "end $GUILD_TICKET" >> "$STUB_WORK_LOG"\necho "stub stop" > "$GUILD_RECORDS/cloud-stop.txt"\nexit 4\n`);
   chmodSync(file, 0o755);
   t.env.GUILD_CLOUD_ADAPTER = file;
+  withCloudProject(t);
   for (const id of ids) {
     mkdirSync(join(t.state, "runs", id), { recursive: true });
     writeFileSync(join(t.state, "runs", id, "issue.json"), JSON.stringify({ number: 1 }) + "\n");

@@ -37,6 +37,7 @@ test("a cloud Ticket starts the Cloud Adapter with its badges; a checkpoint stop
   assert.match(env, /^GUILD_ISSUE=17$/m);
   assert.match(env, /^GUILD_TICKET=H-02$/m);
   assert.match(env, /^GUILD_CLOUD_MINUTES=30$/m);
+  assert.match(env, new RegExp(`^GUILD_PROJECT_DIR=${join(t.projects, "herald")}$`, "m"), "the Cloud Adapter reads origin from the Master's copy, since the Ticket's copy has none");
   assert.match(env, new RegExp(`^GUILD_RECORDS=${join(t.state, "runs", "H-02", "attempt-1")}$`, "m"));
   assert.match(r.stdout, /H-02: blocked - cloud: no new commit for 2 checkpoints/);
   const [line] = outcomes(t);

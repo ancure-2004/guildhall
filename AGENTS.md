@@ -56,7 +56,7 @@ What is built, piece by piece: `docs/built.md`. Read the paragraph for the piece
 
 Not built yet. Tell the Master plainly when a plan depends on one:
 
-- **Delivery for Cloud Workers:** the Runner runs `where: cloud` Tickets through the Cloud Adapter and the Gate (`docs/built.md`), but delivery still pushes as for a local Ticket and does not check the pushed commit (C5, `docs/tickets/day-6/`).
+- **A real Cloud Worker run end to end:** every piece of Day 6 is built and tested with stubs (`docs/built.md`), but no real `where: cloud` Ticket has gone from Issue to merged PR yet (the proof, H-20/H-22, `docs/tickets/day-6/`).
 
 Build order and what's next: the spec's "Build order" and `docs/tickets/<day>/README.md`.
 

@@ -67,7 +67,7 @@ function recoverStranded(): void {
       continue;
     }
     const header = readTicket(resolve(HOME_ROOT, item.body));
-    const seen: Seen = typeof header === "string" ? { role: "", model: "" } : { role: header.role, model: header.model };
+    const seen: Seen = typeof header === "string" ? { role: "", model: "" } : { role: header.role ?? "", model: header.model ?? "" };
     console.log(`${item.id}: blocked - ${STOPPED_REASON}`);
     recordEnd(item, blocked(STOPPED_REASON), seen);
   }

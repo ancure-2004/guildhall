@@ -36,7 +36,7 @@ function runningTicket(id: string, items: Item[]): RunningTicket {
   const body = items.find((it) => it.id === id)?.body ?? "";
   const header = body === "" ? "" : readTicket(resolve(HOME_ROOT, body));
   const attempt = Math.max(1, lastAttempt(id));
-  return { id, role: typeof header === "string" ? "?" : header.role, attempt, attempts, turns: readTurns(join(stateDir(), "runs", id, `attempt-${attempt}`, "state")).used, turnStop: stopFor(turns.stop, 0) };
+  return { id, role: typeof header === "string" ? "?" : (header.role ?? "?"), attempt, attempts, turns: readTurns(join(stateDir(), "runs", id, `attempt-${attempt}`, "state")).used, turnStop: stopFor(turns.stop, 0) };
 }
 
 /** Whether a Ticket's urgent FOUND item is the one this Request records (its last Attempt's log). */

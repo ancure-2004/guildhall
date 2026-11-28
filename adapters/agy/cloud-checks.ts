@@ -92,3 +92,25 @@ export function otherBranch(headsAtStart: ReadonlyMap<string, string>, headsNow:
   const added = [...headsNow.keys()].filter((name) => !headsAtStart.has(name) && !name.startsWith("guild/")).sort();
   return added.length === 0 ? undefined : `pushed another branch: ${added[0]}`;
 }
+
+/** Checkpoint verdict: returns an error for the first command named 5 or more times in the list, else undefined. */
+export function looping(commands: readonly string[]): string | undefined {
+  const counts = new Map<string, number>();
+  for (const cmd of commands) {
+    counts.set(cmd, (counts.get(cmd) ?? 0) + 1);
+  }
+  for (const cmd of commands) {
+    if ((counts.get(cmd) ?? 0) >= 5) {
+      return `same command repeated: ${cmd}`;
+    }
+  }
+  return undefined;
+}
+
+/** Checkpoint verdict: returns an error when there was no new output since the last checkpoint and waiting is true, else undefined. */
+export function idle(newOutput: boolean, waiting: boolean, lastLines: string): string | undefined {
+  if (!newOutput && waiting) {
+    return `idle without GUILD-DONE: ${lastLines}`;
+  }
+  return undefined;
+}

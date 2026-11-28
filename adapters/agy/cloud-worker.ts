@@ -16,11 +16,11 @@ import { startInteractive } from "../../guild/src/runner-steps-interactive.ts";
 import { bwrapBinary, BWRAP_MISSING } from "../../guild/src/sandbox.ts";
 import { removeAgyCopies } from "./agy-state.ts";
 import { cloudBoxedCommand } from "./cloud-box.ts";
-import { afterPoll, cloudCheckMs, cloudLimitMs, cloudPollMs, noProgress, otherBranch, startProgress } from "./cloud-checks.ts";
+import { afterPoll, cloudCheckMs, cloudLimitMs, cloudPollMs, idle, looping, noProgress, otherBranch, startProgress } from "./cloud-checks.ts";
 import { originUrl, remoteBranchCommit, remoteHeads, repoOfOrigin } from "./cloud-origin.ts";
 import { buildPrompt } from "./cloud-prompt.ts";
 import { writeDoneRecord, writeProgressRecord, writeScreenRecord, writeStopRecord } from "./cloud-records.ts";
-import { COLOR_QUERY_REGEX, MATCH_WINDOW, stripAnsi } from "./cloud-screen.ts";
+import { COLOR_QUERY_REGEX, commandLines, lastNonEmptyLines, MATCH_WINDOW, stripAnsi, waitingForInput } from "./cloud-screen.ts";
 import { LOGIN_MISSING_EXIT, loginLine, tokenProblem } from "./login.ts";
 
 /** The value of a badge the Runner sets, or undefined when missing. */
@@ -120,6 +120,7 @@ async function main(): Promise<number> {
   const shas: (string | undefined)[] = [headsAtStart?.get(`guild/${ticket}`)];
 
   let rawOutput = "";
+  let lastStrippedLength = 0;
   let trustAnswered = false;
   let colorAnswered = false;
   let promptDoneOffset: number | undefined;
@@ -227,7 +228,16 @@ async function main(): Promise<number> {
       if (!(await pollProgress())) return;
       if (finished || stopped || timedOut || checkpointStopped || doneDetected) return;
       shas.push(latestHeads.get(`guild/${ticket}`));
-      const reason = (headsAtStart === undefined ? undefined : otherBranch(headsAtStart, latestHeads)) ?? noProgress(shas);
+      const stripped = stripAnsi(rawOutput);
+      const since = stripped.slice(lastStrippedLength);
+      const newOutput = since.length > 0;
+      lastStrippedLength = stripped.length;
+      const last3 = lastNonEmptyLines(stripped);
+      const reason =
+        (headsAtStart === undefined ? undefined : otherBranch(headsAtStart, latestHeads)) ??
+        looping(commandLines(since)) ??
+        idle(newOutput, waitingForInput(stripped), last3) ??
+        noProgress(shas);
       if (reason !== undefined) {
         checkpointStopped = true;
         checkpointReason = reason;

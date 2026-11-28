@@ -74,8 +74,8 @@ function couldNotRun(e: Exec): boolean {
   return e.status !== 0 && e.status !== 1;
 }
 
-/** Run ./verify once in the Ticket's copy, inside bwrap with the Gate run's binds and the Evidence folder (the only step that may write it); its output streams to the Attempt's verify.log (a header, then a line with how it ended), and its exit code goes to `exits`. */
-async function verify(input: GateInput, binds: Bind[], exits: number[], runNumber: number): Promise<Exec> {
+/** Run ./verify once in the Ticket's copy (`guild project check` runs it in its clone too), inside bwrap with the Gate run's binds and the Evidence folder (the only step that may write it); its output streams to the Attempt's verify.log (a header, then a line with how it ended), and its exit code goes to `exits`. */
+export async function verify(input: Pick<GateInput, "copy" | "base" | "evidence" | "homes">, binds: Bind[], exits: number[], runNumber: number): Promise<Exec> {
   const log = openVerifyLog(input.evidence, runNumber);
   const boxed = boxedCommand([join(input.copy, "verify")], [...binds, { source: input.evidence }], input.copy, {
     ...inheritedEnv(),

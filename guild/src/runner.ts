@@ -7,7 +7,7 @@
  * steps wait in the Verifier queue (runner-queue.ts). Only after the claim, a Ticket left in flight by a
  * Runner that stopped is Blocked. The run's fingerprint alarm (runner-alarm.ts) takes one baseline after the claim;
  * a change to the Home's machinery or the agy plugin Blocks the Ticket that noticed it, notifies the Master, and
- * halts new Tickets for the machinery (a plugin change is reinstalled instead). Each run ends with one notification
+ * halts new Tickets for the machinery (a plugin change is reinstalled instead). Once the claim is made and stranded Tickets are Blocked, the run lands merged PRs as `guild today` does (landed.ts), before it picks Tickets. Each run ends with one notification
  * (found.ts): on every end, and on an interrupt, which also stops every running process group first
  * (process-group.ts) and starts nothing new.
  */
@@ -28,6 +28,8 @@ import { newTally, notifyRunEnd } from "./found.ts";
 import { inFlightTickets, queuedTickets, holdTicket } from "./tickets.ts";
 import { readOutcomes } from "./outcomes-read.ts";
 import { readTicket } from "./ticket.ts";
+import { listItems } from "./backlog.ts";
+import { landedPass } from "./landed.ts";
 
 /** The text a failed hold write adds to an outcome line's reason (runner-ticket.ts `recordEnd`). */
 const HOLD_FAILURE = "; recording the end failed:";
@@ -97,6 +99,7 @@ async function runClaimed(live: RunnerLive, options: { adapter: string; attempts
   process.once("SIGTERM", onSignal);
   try {
     recoverStranded();
+    for (const line of landedPass(listItems()).lines) console.log(line);
     if (queuedTickets().length === 0) {
       console.log("Nothing queued.");
       return 0;

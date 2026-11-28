@@ -27,6 +27,8 @@ export type TicketHeader = {
   continues?: string;
   /** One command per Seam test; empty when red-on-base is no. */
   seamTests: string[];
+  /** The repo-relative files the Ticket will change or create; empty when it does not say (it then never waits for another Ticket, and none waits for it). */
+  touches: string[];
   /** The text of the first `# ` heading after the front matter. */
   title: string;
 };
@@ -53,13 +55,14 @@ export function readTicket(file: string): TicketHeader | string {
 
   const scalars = new Map<string, string>();
   let seamTests: string[] | undefined;
-  let inSeamTests = false;
+  let touches: string[] | undefined;
+  let current: string[] | undefined;
   for (const line of lines.slice(1, end)) {
     if (line.trim() === "") continue;
     const item = line.match(/^ {2}-(?: (.*))?$/);
     if (item) {
-      if (!inSeamTests) return `unexpected list item (only seam-tests takes a list): ${line.trim()}`;
-      seamTests?.push((item[1] ?? "").trim());
+      if (!current) return `unexpected list item (only seam-tests and touches take a list): ${line.trim()}`;
+      current.push((item[1] ?? "").trim());
       continue;
     }
     const kv = line.match(/^([a-z][a-z-]*):(.*)$/);
@@ -70,10 +73,17 @@ export function readTicket(file: string): TicketHeader | string {
       if (value !== "") return "seam-tests: must be a list, one `  - <command>` line per Seam test";
       if (seamTests) return "duplicate field: seam-tests";
       seamTests = [];
-      inSeamTests = true;
+      current = seamTests;
       continue;
     }
-    inSeamTests = false;
+    if (key === "touches") {
+      if (value !== "") return "touches: must be a list, one `  - <path>` line per file";
+      if (touches) return "touches: given twice";
+      touches = [];
+      current = touches;
+      continue;
+    }
+    current = undefined;
     if (!(SCALAR_FIELDS as readonly string[]).includes(key) && !(OPTIONAL_FIELDS as readonly string[]).includes(key)) return `unknown field: ${key}`;
     if (scalars.has(key)) return `duplicate field: ${key}`;
     if (value === "") return `${key}: must not be empty`;
@@ -101,6 +111,8 @@ export function readTicket(file: string): TicketHeader | string {
   if (visual !== "yes" && visual !== "no") return `visual: must be yes or no, not ${visual}`;
   const continues = scalars.get("continues");
   if (continues !== undefined && !isSafeRefPart(continues)) return `continues: not a Ticket id: ${continues}`;
+  const badTouch = (touches ?? []).find((t) => t === "" || t.startsWith("/") || t.split("/").includes(".."));
+  if (badTouch !== undefined) return `touches: not a relative path inside the repo: ${badTouch === "" ? "(empty entry)" : badTouch}`;
   const tests = seamTests ?? [];
   if (tests.some((t) => t === "")) return "seam-tests: an entry is empty";
   if (redOnBase === "yes" && tests.length === 0) return "seam-tests: required when red-on-base is yes";
@@ -119,6 +131,7 @@ export function readTicket(file: string): TicketHeader | string {
     visual: visual === "yes",
     ...(continues === undefined ? {} : { continues }),
     seamTests: tests,
+    touches: touches ?? [],
     title,
   };
 }

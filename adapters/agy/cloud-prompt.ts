@@ -3,6 +3,7 @@ export function buildPrompt(roleText: string, playbookText: string, issue: strin
   const instructions = [
     `Read Issue #${issue} of ${repo} and do what it says.`,
     `Work on branch guild/${ticket} from main. Push after each working step. Push no other branch.`,
+    "Start with the Seam test: once it fails for the right reason, commit and push it, within your first 10 minutes.",
     `End with your FOUND section, then the line GUILD-DONE.`,
   ].join("\n");
   const sections = [roleText.trim(), playbookText.trim(), instructions];

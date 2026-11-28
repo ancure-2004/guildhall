@@ -20,6 +20,7 @@ import { afterPoll, cloudCheckMs, cloudLimitMs, cloudPollMs, idle, looping, noPr
 import { ConsentOptOut } from "./cloud-consent.ts";
 import { originUrl, remoteBranchCommit, remoteHeads, repoOfOrigin } from "./cloud-origin.ts";
 import { buildPrompt } from "./cloud-prompt.ts";
+import { cancelThenStop } from "./cloud-stop.ts";
 import { writeDoneRecord, writeProgressRecord, writeScreenRecord, writeStopRecord } from "./cloud-records.ts";
 import { COLOR_QUERY_REGEX, commandLines, lastNonEmptyLines, MATCH_WINDOW, MAX_WELCOME_ANSWERS, stripAnsi, waitingForInput, welcomePages } from "./cloud-screen.ts";
 import { LOGIN_MISSING_EXIT, loginLine, tokenProblem } from "./login.ts";
@@ -198,7 +199,7 @@ async function main(): Promise<number> {
     limitTimer = setTimeout(() => {
       timedOut = true;
       clearAllTimers();
-      void proc.stop();
+      void cancelThenStop(proc);
     }, limitMs);
 
     async function pollBranch(): Promise<void> {
@@ -252,7 +253,7 @@ async function main(): Promise<number> {
         checkpointStopped = true;
         checkpointReason = reason;
         clearAllTimers();
-        await proc.stop();
+        await cancelThenStop(proc);
       }
     }
 

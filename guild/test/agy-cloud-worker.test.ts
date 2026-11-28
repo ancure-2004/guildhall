@@ -25,6 +25,7 @@ test("cloud worker builds prompt holding Role, Playbook, Issue, repo, and ticket
   assert.ok(prompt.includes("# Playbook: feature"), "holds Home Playbook text");
   assert.ok(prompt.includes("Read Issue #42 of remote/repo and do what it says."), "holds Issue and repo");
   assert.ok(prompt.includes("Work on branch guild/H-02 from main. Push after each working step. Push no other branch."), "holds branch instruction");
+  assert.ok(prompt.includes("Start with the Seam test: once it fails for the right reason, commit and push it, within your first 10 minutes."), "asks for the failing Seam test as the first push (the checkpoint's progress signal, FACTS [PR])");
   assert.ok(prompt.includes("End with your FOUND section, then the line GUILD-DONE."), "holds GUILD-DONE instruction");
 });
 

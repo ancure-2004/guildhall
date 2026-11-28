@@ -12,6 +12,8 @@ export { HOME_ROOT };
 export const GUILD_BIN = join(HOME_ROOT, "guild/bin/guild.ts");
 /** Stand-in for a real Adapter's Worker: `stub-adapter.ts <diff-file>` in a Ticket's copy. */
 export const STUB_ADAPTER_BIN = join(import.meta.dirname, "fixtures/stub-adapter.ts");
+/** The Backlog tool pinned in the Home's own devDependencies: a Gate step's Box hides the Master's global install, so tests never rely on it. */
+export const BACKLOG_TOOL_BIN = join(HOME_ROOT, "node_modules/.bin/tasks-axi");
 
 export { alive, beforeEach, runSync, startProcess, test, until } from "./processes.ts";
 
@@ -67,7 +69,7 @@ export type RunningGuild = { child: ChildProcess; result: Promise<GuildResult> }
  */
 export function startGuild(args: string[], opts: GuildOptions = {}): RunningGuild {
   const home = opts.env?.HOME ?? tempDir("guild-home-");
-  const env = { ...process.env, ...isolatedEnv(home), GUILD_PROJECTS_DIR: tempDir("guild-projects-"), ...opts.env };
+  const env = { ...process.env, ...isolatedEnv(home), GUILD_PROJECTS_DIR: tempDir("guild-projects-"), GUILD_TASKS_AXI: BACKLOG_TOOL_BIN, ...opts.env };
   const stdin = opts.unreadableStdin ? openSync(join(tempDir("guild-stdin-"), "write-only"), "w") : "pipe";
   const child = startProcess(process.execPath, [GUILD_BIN, ...args], {
     cwd: opts.cwd ?? HOME_ROOT,

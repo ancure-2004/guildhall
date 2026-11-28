@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { runGuild, test } from "./harness.ts";
-import { type GhCall } from "./delivery-setup.ts";
+import { privateWords, type GhCall } from "./delivery-setup.ts";
 import { setup, today, withOrigin, type Run } from "./runner-setup.ts";
 
 /** A Ticket file for the fixture Project with the given header lines. */
@@ -49,6 +49,7 @@ async function addParent(t: Run, withIssue: boolean): Promise<void> {
 
 test("a child's Issue is linked under its Parent's Issue: the id lookup, then one sub_issues POST", async () => {
   const t = setup();
+  privateWords(t, "zzz-no-such-word");
   const log = withLog(t);
   await addParent(t, true);
   const add = await runGuild(["ticket", "add", ticketFile(t, "H-10", WORKER)], { env: t.env });
@@ -62,6 +63,7 @@ test("a child's Issue is linked under its Parent's Issue: the id lookup, then on
 
 test("a child whose Parent has no Issue makes no link and no warning", async () => {
   const t = setup();
+  privateWords(t, "zzz-no-such-word");
   const log = withLog(t);
   await addParent(t, false);
   withOrigin(t);
@@ -73,6 +75,7 @@ test("a child whose Parent has no Issue makes no link and no warning", async () 
 
 test("a failed link warns in one line and the child is still queued", async () => {
   const t = setup();
+  privateWords(t, "zzz-no-such-word");
   const log = withLog(t);
   await addParent(t, true);
   t.env.STUB_GH_FAIL = "sub-issue";

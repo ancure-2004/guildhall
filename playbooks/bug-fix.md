@@ -12,7 +12,7 @@ Steps marked **Enforced** are checked by the Gate or a Rail, so skipping them fa
 6. Make the smallest change that evidence justifies. A change that "might help" is a guess, not a fix: leave it out. If evidence disproves an idea, revert what it led you to write.
 7. **Enforced (Rail):** edits stay inside your Role's allowed files; each edited file is linted as you go.
 8. **Enforced (Gate):** no lint suppressions and no lint-config changes to quiet the bug.
-9. Commit the fix on top of the failing test, so history shows red then green.
+9. Commit the fix on top of the failing test, so history shows red then green. Commit at once when the turn warning appears: work left uncommitted cannot be delivered.
 10. **Enforced (Rail, Gate):** say you are done. The Gate reruns the Verifier and Seam tests itself; your own run is not Evidence.
 
 **Final message:** what was broken, the cause, the fix, and the failing-then-passing repro output, pasted as it printed, then a `PR summary` section (a diff sketch, call tree, file tree or pseudocode).

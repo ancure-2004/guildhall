@@ -14,7 +14,8 @@ import { errorMessage } from "./errors.ts";
 import { newHome, stepCaches, type StepHomes } from "./runner-home.ts";
 import { boxedCommand, projectBinds } from "./sandbox.ts";
 import { appendLog, closeLog, openVerifyLog, removeRunnerPath, writeFresh } from "./runner-state.ts";
-import { addCopy, exec, gateStepTimeoutMs, howItEnded, inheritedEnv, runSetup } from "./runner-steps.ts";
+import { addCopy, exec, gateStepTimeoutMs, howItEnded, inheritedEnv } from "./runner-steps.ts";
+import { runSetup } from "./runner-steps-setup.ts";
 import { BEFORE_FOLDER, journeyOf, screenshotsIn } from "./screenshots.ts";
 
 /** One screenshot of the branch's run and its base screenshot (a path under `before/`), or "new" when the base run made none. */

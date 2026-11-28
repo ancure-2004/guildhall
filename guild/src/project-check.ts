@@ -11,7 +11,8 @@ import { join } from "node:path";
 import { projectsDir } from "./copies.ts";
 import { verify } from "./runner-gate.ts";
 import { removeRunnerPath } from "./runner-state.ts";
-import { addCopy, baseOf, howItEnded, reasonTail, runSetup } from "./runner-steps.ts";
+import { addCopy, baseOf, howItEnded, reasonTail } from "./runner-steps.ts";
+import { runSetup } from "./runner-steps-setup.ts";
 import { projectBinds } from "./sandbox.ts";
 import { stateDir } from "./state.ts";
 

@@ -1,9 +1,9 @@
 /**
  * One Ticket's run (day-3 tickets 03, 04, 07): the Ticket's copy (a clone of the Master's copy, branch from origin/main or main; ticket 16), the
- * Project's setup (runner-steps.ts runSetup), the Worker hooks, then Attempts (up to config.attempts): a fresh Worker on the
+ * Project's setup (runner-steps-setup.ts runSetup), the Worker hooks, then Attempts (up to config.attempts): a fresh Worker on the
  * same copy, then the Gate (runner-gate.ts) and, once it passes, the Reviewer (runner-review.ts). A Ticket that passes both is delivered (delivery.ts: pushed, a PR opened, the copy deleted: Ready), or held when its Project has no origin; a failed
  * Attempt starts the next with the Gate report, a must-fix review starts one with the list; any other end is Blocked. Its outcome line and Backlog
- * hold are written at the end (recordEnd). Several of these run at once (runner-pool.ts). A Worker's output
+ * hold are written at the end (recordEnd, runner-end.ts); each Attempt's environment comes from runner-attempt-env.ts. Several of these run at once (runner-pool.ts). A Worker's output
  * streams to its worker.log as it arrives, and the Runner stops a Worker that ignores the hard stop (runner-workers.ts).
  * A change to the Home's machinery or the agy plugin while a Worker runs Blocks its Ticket (runner-alarm.ts).
  */
@@ -12,46 +12,38 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { removeAgyCopies } from "../../adapters/agy/agy-state.ts";
 import type { Item } from "./backlog.ts";
 import { HOME_ROOT } from "./home-root.ts";
-import { startTicket, holdTicket } from "./tickets.ts";
+import { startTicket } from "./tickets.ts";
 import { enterVerifierQueue } from "./runner-queue.ts";
-import { failureLine, gateReport, planningMiss, runGate, VERIFIER_STEP, type Failure } from "./runner-gate.ts";
+import { failureLine, planningMiss, runGate, VERIFIER_STEP, type Failure } from "./runner-gate.ts";
 import { ticketHomes } from "./runner-home.ts";
-import { endHold } from "./end-hold.ts";
 import { markStarted } from "./runner-started.ts";
-import { appendLog, appendOutcome, removeDeliveryLeftovers, attemptDir, closeLog, openWorkerLog, writeGateReport, writeRunnerLive, type AttemptRecord, type RunnerLive } from "./runner-state.ts";
+import { appendLog, removeDeliveryLeftovers, attemptDir, closeLog, openWorkerLog, writeRunnerLive, type AttemptRecord, type RunnerLive } from "./runner-state.ts";
 import { trustedGitDir } from "./git-safe.ts";
 import { hideHooks, writeHooks } from "./runner-hooks.ts";
-import { inheritedEnv, runSetup } from "./runner-steps.ts";
+import { runSetup } from "./runner-steps-setup.ts";
 import { prepareCopy } from "./runner-prepare.ts";
 import { interrupted, STOPPED_REASON } from "./process-group.ts";
 import { runWorker } from "./runner-workers.ts";
-import { loginDir, loginProblem } from "./runner-login.ts";
+import { loginProblem } from "./runner-login.ts";
 import { baseLint } from "./runner-lint.ts";
 import { baseServers } from "./runner-servers.ts";
 import { raiseAlarmIfChanged, type Alarm } from "./runner-alarm.ts";
 import { errorMessage } from "./errors.ts";
 import { readTicket, type TicketHeader } from "./ticket.ts";
-import { configFile } from "./config.ts";
 import { projectsDir } from "./copies.ts";
 import { readTurns } from "./turn-budget.ts";
-import { afterWorker, beginAttempt, beforeWorker, newStopPlan, stopOf, tooBigReason, turnEnv } from "./runner-hard-stop.ts";
+import { afterWorker, beginAttempt, beforeWorker, newStopPlan, stopOf, tooBigReason } from "./runner-hard-stop.ts";
+import { attemptEnv } from "./runner-attempt-env.ts";
+import { blocked, recordEnd, type Finish, type Seen } from "./runner-end.ts";
 import { fileFound, foundContext, tallyEnd, type FoundContext, type RunTally } from "./found.ts";
 import { handOver } from "./runner-deliver.ts";
-import { newReview, reviewAttempt, writeMustFix, type ReviewLog, type ReviewState } from "./runner-review.ts";
+import { newReview, reviewAttempt, type ReviewState } from "./runner-review.ts";
 
 /** Added to a Blocked reason when every Attempt was a planning miss (red-on-base, or the Verifier after the Seam tests passed). */
 const PLANNING_FLAG = "; likely a planning mistake: check the Seam";
 
-/** How one Ticket ended: its state (ready: its PR is open, `pr` is the link), the reason, every Verifier exit code in order, the Attempts started, the turns its Workers used, and each Attempt's record (perAttempt). */
-export type Finish = { state: "held" | "ready" | "blocked"; reason: string; pr?: string; verifierExits: number[]; attempts: number; turns: number; perAttempt: AttemptRecord[]; review?: ReviewLog };
-
-/** The Ticket's role and model, once its file is read (empty when it never was). */
-export type Seen = { role: string; model: string };
-
 /** What one Ticket's run needs from the Runner: the Adapter, the Attempts per Ticket, the live state the Verifier queue lists waiting Tickets in, the run's tally and its fingerprint alarm. */
 export type RunOptions = { adapter: string; attempts: number; reviewerModel: string; live: RunnerLive; tally: RunTally; alarm: Alarm };
-
-export const blocked = (reason: string, verifierExits: number[] = [], attempts = 0, turns = 0, perAttempt: AttemptRecord[] = []): Finish => ({ state: "blocked", reason, verifierExits, attempts, turns, perAttempt });
 
 /** How an Attempt ends when the Gate failed it: the step, or "Verifier exit n" for the Verifier. */
 function failureEnd(failure: Failure): string {
@@ -119,26 +111,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     const hooks = writeHooks(copy);
     if (hooks !== undefined) return blocked(`worker hooks: ${hooks}`, verifierExits, attempt - 1, turns, perAttempt);
     const dir = attemptDir(id, attempt);
-    const env: NodeJS.ProcessEnv = {
-      ...inheritedEnv(),
-      GUILD_ROLE: header.role,
-      GUILD_TICKET: id,
-      GUILD_BASE: base,
-      GUILD_PROJECT_DIR: copy,
-      GUILD_TICKET_FILE: ticketFile,
-      GUILD_MODEL: header.model,
-      GUILD_PLAYBOOK: header.playbook,
-      GUILD_STATE: join(dir, "state"),
-      GUILD_RECORDS: dir,
-      GUILD_ATTEMPT: String(attempt),
-      GUILD_CONFIG: configFile(),
-      ...turnEnv(plan),
-      GUILD_LOGIN_DIR: loginDir(),
-    };
-    if (servers.env !== undefined) env.GUILD_SERVERS = servers.env;
-    if (lint.env !== undefined) env.GUILD_LINT = lint.env;
-    if (mustFix) env.GUILD_MUST_FIX = writeMustFix(id, attempt, mustFix);
-    if (failure) env.GUILD_GATE_REPORT = writeGateReport(id, attempt, gateReport(id, attempt - 1, failure));
+    const env = attemptEnv({ header, id, base, copy, ticketFile, dir, attempt, plan, servers: servers.env, lint: lint.env, mustFix, failure });
     mkdirSync(join(dir, "state"), { recursive: true });
 
     const record: AttemptRecord = { attempt, turns: 0, end: "", seconds: 0 };
@@ -213,41 +186,6 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
       if (budget.hardStopped) return blocked(tooBigReason(stop, failureLine(failure), homePath(evidence)), verifierExits, attempt, turns, perAttempt);
       return blocked(`${options.attempts} Attempts failed; last: ${failureLine(failure)}; Evidence: ${homePath(evidence)}${flag}`, verifierExits, attempt, turns, perAttempt);
     }
-  }
-}
-
-/**
- * Record how a Ticket ended: its Backlog hold, then its outcome line. A failed hold is
- * written into the outcome line's reason, and a failed outcome write is reported; neither
- * stops the queue.
- */
-export function recordEnd(item: Item, finish: Finish, seen: Seen): void {
-  let failure = "";
-  const hold = endHold(finish);
-  try {
-    holdTicket(item.id, hold.kind, hold.reason);
-  } catch (err) {
-    failure = `; recording the end failed: ${errorMessage(err)}`;
-  }
-  try {
-    appendOutcome({
-      at: new Date().toISOString(),
-      ticket: item.id,
-      project: item.project,
-      role: seen.role,
-      model: seen.model,
-      attempts: finish.attempts,
-      verifierExits: finish.verifierExits,
-      turns: finish.turns,
-      perAttempt: finish.perAttempt,
-      reviewer: finish.review?.model ?? "",
-      reviewMustFix: finish.review?.mustFix ?? [],
-      state: finish.state,
-      ...(finish.pr === undefined ? {} : { pr: finish.pr }),
-      reason: finish.reason + failure,
-    });
-  } catch (err) {
-    console.error(`${item.id}: could not write the outcome line: ${errorMessage(err)}`);
   }
 }
 

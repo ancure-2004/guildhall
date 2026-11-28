@@ -17,7 +17,7 @@ import { copyChanges } from "./copy-changes.ts";
 import { judgeWrite } from "./hook/allowed-files.ts";
 import { emptyCache, type StepHomes } from "./runner-home.ts";
 import { reachableWithoutLinks } from "./regular-file.ts";
-import { runBoxedSetup, setupPlan } from "./runner-steps.ts";
+import { runBoxedSetup, setupPlan } from "./runner-steps-setup.ts";
 import { retryOnNetworkError } from "./runner-steps-retry.ts";
 
 /** The most ignored files one re-run clears (a hung or huge clearing is a Block); GUILD_IGNORED_FILES_CAP overrides it, for tests only. */

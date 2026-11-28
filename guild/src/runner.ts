@@ -23,7 +23,7 @@ import { clock } from "./runner-status.ts";
 import { runPool } from "./runner-pool.ts";
 import { newTicketsHalt, startAlarm } from "./runner-alarm.ts";
 import { endHold } from "./end-hold.ts";
-import { blocked, recordEnd, type Seen } from "./runner-ticket.ts";
+import { blocked, recordEnd, type Seen } from "./runner-end.ts";
 import { newTally, notifyRunEnd } from "./found.ts";
 import { inFlightTickets, queuedTickets, holdTicket } from "./tickets.ts";
 import { readOutcomes } from "./outcomes-read.ts";

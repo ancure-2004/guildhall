@@ -14,7 +14,8 @@ function killStub(pidFile: string): void {
 test("a Worker that ignores the hard stop is stopped after the grace period: Blocked too big, no stub process left", async () => {
   const t = setup();
   await queue(t);
-  smallBudget(t.env);
+  smallBudget(t.env, 1);
+  t.fixture.setVerifierExits(1);
   t.env.GUILD_HARD_STOP_GRACE_MS = "500";
   t.env.STUB_TOOL_CALLS = "7";
   t.env.STUB_HANG = "1";

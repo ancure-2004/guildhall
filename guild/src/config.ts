@@ -14,13 +14,23 @@ export type Config = {
   workers: number;
   /** Attempts per Ticket. */
   attempts: number;
-  /** A Worker's turn budget: a warning at `warn`, a hard stop at `stop`. */
-  turns: { warn: number; stop: number };
+  /** A Worker's turn budget: a warning at `warn`, a hard stop at `stop`: one number, or a list the Attempts move along (see stopFor). */
+  turns: { warn: number; stop: number | number[] };
   /** The Reviewer Worker (day-4 ticket 09): the model it runs on. */
   reviewer: { model: string };
 };
 
 export const DEFAULT_CONFIG: Config = { workers: 2, attempts: 3, turns: { warn: 40, stop: 80 }, reviewer: { model: "gemini-4-hydrogen-medium" } };
+
+/** The hard stop of Attempt number `index` (0 is the first), counting along `stop` and staying at its last entry. */
+export function stopFor(stop: number | number[], index: number): number {
+  return typeof stop === "number" ? stop : stop[Math.min(index, stop.length - 1)];
+}
+
+/** How many entries the hard stop has: 1 for a single number. */
+export function stopCount(stop: number | number[]): number {
+  return typeof stop === "number" ? 1 : stop.length;
+}
 
 /** The settings file: $GUILD_CONFIG, else the Home's guild.config.json. */
 export function configFile(): string {
@@ -30,6 +40,13 @@ export function configFile(): string {
 /** A whole number of at least 1, or the reason `name` is refused. */
 function count(value: unknown, name: string): number | string {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 ? value : `${name} must be a whole number of at least 1`;
+}
+
+/** turns.stop: a whole number of at least 1, or a non-empty list of them; else the reason it is refused. */
+function stops(value: unknown): number | number[] | string {
+  const list = Array.isArray(value) ? value : [value];
+  const ok = list.length > 0 && list.every((v) => typeof v === "number" && Number.isInteger(v) && v >= 1);
+  return ok ? (value as number | number[]) : "turns.stop must be a whole number or a list of whole numbers, each at least 1";
 }
 
 /** Only `allowed` keys: the first other key, or undefined. */
@@ -63,9 +80,10 @@ export function readConfig(): Config | string {
   if (extraTurn !== undefined) return `${file}: unknown setting turns.${extraTurn}`;
   const warn = turnsObj.warn === undefined ? DEFAULT_CONFIG.turns.warn : count(turnsObj.warn, "turns.warn");
   if (typeof warn === "string") return `${file}: ${warn}`;
-  const stop = turnsObj.stop === undefined ? DEFAULT_CONFIG.turns.stop : count(turnsObj.stop, "turns.stop");
+  const stop = turnsObj.stop === undefined ? DEFAULT_CONFIG.turns.stop : stops(turnsObj.stop);
   if (typeof stop === "string") return `${file}: ${stop}`;
-  if (warn >= stop) return `${file}: turns.warn (${warn}) must be below turns.stop (${stop})`;
+  const lowest = Math.min(...[stop].flat());
+  if (warn >= lowest) return `${file}: turns.warn (${warn}) must be below turns.stop (${lowest})`;
 
   const reviewerObj = obj.reviewer === undefined ? {} : asObject(obj.reviewer);
   if (!reviewerObj) return `${file}: reviewer must be an object with model`;

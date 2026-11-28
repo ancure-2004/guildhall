@@ -145,10 +145,10 @@ export function runner(t: Run, args: string[] = []) {
   return runGuild(["run", ...args], { env: t.env });
 }
 
-/** A guild.config.json with turns warn 3 and stop 5, for the Runner and the Worker's hooks (GUILD_CONFIG reaches both). */
-export function smallBudget(env: Record<string, string>): void {
+/** A guild.config.json with turns warn 3 and stop 5 (and `attempts` Attempts when given), for the Runner and the Worker's hooks (GUILD_CONFIG reaches both). */
+export function smallBudget(env: Record<string, string>, attempts?: number): void {
   const file = join(tempDir("guild-turn-config-"), "guild.config.json");
-  writeFileSync(file, JSON.stringify({ turns: { warn: 3, stop: 5 } }));
+  writeFileSync(file, JSON.stringify({ ...(attempts === undefined ? {} : { attempts }), turns: { warn: 3, stop: 5 } }));
   env.GUILD_CONFIG = file;
 }
 

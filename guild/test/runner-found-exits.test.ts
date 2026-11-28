@@ -24,7 +24,8 @@ test("a Worker whose change Blocks it on the fingerprint alarm still has its FOU
 test("a Worker that hits the hard stop still has its FOUND items filed", async () => {
   const t = setup();
   await queue(t);
-  smallBudget(t.env);
+  smallBudget(t.env, 1);
+  t.fixture.setVerifierExits(1);
   t.env.STUB_TOOL_CALLS = "7";
   finalMessage(t, `FOUND (not fixed)\n- ${ITEM}\n`);
 

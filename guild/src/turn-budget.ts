@@ -4,11 +4,12 @@
  * never clash). Past turns.stop every tool is denied and turn-stop is written for the Runner;
  * at turns.warn the next post-invocation tells the Worker once (turn-warned is the claim, made
  * exclusively, so the message is never delivered twice). This module is the one writer of those
- * files (ADR 0006). Settings come from readConfig(); a refused file falls back to the defaults.
+ * files (ADR 0006). Settings come from readConfig(); a refused file falls back to the defaults. The Runner may set
+ * GUILD_TURN_STOP per Attempt, which wins over turns.stop (runner-hard-stop.ts).
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_CONFIG, readConfig, type Config } from "./config.ts";
+import { DEFAULT_CONFIG, readConfig, stopFor, type Config } from "./config.ts";
 import { stateDir } from "./state.ts";
 
 const TURNS = "turns.log";
@@ -35,6 +36,15 @@ export function turnBudget(): Config {
   return DEFAULT_CONFIG;
 }
 
+/**
+ * The hard stop for this Worker: GUILD_TURN_STOP when the Runner set it for the Attempt (the list in turns.stop moves along it),
+ * else the first entry of turns.stop.
+ */
+export function stopNow(config: Config): number {
+  const badge = Number(process.env.GUILD_TURN_STOP);
+  return Number.isInteger(badge) && badge >= 1 ? badge : stopFor(config.turns.stop, 0);
+}
+
 /** Lines in a turns.log text: one per counted turn. */
 const countLines = (text: string): number => text.split("\n").length - 1;
 
@@ -53,7 +63,7 @@ function turnsSoFar(dir: string): number {
  * the count is past turns.stop (and writes the marker), or undefined while the budget holds.
  */
 export function spentReason(dir: string): string | undefined {
-  const stop = turnBudget().turns.stop;
+  const stop = stopNow(turnBudget());
   mkdirSync(dir, { recursive: true });
   appendFileSync(join(dir, TURNS), "1\n");
   if (turnsSoFar(dir) <= stop) return undefined;
@@ -74,7 +84,7 @@ export function takeWarning(dir: string): string | undefined {
     if ((err as NodeJS.ErrnoException).code === "EEXIST") return undefined;
     throw err;
   }
-  return `You have used ${config.turns.warn} of ${config.turns.stop} turns. Finish now, or stop and end Blocked naming what is left.`;
+  return `You have used ${config.turns.warn} of ${stopNow(config)} turns. Finish now, or stop and end Blocked naming what is left.`;
 }
 
 /** Whether a Worker's state folder holds the turn-stop marker: the Worker was denied past the hard stop. */

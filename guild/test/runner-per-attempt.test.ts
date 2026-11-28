@@ -76,10 +76,11 @@ test("one Attempt that passes: a single entry, held", async () => {
   assert.equal(lines[0].turns, 3);
 });
 
-test("a Worker over the hard stop: its one Attempt is recorded as ended by the hard stop, with its denied calls counted", async () => {
+test("a Worker over the hard stop: its one Attempt is recorded as ended by the Gate step and as hard-stopped, with its denied calls counted", async () => {
   const t = setup();
   await queue(t);
-  smallBudget(t.env);
+  smallBudget(t.env, 1);
+  t.fixture.setVerifierExits(1);
   t.env.STUB_TOOL_CALLS = "7";
 
   const r = await runner(t);
@@ -89,7 +90,8 @@ test("a Worker over the hard stop: its one Attempt is recorded as ended by the h
   const list = entriesOf(lines[0]);
   assert.equal(list.length, 1);
   assert.equal(list[0].attempt, 1);
-  assert.equal(list[0].end, "hard stop");
+  assert.equal(list[0].end, "Verifier exit 1");
+  assert.equal((list[0] as Entry & { hardStop?: boolean }).hardStop, true);
   assert.equal(list[0].turns, 7);
   assert.equal(lines[0].turns, 7);
 });

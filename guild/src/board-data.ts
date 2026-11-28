@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { listItems, prOf, type Item } from "./backlog.ts";
-import { DEFAULT_CONFIG, readConfig } from "./config.ts";
+import { DEFAULT_CONFIG, readConfig, stopFor } from "./config.ts";
 import { foundByTicket, foundRequestText, parseFound } from "./found.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { readOutcomes } from "./outcomes-read.ts";
@@ -36,7 +36,7 @@ function runningTicket(id: string, items: Item[]): RunningTicket {
   const body = items.find((it) => it.id === id)?.body ?? "";
   const header = body === "" ? "" : readTicket(resolve(HOME_ROOT, body));
   const attempt = Math.max(1, lastAttempt(id));
-  return { id, role: typeof header === "string" ? "?" : header.role, attempt, attempts, turns: readTurns(join(stateDir(), "runs", id, `attempt-${attempt}`, "state")).used, turnStop: turns.stop };
+  return { id, role: typeof header === "string" ? "?" : header.role, attempt, attempts, turns: readTurns(join(stateDir(), "runs", id, `attempt-${attempt}`, "state")).used, turnStop: stopFor(turns.stop, 0) };
 }
 
 /** Whether a Ticket's urgent FOUND item is the one this Request records (its last Attempt's log). */

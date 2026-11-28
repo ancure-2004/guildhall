@@ -33,7 +33,8 @@ import { errorMessage } from "./errors.ts";
 import { readTicket, type TicketHeader } from "./ticket.ts";
 import { configFile } from "./config.ts";
 import { projectsDir } from "./copies.ts";
-import { readTurns, turnBudget } from "./turn-budget.ts";
+import { readTurns } from "./turn-budget.ts";
+import { afterWorker, beforeWorker, newStopPlan, stopOf, tooBigReason } from "./runner-hard-stop.ts";
 import { fileFound, foundContext, tallyEnd, type FoundContext, type RunTally } from "./found.ts";
 import { handOver } from "./runner-deliver.ts";
 import { newReview, reviewAttempt, writeMustFix, type ReviewLog, type ReviewState } from "./runner-review.ts";
@@ -108,6 +109,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
   let mustFix: string[] | undefined;
   let turns = 0;
   const perAttempt: AttemptRecord[] = [];
+  const plan = newStopPlan();
   for (let attempt = 1; ; attempt++) {
     say(`attempt ${attempt} of ${options.attempts}`);
     const servers = await baseServers(projectDir, base);
@@ -130,6 +132,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
       GUILD_RECORDS: dir,
       GUILD_ATTEMPT: String(attempt),
       GUILD_CONFIG: configFile(),
+      GUILD_TURN_STOP: String(stopOf(plan)),
       GUILD_LOGIN_DIR: loginDir(),
     };
     if (servers.env !== undefined) env.GUILD_SERVERS = servers.env;
@@ -141,6 +144,8 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     const record: AttemptRecord = { attempt, turns: 0, end: "", seconds: 0 };
     perAttempt.push(record);
     const started = Date.now();
+    const stop = stopOf(plan);
+    beforeWorker(plan, projectDir, copy, base);
     const log = openWorkerLog(id, attempt);
     const worker = await runWorker(options.adapter, copy, env, join(dir, "state"), (text) => appendLog(log, text)).finally(() => closeLog(log));
     removeAgyCopies(dir);
@@ -159,9 +164,10 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     const login = loginProblem(worker.status, join(dir, "worker.log"));
     if (login !== undefined) { closeAttempt(record, started, "login"); return blocked(login, verifierExits, attempt, turns, perAttempt); }
     say(`Worker ${worker.status !== null ? `exited ${worker.status}` : `ended by ${worker.signal}`}`);
+    afterWorker(plan, budget.hardStopped, projectDir, copy, base);
     if (budget.hardStopped) {
-      closeAttempt(record, started, "hard stop");
-      return blocked(`too big, split it: the Worker hit the ${turnBudget().turns.stop}-turn hard stop`, verifierExits, attempt, turns, perAttempt);
+      record.hardStop = true;
+      say(`Worker hit the ${stop}-turn hard stop; running the Gate on what it left`);
     }
 
     const evidence = join(evidenceDir(), id, `attempt-${attempt}`);
@@ -205,6 +211,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     say(`attempt ${attempt} failed at ${failureLine(failure)}`);
     if (attempt === options.attempts) {
       const flag = planningMisses.every(Boolean) ? PLANNING_FLAG : "";
+      if (budget.hardStopped) return blocked(tooBigReason(stop, failureLine(failure), homePath(evidence)), verifierExits, attempt, turns, perAttempt);
       return blocked(`${options.attempts} Attempts failed; last: ${failureLine(failure)}; Evidence: ${homePath(evidence)}${flag}`, verifierExits, attempt, turns, perAttempt);
     }
   }

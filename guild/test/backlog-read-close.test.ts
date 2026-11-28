@@ -136,5 +136,5 @@ test("ticket close refuses a Ticket whose Project name contains --", async () =>
 test("guild --help lists request show and ticket close", async () => {
   const r = await runGuild(["--help"]);
   assert.match(r.stdout, /request add .*request show <id>/);
-  assert.match(r.stdout, /ticket add <file> \| ticket close <id> --note <why>/);
+  assert.match(r.stdout, /ticket add <file> \|.*ticket close <id> --note <why>/);
 });

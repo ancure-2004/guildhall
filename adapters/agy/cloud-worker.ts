@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * The agy Cloud Adapter the Runner runs for each Cloud Worker (Day 6 ticket C2-1b, C2-2; ADR 0010).
+ * The agy Cloud Adapter the Runner runs for each Cloud Worker (Day 6 ticket C2-1b, C2-2, C3.1, C3.2; ADR 0010).
  * Starts one Attempt on a Cloud Worker under a pseudo-terminal (script -qfc) inside bwrap, answers its trust
- * question and terminal background-colour query, and exits 0 once the Worker says GUILD-DONE and its branch
- * guild/<ticket> is on origin. Stops the session if the time limit is reached (exit 3) and records
- * screen.txt, cloud-stop.txt and cloud-done.json via cloud-records.ts.
+ * question and terminal background-colour query, tracks progress via origin polls and checkpoints, and exits 0
+ * once the Worker says GUILD-DONE and its branch guild/<ticket> is on origin. Stops the session if the time limit
+ * is reached (exit 3) or at a failed checkpoint (exit 4), and records screen.txt, cloud-stop.txt,
+ * cloud-progress.json and cloud-done.json via cloud-records.ts.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,33 +16,12 @@ import { startInteractive } from "../../guild/src/runner-steps-interactive.ts";
 import { bwrapBinary, BWRAP_MISSING } from "../../guild/src/sandbox.ts";
 import { removeAgyCopies } from "./agy-state.ts";
 import { cloudBoxedCommand } from "./cloud-box.ts";
-import { originUrl, remoteBranchCommit, repoOfOrigin } from "./cloud-origin.ts";
+import { afterPoll, cloudCheckMs, cloudLimitMs, cloudPollMs, noProgress, otherBranch, startProgress } from "./cloud-checks.ts";
+import { originUrl, remoteBranchCommit, remoteHeads, repoOfOrigin } from "./cloud-origin.ts";
 import { buildPrompt } from "./cloud-prompt.ts";
+import { writeDoneRecord, writeProgressRecord, writeScreenRecord, writeStopRecord } from "./cloud-records.ts";
 import { COLOR_QUERY_REGEX, MATCH_WINDOW, stripAnsi } from "./cloud-screen.ts";
-import { writeDoneRecord, writeScreenRecord, writeStopRecord } from "./cloud-records.ts";
 import { LOGIN_MISSING_EXIT, loginLine, tokenProblem } from "./login.ts";
-
-/** The default Cloud Worker session time limit: 30 minutes. */
-export const DEFAULT_CLOUD_LIMIT_MS = 30 * 60_000;
-
-/**
- * Determine the Cloud Worker time limit in milliseconds:
- * 30 minutes by default, overridden by GUILD_CLOUD_MINUTES (whole minutes),
- * and overridden by GUILD_CLOUD_LIMIT_MS (tests only).
- */
-export function cloudLimitMs(): number {
-  const msRaw = process.env.GUILD_CLOUD_LIMIT_MS;
-  if (msRaw !== undefined && msRaw !== "") {
-    const ms = Number(msRaw);
-    if (Number.isFinite(ms) && ms >= 0) return ms;
-  }
-  const minRaw = process.env.GUILD_CLOUD_MINUTES;
-  if (minRaw !== undefined && minRaw !== "") {
-    const min = Number(minRaw);
-    if (Number.isInteger(min) && min > 0) return min * 60_000;
-  }
-  return DEFAULT_CLOUD_LIMIT_MS;
-}
 
 /** The value of a badge the Runner sets, or undefined when missing. */
 function badge(name: string): string | undefined {
@@ -129,6 +109,16 @@ async function main(): Promise<number> {
 
   const prompt = buildPrompt(roleText, playbookText, issue ?? "", repo, ticket ?? "", reportText);
   const limitMs = cloudLimitMs();
+  const pollMs = cloudPollMs();
+  const checkMs = cloudCheckMs();
+  const pollInterval = Number(process.env.GUILD_POLL_INTERVAL_MS) || 5000;
+
+  let headsAtStart = await remoteHeads(projectDir ?? "");
+  let latestHeads = headsAtStart ?? new Map<string, string>();
+  let progress = startProgress();
+  writeProgressRecord(records ?? "", progress);
+  const shas: (string | undefined)[] = [headsAtStart?.get(`guild/${ticket}`)];
+
   let rawOutput = "";
   let trustAnswered = false;
   let colorAnswered = false;
@@ -138,8 +128,20 @@ async function main(): Promise<number> {
   let finishedCommit: string | undefined;
   let timedOut = false;
   let stopped = false;
+  let checkpointStopped = false;
+  let checkpointReason: string | undefined;
+  let limitTimer: NodeJS.Timeout | undefined;
   let checkTimer: NodeJS.Timeout | undefined;
-  const pollInterval = Number(process.env.GUILD_POLL_INTERVAL_MS) || 5000;
+  let pollTimer: NodeJS.Timeout | undefined;
+  let checkpointTimer: NodeJS.Timeout | undefined;
+
+  function clearAllTimers(): void {
+    if (pollTimer) clearInterval(pollTimer);
+    if (checkpointTimer) clearInterval(checkpointTimer);
+    if (checkTimer) clearTimeout(checkTimer);
+    if (limitTimer) clearTimeout(limitTimer);
+    pollTimer = checkpointTimer = checkTimer = limitTimer = undefined;
+  }
 
   try {
     const boxed = cloudBoxedCommand(records ?? "", login ?? "", model ?? "", prompt);
@@ -171,6 +173,10 @@ async function main(): Promise<number> {
               : strippedWindow.slice(strippedWindow.indexOf("GUILD-DONE") + "GUILD-DONE".length);
             if (/(?:^|\r?\n)GUILD-DONE(?:\r?\n|$)/.test(past)) {
               doneDetected = true;
+              if (checkpointTimer) {
+                clearInterval(checkpointTimer);
+                checkpointTimer = undefined;
+              }
               void pollBranch();
             }
           }
@@ -178,39 +184,77 @@ async function main(): Promise<number> {
       },
     });
 
-    const limitTimer = setTimeout(() => {
+    limitTimer = setTimeout(() => {
       timedOut = true;
-      if (checkTimer !== undefined) clearTimeout(checkTimer);
+      clearAllTimers();
       void proc.stop();
     }, limitMs);
 
     async function pollBranch(): Promise<void> {
-      if (finished || stopped || timedOut) return;
+      if (finished || stopped || timedOut || checkpointStopped) return;
       const commit = await remoteBranchCommit(projectDir ?? "", `guild/${ticket}`);
-      if (stopped || timedOut) return;
+      if (stopped || timedOut || checkpointStopped) return;
       if (commit !== undefined) {
         finished = true;
         finishedCommit = commit;
-        if (checkTimer !== undefined) clearTimeout(checkTimer);
-        clearTimeout(limitTimer);
+        clearAllTimers();
         await proc.stop();
         return;
       }
-      if (!finished && !stopped && !timedOut) {
+      if (!finished && !stopped && !timedOut && !checkpointStopped) {
         checkTimer = setTimeout(() => void pollBranch(), pollInterval);
       }
     }
 
+    /** One read of origin's heads; false when it failed, which changes nothing (a checkpoint then skips its verdict). */
+    async function pollProgress(): Promise<boolean> {
+      if (finished || stopped || timedOut || checkpointStopped) return false;
+      const heads = await remoteHeads(projectDir ?? "");
+      if (finished || stopped || timedOut || checkpointStopped) return false;
+      if (heads !== undefined) {
+        headsAtStart ??= heads;
+        latestHeads = heads;
+        const sha = heads.get(`guild/${ticket}`);
+        progress = afterPoll(progress, sha);
+        writeProgressRecord(records ?? "", progress);
+        writeScreenRecord(records ?? "", stripAnsi(rawOutput));
+      }
+      return heads !== undefined;
+    }
+
+    async function checkpoint(): Promise<void> {
+      if (finished || stopped || timedOut || checkpointStopped || doneDetected) return;
+      if (!(await pollProgress())) return;
+      if (finished || stopped || timedOut || checkpointStopped || doneDetected) return;
+      shas.push(latestHeads.get(`guild/${ticket}`));
+      const reason = (headsAtStart === undefined ? undefined : otherBranch(headsAtStart, latestHeads)) ?? noProgress(shas);
+      if (reason !== undefined) {
+        checkpointStopped = true;
+        checkpointReason = reason;
+        clearAllTimers();
+        await proc.stop();
+      }
+    }
+
+    pollTimer = setInterval(() => void pollProgress(), pollMs);
+    checkpointTimer = setInterval(() => void checkpoint(), checkMs);
+
     const result = await proc.done;
     stopped = true;
-    if (checkTimer !== undefined) clearTimeout(checkTimer);
-    clearTimeout(limitTimer);
+    clearAllTimers();
 
     writeScreenRecord(records ?? "", stripAnsi(rawOutput));
 
     if (finished && finishedCommit !== undefined) {
+      progress = afterPoll(progress, finishedCommit);
+      writeProgressRecord(records ?? "", progress);
       writeDoneRecord(records ?? "", { branch: `guild/${ticket}`, commit: finishedCommit });
       return 0;
+    }
+
+    if (checkpointStopped && checkpointReason !== undefined) {
+      writeStopRecord(records ?? "", checkpointReason);
+      return 4;
     }
 
     if (timedOut) {
@@ -226,6 +270,7 @@ async function main(): Promise<number> {
     }
     return 1;
   } finally {
+    clearAllTimers();
     removeAgyCopies(records ?? "");
   }
 }

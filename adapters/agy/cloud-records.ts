@@ -1,10 +1,11 @@
 /**
- * Records of one Cloud Worker Attempt (Day 6 ticket C2-2; ADR 0010): screen.txt, cloud-stop.txt,
- * and cloud-done.json in the Attempt's folder GUILD_RECORDS. This module is the one writer
- * of those files (eslint.config.js FILE_OWNERS).
+ * Records of one Cloud Worker Attempt (Day 6 ticket C2-2, C3.2; ADR 0010): screen.txt, cloud-stop.txt,
+ * cloud-progress.json and cloud-done.json in the Attempt's folder GUILD_RECORDS. This module is
+ * the one writer of those files (eslint.config.js FILE_OWNERS).
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { CloudProgress } from "./cloud-checks.ts";
 
 /** How many lines of stripped terminal output to keep in screen.txt: 200 lines. */
 export const SCREEN_LINES = 200;
@@ -21,6 +22,12 @@ export function writeScreenRecord(recordsDir: string, strippedScreen: string): v
 export function writeStopRecord(recordsDir: string, reason: string): void {
   mkdirSync(recordsDir, { recursive: true });
   writeFileSync(join(recordsDir, "cloud-stop.txt"), `${reason.trim()}\n`);
+}
+
+/** Write cloud-progress.json holding progress info to recordsDir. */
+export function writeProgressRecord(recordsDir: string, progress: CloudProgress): void {
+  mkdirSync(recordsDir, { recursive: true });
+  writeFileSync(join(recordsDir, "cloud-progress.json"), JSON.stringify(progress, null, 2) + "\n");
 }
 
 /** Record written when a Cloud Worker finishes and its branch is confirmed on origin. */

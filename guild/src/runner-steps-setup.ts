@@ -8,9 +8,10 @@ import { join } from "node:path";
 import { projectsDir } from "./copies.ts";
 import { installStorePath, isInstallBuilt, projectInstallConfig } from "./installs.ts";
 import { asObject, readJson } from "./json.ts";
+import { isLiveGuild } from "./live-guild.ts";
 import { reachableWithoutLinks } from "./regular-file.ts";
 import { newHome, stepCaches, ticketHomes, type StepHomes } from "./runner-home.ts";
-import { moveInstallFolder, removeRunnerPath, writeFresh } from "./runner-state.ts";
+import { claimFileExclusive, moveInstallFolder, removeRunnerPath, writeFresh } from "./runner-state.ts";
 import { addCopy, baseOf, exec, gateStepTimeoutMs, howItEnded, inheritedEnv, reasonTail } from "./runner-steps.ts";
 import { retryOnNetworkError } from "./runner-steps-retry.ts";
 import { setupQuietMs, SETUP_NETWORK_ENV } from "./runner-steps-quiet.ts";
@@ -80,27 +81,14 @@ async function runSetupDirect(project: string, copy: string, homes: StepHomes, w
   return "error" in plan ? plan.error : retryOnNetworkError(() => runBoxedSetup(plan.argv, plan.label, copy, homes, writable));
 }
 
-/** Try to acquire an exclusive lock file with the current PID. */
+/** Try to acquire an exclusive lock file with the current PID using claimFileExclusive. */
 function tryAcquireLock(file: string): boolean {
-  if (!existsSync(file)) {
-    try {
-      writeFresh(file, `${process.pid}\n`);
-      return true;
-    } catch {
-      return false;
-    }
-  }
+  if (claimFileExclusive(file, `${process.pid}\n`)) return true;
   try {
     const pid = parseInt(readFileSync(file, "utf8").trim(), 10);
-    if (!isNaN(pid)) {
-      try {
-        process.kill(pid, 0);
-      } catch (err: unknown) {
-        if (typeof err === "object" && err !== null && "code" in err && (err as { code: string }).code === "ESRCH") {
-          removeRunnerPath(file);
-          return tryAcquireLock(file);
-        }
-      }
+    if (!isNaN(pid) && !isLiveGuild(pid)) {
+      removeRunnerPath(file);
+      return claimFileExclusive(file, `${process.pid}\n`);
     }
   } catch {
     return false;

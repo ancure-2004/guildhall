@@ -253,3 +253,10 @@ export function moveInstallFolder(src: string, dst: string): void {
   mkdirSync(dirname(dst), { recursive: true });
   renameSync(src, dst);
 }
+
+/**
+ * Claim `file` exclusively with `text` (claimFile); true when this call created it, false if it already exists (IB.3).
+ */
+export function claimFileExclusive(file: string, text: string): boolean {
+  return claimFile(file, text);
+}

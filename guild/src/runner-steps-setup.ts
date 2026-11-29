@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { projectsDir } from "./copies.ts";
-import { installStorePath, isInstallBuilt, projectInstallConfig } from "./installs.ts";
+import { installStoreBinds, installStorePath, isInstallBuilt, projectInstallConfig } from "./installs.ts";
 import { asObject, readJson } from "./json.ts";
 import { isLiveGuild } from "./live-guild.ts";
 import { reachableWithoutLinks } from "./regular-file.ts";
@@ -158,7 +158,6 @@ export async function ensureInstallStore(project: string): Promise<boolean> {
       return true;
     } finally {
       removeRunnerPath(building);
-      removeRunnerPath(buildClone);
       removeRunnerPath(lockFile);
     }
   })();
@@ -173,7 +172,7 @@ export async function ensureInstallStore(project: string): Promise<boolean> {
 
 /** Run the Project's setup (setupPlan) in the Ticket's copy, boxed (`writable`: a trusted run that may write the shared npm cache). Returns why it failed, or undefined when it passed (or there is none); a network failure is retried once (runner-steps-retry.ts). */
 export async function runSetup(project: string, copy: string, homes: StepHomes, writable = false): Promise<string | undefined> {
-  const storeBuilt = await ensureInstallStore(project);
-  if (storeBuilt) return undefined;
+  await ensureInstallStore(project);
+  if (installStoreBinds(project, copy) !== undefined) return undefined;
   return runSetupDirect(project, copy, homes, writable);
 }

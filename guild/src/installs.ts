@@ -3,7 +3,7 @@
  * Reads Project settings and git objects only through safe doors.
  */
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join, normalize } from "node:path";
 import { projectsDir } from "./copies.ts";
 import { gitSync, trustedGitDir } from "./git-safe.ts";
@@ -61,27 +61,27 @@ export function isInstallBuilt(project: string, hash: string): boolean {
 }
 
 /**
- * Compute the 16-hex sha256 hash of a Project's lockfiles at origin/main.
+ * Compute the 16-hex sha256 hash of a Project's lockfiles at `ref` (default origin/main).
  * Format hashed: for each lockfile in listed order, its relative path + '\n' + its file content + '\n'.
  */
-export function computeInstallHash(projectDir: string, lockfiles: string[]): { hash: string } | { refused: string } {
+export function computeInstallHash(projectDir: string, lockfiles: string[], ref = "origin/main"): { hash: string } | { refused: string } {
   if (lockfiles.length === 0) return { refused: "bad lockfiles in Project settings: expected at least one file" };
   const trusted = trustedGitDir(projectDir);
   if (trusted === undefined) return { refused: `${projectDir} is not a valid git repository` };
 
   const hasher = createHash("sha256");
   for (const file of lockfiles) {
-    const typeCheck = gitSync(projectDir, trusted, ["cat-file", "-t", `origin/main:${file}`]);
+    const typeCheck = gitSync(projectDir, trusted, ["cat-file", "-t", `${ref}:${file}`]);
     if (typeCheck.status !== 0 || typeCheck.stdout.trim() === "") {
-      return { refused: `lockfile '${file}' not found at origin/main in ${projectDir}` };
+      return { refused: `lockfile '${file}' not found at ${ref} in ${projectDir}` };
     }
     const objType = typeCheck.stdout.trim();
     if (objType !== "blob") {
-      return { refused: `lockfile '${file}' at origin/main in ${projectDir} is a ${objType}, not a file` };
+      return { refused: `lockfile '${file}' at ${ref} in ${projectDir} is a ${objType}, not a file` };
     }
-    const r = gitSync(projectDir, trusted, ["cat-file", "-p", `origin/main:${file}`]);
+    const r = gitSync(projectDir, trusted, ["cat-file", "-p", `${ref}:${file}`]);
     if (r.status !== 0) {
-      return { refused: `lockfile '${file}' not found at origin/main in ${projectDir}` };
+      return { refused: `lockfile '${file}' not found at ${ref} in ${projectDir}` };
     }
     hasher.update(`${file}\n`);
     hasher.update(r.stdout);
@@ -90,6 +90,68 @@ export function computeInstallHash(projectDir: string, lockfiles: string[]): { h
 
   const hash = hasher.digest("hex").slice(0, 16);
   return { hash };
+}
+
+/**
+ * Returns install binds and environment when the Ticket's branch lockfiles match a built store.
+ * - Each folder in `installs` is bound read-only into `copy` at its relative path.
+ * - If `<hash>/build-path` exists, each folder is also bound read-only at that original build path.
+ * - Sets PYTHONPATH to copy/backend and copy (if present) so editable installs import current code.
+ * - Sets PYTHONDONTWRITEBYTECODE=1.
+ */
+export function installStoreBinds(project: string, copy: string): { binds: Array<{ source: string; target?: string; readOnly?: boolean }>; env: NodeJS.ProcessEnv; hash: string } | undefined {
+  const settings = readProjectSettings(project);
+  if (settings === undefined || settings.installs === undefined || settings.lockfiles === undefined) return undefined;
+  const installs = validateList(settings.installs, "installs");
+  if (typeof installs === "string" || installs.length === 0) return undefined;
+  const lockfiles = validateList(settings.lockfiles, "lockfiles");
+  if (typeof lockfiles === "string" || lockfiles.length === 0) return undefined;
+
+  const branchHash = computeInstallHash(copy, lockfiles, "HEAD");
+  if ("refused" in branchHash) return undefined;
+
+  const hash = branchHash.hash;
+  if (!isInstallBuilt(project, hash)) return undefined;
+
+  const storeRoot = installStorePath(project, hash);
+  const binds: Array<{ source: string; target?: string; readOnly?: boolean }> = [];
+  let buildPath: string | undefined;
+  const buildPathFile = join(storeRoot, "build-path");
+  if (existsSync(buildPathFile)) {
+    try {
+      buildPath = readFileSync(buildPathFile, "utf8").trim();
+    } catch {
+      buildPath = undefined;
+    }
+  }
+
+  for (const rel of installs) {
+    const storeFolder = join(storeRoot, rel);
+    if (existsSync(storeFolder)) {
+      mkdirSync(join(copy, rel), { recursive: true });
+      binds.push({ source: storeFolder, target: join(copy, rel), readOnly: true });
+      if (buildPath !== undefined && buildPath !== "") {
+        mkdirSync(join(buildPath, rel), { recursive: true });
+        binds.push({ source: storeFolder, target: join(buildPath, rel), readOnly: true });
+      }
+    }
+  }
+
+  const backend = join(copy, "backend");
+  if (buildPath !== undefined && buildPath !== "" && existsSync(backend) && existsSync(join(buildPath, "backend"))) {
+    binds.push({ source: backend, target: join(buildPath, "backend"), readOnly: true });
+  }
+
+  const pythonPaths: string[] = [];
+  if (existsSync(backend)) pythonPaths.push(backend);
+  pythonPaths.push(copy);
+
+  const env: NodeJS.ProcessEnv = {
+    PYTHONPATH: pythonPaths.join(":"),
+    PYTHONDONTWRITEBYTECODE: "1",
+  };
+
+  return { binds, env, hash };
 }
 
 /** Parsed and validated install configuration for a Project, or undefined/refusal. */

@@ -11,6 +11,7 @@
  */
 import { lstatSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { installStoreBinds } from "./installs.ts";
 import { boxedCommand, type Bind } from "./sandbox.ts";
 import { copyIntoBaseCheckout, removeRunnerPath } from "./runner-state.ts";
 import { newHome, stepCaches, type StepHomes } from "./runner-home.ts";
@@ -64,15 +65,16 @@ export function isTestPath(path: string): boolean {
  * One Seam test command, as `sh -c <command>` in `cwd` inside bwrap (ADR 0008; the Gate run's binds), with the Runner's
  * environment minus its GUILD_* and VERIFY_* keys and its secrets (sandbox.ts boxEnv), in its own group with the Gate step timeout.
  */
-function runCommand(command: string, cwd: string, binds: Bind[], homes: StepHomes) {
-  const boxed = boxedCommand(["sh", "-c", command], binds, cwd, inheritedEnv(), { home: newHome(homes), ...stepCaches(homes) });
+function runCommand(command: string, cwd: string, binds: Bind[], homes: StepHomes, extraEnv: NodeJS.ProcessEnv = {}) {
+  const boxed = boxedCommand(["sh", "-c", command], binds, cwd, { ...inheritedEnv(), ...extraEnv }, { home: newHome(homes), ...stepCaches(homes) });
   return exec(boxed.file, boxed.args, cwd, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs() });
 }
 
 /** Step 2: each Seam test exits 0 on the branch, in order; the first that does not ends the step with its output. */
 async function seamsOnBranch(input: SeamInput): Promise<SeamStep> {
+  const store = installStoreBinds(input.project, input.copy);
   for (const command of input.seamTests) {
-    const e = await runCommand(command, input.copy, input.binds, input.homes);
+    const e = await runCommand(command, input.copy, input.binds, input.homes, store?.env);
     if (e.status !== 0) return { status: "failed", step: SEAM_STEP, reason: `${command}: ${howItEnded(e)}`, output: e.output };
   }
   return { status: "passed" };

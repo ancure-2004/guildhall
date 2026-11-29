@@ -14,6 +14,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { HOME_ROOT } from "../../guild/src/home-root.ts";
+import { installStoreBinds } from "../../guild/src/installs.ts";
 import { REVIEW_TEMPLATE } from "../../guild/src/review-output.ts";
 import { boxedCommand, bwrapBinary, BWRAP_MISSING, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox.ts";
 import { LOGIN_MISSING_EXIT, LOGIN_SCOPE, LOGIN_TOKEN, loginLine, tokenProblem } from "./login.ts";
@@ -99,6 +100,7 @@ async function main(): Promise<number> {
   const state = badge("GUILD_STATE");
   const records = badge("GUILD_RECORDS");
   const login = badge("GUILD_LOGIN_DIR");
+  const project = process.env.GUILD_PROJECT;
   const attempt = Number(badge("GUILD_ATTEMPT") ?? "1");
   if ([role, ticket, ticketFile, playbook, reviewDir, model, ticketCopy, state, records, login].includes(undefined)) return 1;
   const home = process.env.HOME ?? "";
@@ -124,11 +126,13 @@ async function main(): Promise<number> {
   try {
     makeAgyState(join(home, ".gemini"), copy);
     makeLoginState(login ?? "", loginCopy);
+    const store = project && ticketCopy ? installStoreBinds(project, ticketCopy) : undefined;
     const binds: Bind[] = [
       { source: copy, target: join(home, ".gemini") },
       { source: join(loginCopy, LOGIN_TOKEN), target: join(home, LOGIN_TOKEN), readOnly: true },
       ...loginScopeBinds(loginCopy, home),
       ...(reviewing ? [...readOnlyBinds(ticketCopy ?? ""), { source: reviewDir ?? "", readOnly: true }] : projectBinds(ticketCopy ?? "")),
+      ...(store?.binds ?? []),
       { source: state ?? "" },
       { source: ticketFile ?? "", readOnly: true },
     ];

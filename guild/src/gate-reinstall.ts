@@ -15,6 +15,7 @@ import { chmodSync, lstatSync, rmdirSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { copyChanges } from "./copy-changes.ts";
 import { judgeWrite } from "./hook/allowed-files.ts";
+import { installStoreBinds } from "./installs.ts";
 import { emptyCache, type StepHomes } from "./runner-home.ts";
 import { reachableWithoutLinks } from "./regular-file.ts";
 import { runBoxedSetup, setupPlan } from "./runner-steps-setup.ts";
@@ -68,13 +69,17 @@ export async function reinstall(input: ReinstallInput): Promise<string | undefin
   const edited = changes.files.find((file) => GUARDED(file) && (!reachableWithoutLinks(copy, file, false) || !judgeWrite(role, join(copy, file), copy).allowed));
   if (edited !== undefined) return `the Gate refused: ${edited} differs from the base and the ${role} Role may not change it (a link or a missing file counts); setup is not run on it`;
   if (changes.ignored.length > ignoredCap()) return `too many ignored files to clear in ${copy} (${changes.ignored.length}, the limit is ${ignoredCap()}); nothing passes`;
+  const store = installStoreBinds(project, copy);
+  const boundTargets = new Set(store?.binds.map((b) => b.target ?? b.source) ?? []);
+  const ignoredToClear = changes.ignored.filter((f) => !boundTargets.has(join(copy, f)) && ![...boundTargets].some((t) => join(copy, f).startsWith(`${t}/`)));
   try {
-    for (const file of changes.ignored) removeOne(copy, file);
-    removeEmptyFolders(copy, changes.ignored);
+    for (const file of ignoredToClear) removeOne(copy, file);
+    removeEmptyFolders(copy, ignoredToClear);
     emptyCache(homes);
   } catch (error) {
     return `the Gate could not clear the installed tools in ${copy} before ./verify: ${(error as Error).message}`;
   }
+  if (store !== undefined) return undefined;
   let failed = await retryOnNetworkError(() => runBoxedSetup(plan.argv, plan.label, copy, homes));
   if (failed !== undefined && homes.npmCache !== undefined) {
     const own = { homes: homes.homes, cache: homes.cache };

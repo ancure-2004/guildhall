@@ -18,6 +18,7 @@ import { findSwitchedOffChecks } from "./gate-switched-off.ts";
 import { judgeSeams, RED_STEP, type SeamStep } from "./gate-seams.ts";
 import { runBeforeRun } from "./gate-before.ts";
 import { reinstall } from "./gate-reinstall.ts";
+import { installStoreBinds } from "./installs.ts";
 import { bwrapBinary, BWRAP_MISSING, boxedCommand, gateBinds, type Bind } from "./sandbox.ts";
 import { appendLog, closeLog, openVerifyLog } from "./runner-state.ts";
 import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, reasonTail, type Exec } from "./runner-steps.ts";
@@ -75,10 +76,12 @@ function couldNotRun(e: Exec): boolean {
 }
 
 /** Run ./verify once in the Ticket's copy (`guild project check` runs it in its clone too), inside bwrap with the Gate run's binds and the Evidence folder (the only step that may write it); its output streams to the Attempt's verify.log (a header, then a line with how it ended), and its exit code goes to `exits`. */
-export async function verify(input: Pick<GateInput, "copy" | "base" | "evidence" | "homes">, binds: Bind[], exits: number[], runNumber: number): Promise<Exec> {
+export async function verify(input: Pick<GateInput, "project" | "copy" | "base" | "evidence" | "homes">, binds: Bind[], exits: number[], runNumber: number): Promise<Exec> {
   const log = openVerifyLog(input.evidence, runNumber);
+  const store = installStoreBinds(input.project, input.copy);
   const boxed = boxedCommand([join(input.copy, "verify")], [...binds, { source: input.evidence }], input.copy, {
     ...inheritedEnv(),
+    ...(store?.env ?? {}),
     VERIFY_BASE: input.base,
     VERIFY_EVIDENCE_DIR: `${input.evidence}/`,
   }, { home: newHome(input.homes), ...stepCaches(input.homes) });
@@ -95,7 +98,8 @@ export async function verify(input: Pick<GateInput, "copy" | "base" | "evidence"
  */
 export async function runGate(input: GateInput, exits: number[], say: (line: string) => void, waitForVerifier: () => Promise<() => void>): Promise<GateResult> {
   if (input.lint !== undefined && bwrapBinary() === undefined) return { kind: "blocked", reason: BWRAP_MISSING };
-  const binds = gateBinds(input.copy, input.records);
+  const store = installStoreBinds(input.project, input.copy);
+  const binds = [...gateBinds(input.copy, input.records), ...(store?.binds ?? [])];
   const lint = input.lint === undefined ? "none" : { command: input.lint, box: { binds, home: newHome(input.homes), cache: input.homes.cache } };
   const changes = copyChanges(input.projectDir, input.copy, input.base);
   if (changes === undefined) return { kind: "blocked", reason: `the Gate could not list what the Worker changed in ${input.copy} since ${input.base}; nothing passes` };

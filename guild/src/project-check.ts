@@ -31,7 +31,7 @@ async function steps(name: string, copy: string, base: string, root: string): Pr
   if (setup !== undefined) return { lines: [`setup: FAILED: ${setup}`], passed: false };
   const evidence = join(root, "evidence");
   const exits: number[] = [];
-  const ran = await verify({ copy, base, evidence, homes }, [...projectBinds(copy), { source: evidence }], exits, 1);
+  const ran = await verify({ project: name, copy, base, evidence, homes }, [...projectBinds(copy), { source: evidence }], exits, 1);
   if (ran.status === 0 && ran.error === undefined) return { lines: ["setup: passed", "verify: passed (exit 0)"], passed: true };
   return { lines: ["setup: passed", `verify: FAILED (${howItEnded(ran)}): ${reasonTail(ran.output)}`], passed: false };
 }

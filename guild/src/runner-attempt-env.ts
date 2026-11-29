@@ -5,6 +5,7 @@
  */
 import { join } from "node:path";
 import { configFile } from "./config.ts";
+import { installStoreBinds } from "./installs.ts";
 import { gateReport, type Failure } from "./runner-gate.ts";
 import { turnEnv, type StopPlan } from "./runner-hard-stop.ts";
 import { loginDir } from "./runner-login.ts";
@@ -18,9 +19,12 @@ export type AttemptInputs = { header: TicketHeader; id: string; base: string; co
 
 /** The Worker's environment for one Attempt; writes the must-fix list and Gate report it points at. */
 export function attemptEnv(a: AttemptInputs): NodeJS.ProcessEnv {
+  const store = installStoreBinds(a.header.project, a.copy);
   const env: NodeJS.ProcessEnv = {
     ...inheritedEnv(),
+    ...(store?.env ?? {}),
     GUILD_ROLE: a.header.role,
+    GUILD_PROJECT: a.header.project,
     GUILD_TICKET: a.id,
     GUILD_BASE: a.base,
     GUILD_PROJECT_DIR: a.copy,

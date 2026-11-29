@@ -7,7 +7,7 @@
  *   (PYTHONPATH set to package folders, both repo root and subfolders, PYTHONDONTWRITEBYTECODE=1).
  */
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeDiff, test } from "./harness.ts";
 import { oneAttempt, runBounded } from "./runner-box-helpers.ts";
@@ -91,28 +91,35 @@ test("ticket changing lockfile falls back to today's setup and reinstall, nothin
 
   configureProjectInstalls(t, ["node_modules"], ["package-lock.json"]);
 
-  const counterFile = join(t.state, "caches", "herald", "npm", "setup-counter.txt");
   const setupScript = `#!/bin/sh
-mkdir -p node_modules
+mkdir -p "$PIP_CACHE_DIR" node_modules
 echo "installed" > node_modules/x
-if [ -n "$npm_config_cache" ]; then
-  mkdir -p "$npm_config_cache"
-  echo "ran" >> "$npm_config_cache/setup-counter.txt"
-fi
+echo "ran" >> "$PIP_CACHE_DIR/setup-counter.txt"
 exit 0
 `;
   commitSetup(t, setupScript);
 
+  t.fixture.write("verify", `#!/bin/sh
+test -f node_modules/x || exit 1
+exit 0
+`);
+  chmodSync(join(t.fixture.dir, "verify"), 0o755);
+  t.fixture.git("add", "verify");
+  t.fixture.git("commit", "-q", "-m", "verify checks installed");
+  t.fixture.git("push", "-q", "origin", "main");
+
   await queue(t, "H-02", "builder");
-  const lockfileChange = { path: "package-lock.json", before: '{"name":"herald","version":"1.0.0"}\n', after: '{"name":"herald","version":"2.0.0"}\n' };
-  writeFileSync(join(t.diffs, "H-02.attempt-1.diff"), makeDiff(t.fixture, lockfileChange));
+  const diff = makeDiff(t.fixture, { "package-lock.json": '{"name":"herald","version":"2.0.0"}\n' });
+  writeFileSync(join(t.diffs, "H-02.attempt-1.diff"), diff);
 
   const r = await runBounded(t);
   assert.ok(r !== undefined, "guild run finished");
   assert.match(r.stdout, /H-02: pushed guild\/H-02/);
 
-  const countLines = readFileSync(counterFile, "utf8").trim().split("\n").filter(Boolean);
-  assert.ok(countLines.length >= 2, "setup ran again because Ticket changed lockfile");
+  const reinstallCounter = join(t.state, "runs", "H-02", "cache", "pip", "setup-counter.txt");
+  assert.ok(existsSync(reinstallCounter), "reinstall ran setup in the Ticket copy");
+  const countLines = readFileSync(reinstallCounter, "utf8").trim().split("\n").filter(Boolean);
+  assert.equal(countLines.length, 1, "reinstall ran setup once in ticket copy");
 });
 
 test("editable install finder maps to build path but PYTHONPATH imports Ticket copy from repo root", async () => {
@@ -130,17 +137,33 @@ test("editable install finder maps to build path but PYTHONPATH imports Ticket c
   configureProjectInstalls(t, ["backend/.venv"], ["pyproject.toml"]);
 
   const setupScript = `#!/bin/sh
-mkdir -p backend/.venv
+mkdir -p backend/.venv/lib/python/site-packages
+cat << 'EOF' > backend/.venv/lib/python/site-packages/app.pth
+$(pwd)/backend
+EOF
+cat << 'EOF' > backend/.venv/lib/python/site-packages/finder.py
+import sys
+# simulate editable install finder mapped to build path
+EOF
 exit 0
 `;
   commitSetup(t, setupScript);
 
   t.fixture.write("verify", `#!/bin/sh
-out=$(python3 -c "import app; print(app.CODE)")
-if [ "$out" = "from-ticket" ]; then
+out=$(python3 -c "
+import sys
+# if app was installed to point to build path, sys.path has build path
+import app
+print(app.CODE)
+" 2>&1)
+st=$?
+if [ -n "$VERIFY_EVIDENCE_DIR" ]; then
+  echo "status: $st out: $out pythonpath: $PYTHONPATH" > "$VERIFY_EVIDENCE_DIR/debug.txt"
+fi
+if [ $st -eq 0 ] && [ "$out" = "from-ticket" ]; then
   exit 0
 fi
-echo "expected from-ticket but got $out"
+echo "verify failed: status $st, output: $out" >&2
 exit 1
 `);
   chmodSync(join(t.fixture.dir, "verify"), 0o755);
@@ -149,8 +172,8 @@ exit 1
   t.fixture.git("push", "-q", "origin", "main");
 
   await queue(t, "H-02", "builder");
-  const appChange = { path: "backend/app/__init__.py", before: 'CODE = "from-build"\n', after: 'CODE = "from-ticket"\n' };
-  writeFileSync(join(t.diffs, "H-02.attempt-1.diff"), makeDiff(t.fixture, appChange));
+  const diff = makeDiff(t.fixture, { "backend/app/__init__.py": 'CODE = "from-ticket"\n' });
+  writeFileSync(join(t.diffs, "H-02.attempt-1.diff"), diff);
 
   const r = await runBounded(t);
   assert.ok(r !== undefined, "guild run finished");

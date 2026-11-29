@@ -35,6 +35,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { boxedCommand, projectBinds, readOnlyBinds } from "../../src/sandbox.ts";
+import { installStoreBinds } from "../../src/installs.ts";
 
 const [argDiff] = process.argv.slice(2);
 const ticket = process.env.GUILD_TICKET ?? "";
@@ -181,7 +182,10 @@ git("commit", "-q", "-m", "stub Adapter: apply canned diff");
 const boxedFor = process.env.STUB_BOXED_FOR;
 if (process.env.STUB_BOXED_CMD && (boxedFor === undefined || boxedFor === ticket)) {
   const cwd = process.cwd();
-  const boxed = boxedCommand(["sh", "-c", process.env.STUB_BOXED_CMD], projectBinds(cwd), cwd, { ...process.env, GUILD_IN_BOX: "1" });
+  const project = process.env.GUILD_PROJECT;
+  const store = project ? installStoreBinds(project, cwd) : undefined;
+  const binds = [...projectBinds(cwd), ...(store?.binds ?? [])];
+  const boxed = boxedCommand(["sh", "-c", process.env.STUB_BOXED_CMD], binds, cwd, { ...process.env, GUILD_IN_BOX: "1" });
   spawnSync(boxed.file, boxed.args, { cwd, env: boxed.env, stdio: ["ignore", "inherit", "inherit"] });
 }
 

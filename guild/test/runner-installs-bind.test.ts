@@ -7,7 +7,7 @@
  *   (PYTHONPATH set to package folders, both repo root and subfolders, PYTHONDONTWRITEBYTECODE=1).
  */
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeDiff, test } from "./harness.ts";
 import { oneAttempt, runBounded } from "./runner-box-helpers.ts";
@@ -38,11 +38,12 @@ test("matching hash binds store read-only: Worker write fails, setup not re-run,
   const t = setup();
   oneAttempt(t);
   withOrigin(t);
-  t.fixture.write(".gitignore", "node_modules/\n");
+  t.fixture.write(".gitignore", "node_modules/\nplant.log\n");
   t.fixture.write("package-lock.json", '{"name":"herald","version":"1.0.0"}\n');
   t.fixture.git("add", "-A");
   t.fixture.git("commit", "-q", "-m", "add lockfile and gitignore");
   t.fixture.git("push", "-q", "origin", "main");
+  t.fixture.baseSha = t.fixture.git("rev-parse", "HEAD");
 
   configureProjectInstalls(t, ["node_modules"], ["package-lock.json"]);
 
@@ -69,11 +70,20 @@ exit 0
 
   await queue(t, "H-02", "builder");
   passingWorkerTicket(t, "H-02");
-  t.env.STUB_BOXED_CMD = "touch node_modules/planted 2>/dev/null || true";
+  t.env.STUB_BOXED_CMD = "if touch node_modules/planted 2>/dev/null; then echo planted-ok; else echo planted-refused; fi";
 
   const r = await runBounded(t);
   assert.ok(r !== undefined, "guild run finished");
   assert.match(r.stdout, /H-02: pushed guild\/H-02/);
+
+  const workerLog = readFileSync(join(t.state, "runs", "H-02", "attempt-1", "worker.log"), "utf8");
+  assert.match(workerLog, /planted-refused/, `the Worker's write into the bound store was refused; worker.log: ${workerLog.slice(-400)}`);
+  assert.doesNotMatch(workerLog, /planted-ok/);
+
+  const installsDir = join(t.state, "installs", "herald");
+  const hashes = existsSync(installsDir) ? readdirSync(installsDir).filter((d) => !d.endsWith(".building") && !d.startsWith("build-") && !d.endsWith(".lock")) : [];
+  assert.ok(hashes.length > 0, "install hash folder exists");
+  assert.equal(existsSync(join(installsDir, hashes[0], "node_modules", "planted")), false, "store folder has no planted file");
 
   const countLines = readFileSync(counterFile, "utf8").trim().split("\n").filter(Boolean);
   assert.equal(countLines.length, 1, "setup ran once for initial build store and never re-run");
@@ -83,11 +93,12 @@ test("ticket changing lockfile falls back to today's setup and reinstall, nothin
   const t = setup();
   oneAttempt(t);
   withOrigin(t);
-  t.fixture.write(".gitignore", "node_modules/\n");
+  t.fixture.write(".gitignore", "node_modules/\nplant.log\n");
   t.fixture.write("package-lock.json", '{"name":"herald","version":"1.0.0"}\n');
   t.fixture.git("add", "-A");
   t.fixture.git("commit", "-q", "-m", "add lockfile and gitignore");
   t.fixture.git("push", "-q", "origin", "main");
+  t.fixture.baseSha = t.fixture.git("rev-parse", "HEAD");
 
   configureProjectInstalls(t, ["node_modules"], ["package-lock.json"]);
 

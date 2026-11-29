@@ -34,8 +34,24 @@
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import { boxedCommand, projectBinds, readOnlyBinds } from "../../src/sandbox.ts";
-import { installStoreBinds } from "../../src/installs.ts";
+import { boxedCommand, projectBinds, readOnlyBinds, type Bind } from "../../src/sandbox.ts";
+
+function parseInstallBinds(): Bind[] | string {
+  const raw = process.env.GUILD_INSTALL_BINDS;
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return "GUILD_INSTALL_BINDS must be a list";
+    for (const b of parsed) {
+      if (typeof b !== "object" || b === null || typeof (b as Record<string, unknown>).source !== "string") {
+        return "GUILD_INSTALL_BINDS entries must have a string source";
+      }
+    }
+    return parsed as Bind[];
+  } catch {
+    return "GUILD_INSTALL_BINDS is not valid JSON";
+  }
+}
 
 const [argDiff] = process.argv.slice(2);
 const ticket = process.env.GUILD_TICKET ?? "";
@@ -181,10 +197,13 @@ git("commit", "-q", "-m", "stub Adapter: apply canned diff");
 
 const boxedFor = process.env.STUB_BOXED_FOR;
 if (process.env.STUB_BOXED_CMD && (boxedFor === undefined || boxedFor === ticket)) {
+  const installBinds = parseInstallBinds();
+  if (typeof installBinds === "string") {
+    console.error(`stub Adapter: ${installBinds}`);
+    process.exit(1);
+  }
   const cwd = process.cwd();
-  const project = process.env.GUILD_PROJECT;
-  const store = project ? installStoreBinds(project, cwd) : undefined;
-  const binds = [...projectBinds(cwd), ...(store?.binds ?? [])];
+  const binds = [...projectBinds(cwd), ...installBinds];
   const boxed = boxedCommand(["sh", "-c", process.env.STUB_BOXED_CMD], binds, cwd, { ...process.env, GUILD_IN_BOX: "1" });
   spawnSync(boxed.file, boxed.args, { cwd, env: boxed.env, stdio: ["ignore", "inherit", "inherit"] });
 }

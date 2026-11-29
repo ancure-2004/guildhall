@@ -37,6 +37,7 @@ export function attemptEnv(a: AttemptInputs): NodeJS.ProcessEnv {
     GUILD_CONFIG: configFile(),
     ...turnEnv(a.plan),
     GUILD_LOGIN_DIR: loginDir(),
+    ...(store?.binds ? { GUILD_INSTALL_BINDS: JSON.stringify(store.binds) } : {}),
   };
   if (a.servers !== undefined) env.GUILD_SERVERS = a.servers;
   if (a.lint !== undefined) env.GUILD_LINT = a.lint;

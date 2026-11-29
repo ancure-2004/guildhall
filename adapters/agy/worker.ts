@@ -14,7 +14,6 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { HOME_ROOT } from "../../guild/src/home-root.ts";
-import { installStoreBinds } from "../../guild/src/installs.ts";
 import { REVIEW_TEMPLATE } from "../../guild/src/review-output.ts";
 import { boxedCommand, bwrapBinary, BWRAP_MISSING, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox.ts";
 import { LOGIN_MISSING_EXIT, LOGIN_SCOPE, LOGIN_TOKEN, loginLine, tokenProblem } from "./login.ts";
@@ -29,6 +28,24 @@ function loginScopeBinds(loginCopy: string, home: string): Bind[] {
 
 /** The signals the Adapter holds while agy ends, so it stays alive to remove the throwaway copy. */
 const HELD_SIGNALS: NodeJS.Signals[] = ["SIGTERM", "SIGINT", "SIGHUP"];
+
+/** The install store binds from GUILD_INSTALL_BINDS, or a refusal reason when malformed. */
+function parseInstallBinds(): Bind[] | string {
+  const raw = process.env.GUILD_INSTALL_BINDS;
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return "GUILD_INSTALL_BINDS must be a list";
+    for (const b of parsed) {
+      if (typeof b !== "object" || b === null || typeof (b as Record<string, unknown>).source !== "string") {
+        return "GUILD_INSTALL_BINDS entries must have a string source";
+      }
+    }
+    return parsed as Bind[];
+  } catch {
+    return "GUILD_INSTALL_BINDS is not valid JSON";
+  }
+}
 
 /** The value of a badge the Runner sets, or a one-line refusal when it is missing. */
 function badge(name: string): string | undefined {
@@ -100,7 +117,6 @@ async function main(): Promise<number> {
   const state = badge("GUILD_STATE");
   const records = badge("GUILD_RECORDS");
   const login = badge("GUILD_LOGIN_DIR");
-  const project = process.env.GUILD_PROJECT;
   const attempt = Number(badge("GUILD_ATTEMPT") ?? "1");
   if ([role, ticket, ticketFile, playbook, reviewDir, model, ticketCopy, state, records, login].includes(undefined)) return 1;
   const home = process.env.HOME ?? "";
@@ -121,18 +137,22 @@ async function main(): Promise<number> {
     console.error(loginLine(login ?? "", problem));
     return LOGIN_MISSING_EXIT;
   }
+  const installBinds = parseInstallBinds();
+  if (typeof installBinds === "string") {
+    console.error(`agy worker: ${installBinds}`);
+    return 1;
+  }
   const copy = join(records ?? "", "gemini");
   const loginCopy = join(records ?? "", "agy-login");
   try {
     makeAgyState(join(home, ".gemini"), copy);
     makeLoginState(login ?? "", loginCopy);
-    const store = project && ticketCopy ? installStoreBinds(project, ticketCopy) : undefined;
     const binds: Bind[] = [
       { source: copy, target: join(home, ".gemini") },
       { source: join(loginCopy, LOGIN_TOKEN), target: join(home, LOGIN_TOKEN), readOnly: true },
       ...loginScopeBinds(loginCopy, home),
       ...(reviewing ? [...readOnlyBinds(ticketCopy ?? ""), { source: reviewDir ?? "", readOnly: true }] : projectBinds(ticketCopy ?? "")),
-      ...(store?.binds ?? []),
+      ...installBinds,
       { source: state ?? "" },
       { source: ticketFile ?? "", readOnly: true },
     ];

@@ -79,3 +79,7 @@ Done the night before: guildhall PR #4 (this plan) and herald PR #21 (the pre-co
 4. After C4 merges: add `"cloud": { "workers": 2, "minutes": 30 }` to `guild.config.json` (the Chief), and give every Ticket queued from then a `where:` line; C5 may also add `request:`.
 5. H-21 is queued (it waits for a free local slot). After C5 merges: queue H-20 and H-22 (`where: cloud`), the proof.
 6. Before 2026-11-29 17:00: the agy-Chief handover (one agy session in the Home: `guild today`, one Request, one Ticket add).
+
+## End of 2026-11-29
+
+Handover to the agy Chief: `handover.md`. Everything still open, step by step: `whats-left.md`.

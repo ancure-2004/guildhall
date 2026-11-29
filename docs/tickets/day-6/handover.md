@@ -1,16 +1,16 @@
 # Handover to the agy Chief (2026-11-29)
 
-From 2026-11-29 17:00 the Chief is agy, not Claude Code. This page is what the next Chief needs that `AGENTS.md`, `docs/built.md` and `adapters/agy/FACTS.md` do not already say. Read those three first; they win on anything they cover.
+From 2026-11-29 17:00 the Chief is agy, not Claude Code. **What is still open, step by step: [`whats-left.md`](whats-left.md) (updated at the end of 2026-11-29); read it right after this page.** This page is what the next Chief needs that `AGENTS.md`, `docs/built.md` and `adapters/agy/FACTS.md` do not already say. Read those three first; they win on anything they cover.
 
 ## Where things stand
 
 - **Day 6 is built:** C1 to C6 (the Ticket's Issue, the Cloud Adapter, checkpoints, the Runner running `where: cloud` Tickets, delivery from a pushed branch, watching). `docs/built.md` has the details.
 - **The proof passed:** two real herald Tickets went from Issue to merged PR through Cloud Workers (H-20 directly; H-22 through a second Gate run after its Worker pushed late).
-- **The Backlog holds the next steps** as Requests named "Morning 1" to "Morning 5": Idea B (shared installs per lockfile), small follow-ups, cleanup, GitHub Actions, the Day 6 retro. Start with `guild today`.
+- **Done later on 2026-11-29:** the proof follow-ups (Morning 2), the `guild-tickets` skill, plain Issue/PR titles, and idea B (Morning 1) built by hand (Parent Ticket IB; not yet proven on a real run). Still open: cleanup, GitHub Actions, the retro, the sturdier work (Parent Ticket ST): see `whats-left.md`. Start with `guild today`.
 
 ## How to run things now
 
-- **The Runner's working folders live on the Linux (ext4) disk**, not inside the Home: `GUILD_STATE=$HOME/guild-work/state` and `GUILD_PROJECTS_DIR=$HOME/guild-work/projects`. The Home's own partition is NTFS (mounted through FUSE), which gave I/O errors under heavy file churn on 2026-11-29. Check that both are set (`echo $GUILD_STATE`) before any `guild` command; without them `guild` reads the old state inside the Home.
+- **The Runner's working folders live on the Linux (ext4) disk**, not inside the Home: `GUILD_STATE=$HOME/guild-work/state` and `GUILD_PROJECTS_DIR=$HOME/guild-work/projects`. The Home's own partition is NTFS (mounted through FUSE), which gave I/O errors under heavy file churn on 2026-11-29. Both are set in `~/.bashrc`, and the Home's `state` is now a link to `~/guild-work/state`; the old NTFS state was moved to `/mnt/database/Developing/guildhall-state-old-ntfs` (delete after chkdsk). Write Tickets with `skills/guild-tickets`.
 - **Each Project's Cloud Workers open that Project's own Antigravity remote project:** `cloudProject` in `$GUILD_STATE/projects/<project>.json` (herald-agent and guildhall exist, each with its GitHub repo as a resource and a setup script that runs the repo's `./setup`). A Project without it is Blocked before any Worker, with a message saying what to set.
 - **Choose `where: cloud` or `where: local` per Ticket** (header field; default local). Cloud Tickets need the Project's Issue, so the Project needs a GitHub origin.
 - **Watch** with `guild board` and `guild peek <ticket>`; a cloud row shows minutes and pushes, not turns.

@@ -5,6 +5,7 @@ backlog/
 evidence/
 ideas/
 projects/
+state
 state/
 .env
 .private-words

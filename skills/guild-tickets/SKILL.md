@@ -108,6 +108,16 @@ guild ticket add state/tickets/<project>/<P>.1.md    # sub-issue, queued
 
 Do not queue a child until the children it is blocked by are done. A Blocked child is retried with `guild ticket retry <id>` (same id, same Issue). If it failed for a planning reason, fix the Ticket first (correct the plan, not the Worker). If a Blocked Attempt left good code, the Chief copies it in and fixes it rather than retrying, because a retry deletes the copy.
 
+## 8. When a Ticket comes back too big
+
+Signs: the Runner says `this Ticket is too big and will be split`; an Attempt hit the turn limit (`hard stop`) without finishing; the Gate or the Reviewer still finds work on the last Attempt (`no Attempt left`). Never just retry it as it is.
+
+1. Read what happened: `guild board`, the Blocked reason in `guild today`, and the Ticket's records in `~/guild-work/state/runs/<id>/` (`attempt-<n>/worker.log`, `gate-report.md`, `review.json` for the Reviewer's must-fix list). The Worker's code stays in `~/guild-work/projects/<project>--<id>/` until a retry or close deletes it.
+2. **Discuss it with the Master** before changing anything: what part was finished, what was too much, and whether to improve or split.
+3. **Improve** (the scope was right, the Ticket was unclear): add the missing facts, every must-fix item as a criterion or a "do not" line (a retry does not see the old list), then `guild ticket retry <id>`.
+4. **Split** (the scope was too big): write new children with this skill (steps 3 to 7), each within the limits in step 3; close the old one with `guild ticket close <id> --note "split into <ids>"`. Keep finished code: copy the files out of the copy first, and start the first new child from them.
+5. Merge what the Ticket depends on first, then queue.
+
 ## Parent Ticket template
 
 ```markdown

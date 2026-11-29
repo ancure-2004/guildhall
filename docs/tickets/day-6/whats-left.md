@@ -67,7 +67,7 @@ The Gate passed but the Reviewer's must-fix list came on Attempt 3 of 3, so the 
 - the Worker's work: still in its copy, `~/guild-work/projects/<project>--<ticket>/` (its commits), until `guild ticket retry` or `guild ticket close` deletes it.
 It is **not** written to the GitHub Issue.
 
-**What to do (the Chief, with the Master):**
+**What to do (the Chief, with the Master; the general rule for any Ticket that comes back too big is step 8 of `skills/guild-tickets/SKILL.md`):**
 1. Read the list: `python3 -c "import json;[print('-',m) for m in json.load(open('$HOME/guild-work/state/runs/<ticket>/review.json'))['rounds'][-1]['mustFix']]"`.
 2. Decide per item: a real problem, or one the Ticket caused (an item outside the Ticket, like H-24's `.ruff_cache` files, which H-23's change ignores once merged).
 3. **Fix the Ticket, not the Worker:** add each real item to the Ticket as an acceptance criterion or a "do not" line (H-24: "do not silence the warning with `warnings.filterwarnings`"; "keep one definition, import it, never copy it"). A retry starts from a fresh copy at `origin/main` and does not get the old must-fix list, so the Ticket must carry it.

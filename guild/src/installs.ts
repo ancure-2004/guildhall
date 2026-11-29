@@ -138,10 +138,6 @@ export function installStoreBinds(project: string, copy: string): { binds: Array
   }
 
   const backend = join(copy, "backend");
-  if (buildPath !== undefined && buildPath !== "" && existsSync(backend) && existsSync(join(buildPath, "backend"))) {
-    binds.push({ source: backend, target: join(buildPath, "backend"), readOnly: true });
-  }
-
   const pythonPaths: string[] = [];
   if (existsSync(backend)) pythonPaths.push(backend);
   pythonPaths.push(copy);

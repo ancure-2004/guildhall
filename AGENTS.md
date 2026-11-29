@@ -56,7 +56,7 @@ What is built, piece by piece: `docs/built.md`. Read the paragraph for the piece
 
 Not built yet. Tell the Master plainly when a plan depends on one:
 
-- **Idea B on a real run:** shared read-only installs per lockfile are built and tested with stubs (`docs/built.md`), but no real Ticket has used them yet (`docs/tickets/day-6/whats-left.md`, section 1). Cloud Workers did go from Issue to merged PR on 2026-11-28/29 (H-20, H-22).
+- **Idea B on a real run:** shared read-only installs per lockfile are built and tested with stubs (`docs/built.md`), and switched on for herald, but no real Ticket has used them yet (`docs/tickets/day-6/whats-left.md`, section 1). Cloud Workers did go from Issue to merged PR on 2026-11-28/29 (H-20, H-22).
 
 Build order and what's next: the spec's "Build order" and `docs/tickets/<day>/README.md`.
 

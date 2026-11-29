@@ -6,77 +6,62 @@ The Backlog stays the Home's memory: `guild today` lists every Request and Ticke
 
 ---
 
-## 0. Finish today's loose ends (first, before anything else)
+## 0. Where things stand (end of 2026-11-29)
 
-### 0.1 The guild-work link (know it)
-The Home has a link `guild-work` → `~/guild-work` (gitignored as `/guild-work`), only so the Master can see Ticket files from the Home folder. `state/` in the Home is a plain, empty folder again: do **not** turn `state` into a link. The Box hides the Home's `state/` from Workers with an empty folder, and a link there broke that (2026-11-29: agy then tried to hide the link's target, which is where Ticket copies live). If `git status` ever lists `guild-work`, fix `.gitignore` before any commit; never `git add -A`.
-4. Never commit while another test run is going (agy's full suite, a push): the Runner timing tests then fail at random (seen today: the PR-summary test missing its `review.json`). Wait until no `node --test` process runs (`pgrep -f 'node --test'` prints nothing).
-
-### 0.2 Where state lives now (no action, know it)
-- Everything the Runner keeps is in `~/guild-work/state` (ext4): Ticket files, Project settings, runs, the agy login, the install store. From the Home: `guild-work/state/...`.
-- `~/.bashrc` sets `GUILD_STATE=$HOME/guild-work/state` and `GUILD_PROJECTS_DIR=$HOME/guild-work/projects` (done by the Master, 2026-11-29). A terminal opened before that needs `source ~/.bashrc`.
-- The old NTFS state folder was moved out of the Home to `/mnt/database/Developing/guildhall-state-old-ntfs`. It holds stuck folders (`quarantine/`) that give I/O errors; it must stay outside the Home or ESLint fails on it. Delete it after chkdsk (step 4.1).
-
-### 0.3 IB.4 has a real bug: the store is NOT bound read-only in the Worker's Box (agy Chief, must-fix)
-Found 2026-11-29 by making the IB.4 "planted" test check its result: inside the stub Worker's Box, `touch node_modules/planted` **succeeds** (`planted-ok`), and `/proc/self/mountinfo` shows no `node_modules` mount at all. So `installStoreBinds` returns nothing for the Worker (it returns undefined on any of: no settings, a refused hash at the copy's `HEAD`, the store not built for that hash). The original test hid this with `|| true`.
-
-The strengthened test is saved as a patch: `~/guild-work/state/ib4-planted-test.patch` (`git apply` it). It asserts `planted-refused` in `runs/<ticket>/attempt-1/worker.log` and that the store has no `planted` file.
-1. `git apply ~/guild-work/state/ib4-planted-test.patch`; `node --test guild/test/runner-installs-bind.test.ts` fails with `worker.log: planted-ok`.
-2. Find which `return undefined` in `installStoreBinds` (`guild/src/installs.ts`) fires for the Worker (log the reason temporarily; check `computeInstallHash(copy, lockfiles, "HEAD")` in the copy, and that the stub's `GUILD_STATE` and `GUILD_PROJECT` match the Runner's).
-3. Fix, see the test pass, check the Gate path binds too (`gate-seams.ts`, `gate-reinstall.ts` call the same function).
-4. Full suite with the count lines.
-5. **Until this is fixed, do not add `installs`/`lockfiles` to any Project's settings (step 1.2).** Without them idea B is switched off, so pushing the IB commits is safe.
-
-Also: never make the Home's `state` a link (see 0.1); agy's change to `guild/src/sandbox.ts` for that was reverted.
-
-### 0.4 Push (agy Chief or Master)
-About 12 local commits: IB.1 to IB.5, their fixes, the `.gitignore` fix.
-1. No test run going (see 0.1 step 4).
-2. `git push origin main`. The pre-push hook runs the full suite (about 10 minutes on this laptop). Do not run tests or `guild run` meanwhile.
-3. Confirm: `git log --oneline origin/main -1` equals `git log --oneline -1`.
+- **Idea B is built, reviewed, pushed and switched on for herald**, but has not run for real yet. Its Tickets and Issues (IB, IB.1 to IB.5, #29 to #34) are closed.
+- **Bug found and fixed on the way:** the Worker's Adapter used to look for the install settings in the Worker's private state folder, found none and bound nothing, so a Worker could write into the shared `node_modules`. Now the Runner computes the binds once and passes them as `GUILD_INSTALL_BINDS` (5693f1e); the IB.4 test asserts the write is refused.
+- **Where state lives:** everything the Runner keeps is in `~/guild-work/state` (ext4): Ticket files, Project settings, runs, the agy login, the install store. `~/.bashrc` sets `GUILD_STATE` and `GUILD_PROJECTS_DIR`; a terminal opened before that needs `source ~/.bashrc`. From the Home you see it through the link `guild-work/` (gitignored).
+- **Never make the Home's `state` a link.** The Box hides the Home's `state/` from Workers with an empty folder; a link there broke that on 2026-11-29. `state/` in the Home is a plain, empty folder.
+- **The old NTFS state** is at `/mnt/database/Developing/guildhall-state-old-ntfs` (outside the Home, or ESLint fails on its broken folders). Delete it after chkdsk (4.1).
+- **Never commit while another test run is going** (agy's full suite, a push): the Runner timing tests then fail at random. Wait until `pgrep -f '^node .*--test'` prints nothing. Never `git add -A` in the Home.
 
 ---
 
-## 1. Finish idea B (shared read-only installs per lockfile)
+## 1. Idea B: the real proof run
 
-Built by the agy Chief by hand on 2026-11-29 (Parent Ticket IB, Issue #29). What it does: `docs/built.md`, paragraph "Built (idea B)". Facts behind it: `adapters/agy/FACTS.md` `[IB]`.
+What idea B does: `docs/built.md`, paragraph "Built (idea B)". Facts behind it: `adapters/agy/FACTS.md` `[IB]`.
 
-### 1.1 Close the Tickets and Issues by hand (agy Chief)
-They were built by hand, not through `guild run`, so no PR said `Closes #N` and nothing closes by itself.
-1. For each of IB.1, IB.2, IB.3, IB.4, IB.5, then IB:
-   `npm exec guild -- ticket close <id> --note "built by hand by the agy Chief, commit <sha>"`
-   (find each sha with `git log --oneline --grep "IB.<n>"`).
-2. Close the GitHub Issues: `gh issue close <n> --repo <owner>/guildhall --comment "Built by hand, commit <sha>"` for #30, #31, #32, IB.2's and IB.5's Issues (numbers in `guild today` or `state/runs/IB.<n>/issue.json`), then the parent #29.
-3. Confirm: `guild today` no longer lists IB.
+### 1.1 What is switched on (done 2026-11-29)
+`~/guild-work/state/projects/herald-agent.json`:
+```json
+{
+  "cloudProject": "herald-agent",
+  "installs": ["backend/.venv", "backend/herald_backend.egg-info", "frontend/node_modules", "verifier/node_modules"],
+  "lockfiles": ["setup", "backend/pyproject.toml", ".python-version", "frontend/package.json", "frontend/package-lock.json", "verifier/package.json", "verifier/package-lock.json"]
+}
+```
+`setup` is in `lockfiles` on purpose: a change to the setup script changes the installs, so it must change the hash. `backend/requirements.txt` is left out: it no longer exists on herald's main. If herald adds a dependency file, add it here.
 
-### 1.2 Switch idea B on for herald (agy Chief)
-Idea B does nothing until a Project's settings name its installed folders.
-1. Open `~/guild-work/state/projects/herald-agent.json`.
-2. Add, keeping the other keys (`cloudProject`, `setup` …) as they are:
-   ```json
-   "installs":  ["backend/.venv", "backend/herald_backend.egg-info",
-                 "frontend/node_modules", "verifier/node_modules"],
-   "lockfiles": ["backend/pyproject.toml", ".python-version",
-                 "frontend/package.json", "frontend/package-lock.json",
-                 "verifier/package.json", "verifier/package-lock.json"]
-   ```
-   Check the lists against FACTS `[IB]` first; add `backend/requirements.txt` if herald still has one on main.
-3. `git -C ~/guild-work/projects/herald-agent pull --ff-only`, then `npm exec guild -- project installs herald-agent`: it must print `<hash> missing`.
+Check it any time: `npm exec guild -- project installs herald-agent` prints `<hash> missing` before the first run, `<hash> built` after.
 
-### 1.3 Prove it on a real run (agy Chief, Master watches)
-Tests used stubs; this is the first real use, like the Cloud Worker proof.
-1. Pick one small real herald Request (see section 5) and write it as a `where: local` Ticket with the `guild-tickets` skill.
-2. `npm exec guild -- run`. Watch with `guild board`.
-3. Check, and write the answers in FACTS `[IB]`:
-   - the store was built once: `guild project installs herald-agent` now says `built`;
-   - `ls ~/guild-work/state/installs/herald-agent/` shows `<hash>/` with `.complete` and `build-path`;
-   - a second Ticket's log shows no `./setup` and no Gate reinstall;
-   - the Gate passed or failed for the Ticket's own reason, not an install error;
-   - the time per Ticket compared with a Day 6 run.
-4. If it fails: record what failed in FACTS, set the herald settings back (remove the two keys) so runs work as before, and write a fix Ticket.
+### 1.2 Run the proof (agy Chief, the Master watches)
+Only local Tickets use the store; Cloud Workers install in the cloud as before.
+1. **Nothing else running:** no push, no test run, no other `guild run` (`pgrep -f '^node .*--test'` empty; `guild today` says `Runner: not running`).
+2. **Fresh herald copy:** `git -C ~/guild-work/projects/herald-agent pull --ff-only`.
+3. **Pick two small herald Requests** from `guild today` (for example the `.ruff_cache` gitignore one and a deprecation-warning one). Write each as a Worker Ticket with `skills/guild-tickets`, `where: local`, in `~/guild-work/state/tickets/herald-agent/`. Two, so the second shows the store being reused.
+4. **Note the time**, then `npm exec guild -- ticket add <file>` for both, then `npm exec guild -- run`. Watch with `guild board` in another pane; `guild peek <ticket>` shows a Worker's log.
+5. **First Ticket, check:**
+   - `npm exec guild -- project installs herald-agent` now says `built`;
+   - `ls ~/guild-work/state/installs/herald-agent/` shows `<hash>/` (with `.complete` and `build-path`) and `build-<hash>/`, and no `<hash>.building` or `<hash>.lock` left over;
+   - `du -sh ~/guild-work/state/installs/herald-agent/<hash>` (expect a few hundred MB).
+6. **Second Ticket, check:** its run log (`state/runs/<ticket>/attempt-1/`, and the `guild run` output) shows **no `./setup`** and **no Gate reinstall**, and `./verify` still runs.
+7. **Both:** the Gate passed or failed for the Ticket's own reason (a Seam, `./verify`, the Reviewer), never an install error (`ModuleNotFoundError`, `command not found`, or `Read-only file system` from a tool you did not expect).
+8. **Write the result** as a new bullet in FACTS `[IB]`: date, the two Ticket ids, time per Ticket compared with a Day 6 herald run (Day 6: about 2 min 15 s for setup plus verify alone), store size, anything surprising. Then remove "not yet proven on a real run" from `docs/built.md` and the stub line in `AGENTS.md`.
+9. **After merging the PRs:** `npm exec guild -- project installs herald-agent --prune` keeps the store tidy.
+
+### 1.3 If the real run goes wrong
+1. **Switch idea B off for herald:** edit `~/guild-work/state/projects/herald-agent.json` back to `{"cloudProject": "herald-agent"}` (keep `cloudProject`; remove only `installs` and `lockfiles`). Herald runs then work exactly as before idea B.
+2. **Retry the Ticket** if it was Blocked by the store, not by its own work: `npm exec guild -- ticket retry <id>` (same id, same Issue).
+3. **Keep the evidence:** do not delete `~/guild-work/state/installs/herald-agent/` or the run folder yet. Note in FACTS `[IB]` what failed, with the exact error line from `state/runs/<ticket>/attempt-<n>/` and the step in 1.2 where it showed.
+4. **Common causes to check first:**
+   - a half-built store (`<hash>.building` or `<hash>.lock` left after a killed run): stop all runs, delete those two, run again;
+   - a tool writing inside `node_modules` or `.venv` (it fails with "Read-only file system"): FACTS `[IB]` lists the known writers; point that tool's cache at the step's own folder;
+   - Python importing old code: `python -c 'import app; print(app.__file__)'` in the Box must print the Ticket's copy, not `build-<hash>`;
+   - the venv's own scripts failing ("No such file"): the store must also be bound at its `build-path`.
+5. **Write a fix Ticket** with `skills/guild-tickets`, and switch idea B back on only after it lands.
 
 ### 1.4 Later fix found during IB.4 (agy Chief)
-`guild/src/installs.ts` hard-codes herald's `backend` folder for `PYTHONPATH` and the build-path bind. The Home should not know a Project's layout: add a Project setting (for example `pythonPaths`) and use it. Write it as a small Worker Ticket with the `guild-tickets` skill.
+`guild/src/installs.ts` hard-codes herald's `backend` folder for `PYTHONPATH` and the build-path bind. The Home should not know a Project's layout: add a Project setting (for example `pythonPaths`) and use it. A small Worker Ticket with `skills/guild-tickets`.
 
 ---
 
@@ -92,14 +77,14 @@ Files: `~/guild-work/state/tickets/guildhall/ST*.md`. About 4 to 6 hours of agy 
 | 4 | ST.4 | #38 | Chief | Shrink the lint door allowed-lists, one door per commit |
 
 Steps:
-1. **After the push in 0.4**, add ST.2 (its Copy-from file `guild/src/installs.ts` must be on `origin/main` first; that is why it was refused today):
+1. Add ST.2 (it needed the IB push first, done 2026-11-29) (its Copy-from file `guild/src/installs.ts` must be on `origin/main` first; that is why it was refused today):
    `git -C ~/guild-work/projects/guildhall pull --ff-only`
    `npm exec guild -- ticket add ~/guild-work/state/tickets/guildhall/ST.2.md`
 2. Build ST.1 by hand (pure move; existing tests prove it). Full suite before push.
 3. Build ST.2 by hand or through `guild run` (it is a Worker Ticket with a Seam).
 4. ST.3: use the diagnosing method in the Ticket (reproduce in a fresh clone under `~/guild-work/`, never `/tmp`, then halve the difference).
 5. ST.4 after ST.1.
-6. Close each Ticket and Issue as in 1.1 when built by hand.
+6. Close each Ticket built by hand: `npm exec guild -- ticket close <id> --note "built by hand, commits <sha>"`, then `gh issue close <n> --comment "..."`. If the Backlog already says done, just close its Issue.
 
 Note: `guild/src/runner-ticket.ts` is 253 lines now, so the old Request about it being at 300 is out of date: close it with a note.
 
@@ -107,7 +92,7 @@ Note: `guild/src/runner-ticket.ts` is 253 lines now, so the old Request about it
 
 ## 3. Check every "done" from a Gemini Chief or Worker
 
-Today's review of agy's work (on Flash) found a real problem at each step: a test assertion that proved nothing, a wrong test count ("156" for a suite of about 768), a stale-code risk nobody had checked, a lock with a race, a read-only test that never checked the write failed. Each time agy says done, check:
+Today's review of agy's work (on Flash) found a real problem at each step, the last one a Worker able to write into the shared install: a test assertion that proved nothing, a wrong test count ("156" for a suite of about 768), a stale-code risk nobody had checked, a lock with a race, a read-only test that never checked the write failed. Each time agy says done, check:
 1. **Red on base:** the new Seam test was committed before the code, and fails on that commit (`git worktree add` at the test commit, run the one test file).
 2. **Counts pasted:** the full suite's `ℹ tests / ℹ pass / ℹ fail` lines, about 768 tests, 0 fail.
 3. **Every acceptance criterion asserted:** read the Ticket's criteria and Seam cases one by one and find the `assert` for each. An assertion that would pass even if the feature were broken counts as missing.
@@ -118,7 +103,7 @@ Today's review of agy's work (on Flash) found a real problem at each step: a tes
 
 ### 4.1 chkdsk (Master, from Windows)
 The NTFS partition (`/mnt/database`) gave I/O errors on 2026-11-29 and the Home repo lives on it. Linux cannot repair NTFS (`ntfsfix` only clears a flag).
-1. **Push first** (0.4), so no commit exists only on this disk.
+1. **Push first** (`git status` clean, `git log origin/main..main` empty), so no commit exists only on this disk.
 2. Close every terminal and agent using `/mnt/database`.
 3. Reboot into Windows. In an Administrator terminal: `chkdsk <drive letter>: /f` (add `/r` to also scan for bad sectors; much slower). If the drive is in use, accept the offer to run it at the next restart, then restart.
 4. Reboot into Linux. Check the Home: `cd /mnt/database/Developing/guildhall && git status && git fsck`.
@@ -159,5 +144,5 @@ About 15 herald Requests wait in the Backlog (`guild today`, under herald-agent)
 - `skills/guild-tickets/SKILL.md`: how the Chief writes Parent Tickets and children (size limits, Seams that catch something, pre-flight before `guild ticket add`).
 - Issue and PR titles are the plain heading; the Issue body starts `Ticket: <id>`; PR titles end `(#<issue>)`.
 - Cloud Worker's final message reaches `worker.log` (PR summary); `guild ticket retry` moves old Attempts to `previous-<time>/`; `screen.txt` has no spinner lines.
-- Idea B built (IB.1 to IB.5), not yet proven on a real run.
+- Idea B built (IB.1 to IB.5), reviewed, pushed and switched on for herald; not yet proven on a real run (section 1).
 - The Runner's state lives on ext4 (`~/guild-work/state`); the Home has a `guild-work` link to see it.

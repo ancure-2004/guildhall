@@ -9,6 +9,8 @@ import { dirname, join } from "node:path";
 import { HOME_ROOT } from "../src/home-root.ts";
 import { runSync, startProcess } from "./processes.ts";
 export { HOME_ROOT };
+/** The Master's shell may set GUILD_* (GUILD_STATE, GUILD_PROJECTS_DIR in ~/.bashrc): drop every inherited one, so a test sees only what it sets itself and never the real state folder. */
+for (const key of Object.keys(process.env)) if (key.startsWith("GUILD_")) delete process.env[key];
 export const GUILD_BIN = join(HOME_ROOT, "guild/bin/guild.ts");
 /** Stand-in for a real Adapter's Worker: `stub-adapter.ts <diff-file>` in a Ticket's copy. */
 export const STUB_ADAPTER_BIN = join(import.meta.dirname, "fixtures/stub-adapter.ts");

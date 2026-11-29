@@ -1,13 +1,17 @@
 /**
- * The Project's setup in a Ticket's copy (split out of runner-steps.ts, Day 6 ticket C4.2): its own ./setup or the private
- * setup command from state/projects, run inside the box (ADR 0008) with a retry on a network error. It writes no guild records.
+ * The Project's setup in a Ticket's copy (split out of runner-steps.ts, Day 6 ticket C4.2; IB.3): its own ./setup or the private
+ * setup command from state/projects, run inside the box (ADR 0008) with a retry on a network error.
+ * When a Project configures `installs`, its install store is built once per hash at a fixed build path.
  */
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { projectsDir } from "./copies.ts";
+import { installStorePath, isInstallBuilt, projectInstallConfig } from "./installs.ts";
 import { asObject, readJson } from "./json.ts";
 import { reachableWithoutLinks } from "./regular-file.ts";
-import { newHome, stepCaches, type StepHomes } from "./runner-home.ts";
-import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, reasonTail } from "./runner-steps.ts";
+import { newHome, stepCaches, ticketHomes, type StepHomes } from "./runner-home.ts";
+import { moveInstallFolder, removeRunnerPath, writeFresh } from "./runner-state.ts";
+import { addCopy, baseOf, exec, gateStepTimeoutMs, howItEnded, inheritedEnv, reasonTail } from "./runner-steps.ts";
 import { retryOnNetworkError } from "./runner-steps-retry.ts";
 import { setupQuietMs, SETUP_NETWORK_ENV } from "./runner-steps-quiet.ts";
 import { bwrapBinary, BWRAP_MISSING, boxedCommand, projectBinds } from "./sandbox.ts";
@@ -69,9 +73,119 @@ export function setupPlan(project: string, copy: string): SetupPlan {
   return argv.length === 0 ? undefined : { argv, label: "" };
 }
 
-/** Run the Project's setup (setupPlan) in the Ticket's copy, boxed (`writable`: a trusted run that may write the shared npm cache). Returns why it failed, or undefined when it passed (or there is none); a network failure is retried once (runner-steps-retry.ts). */
-export async function runSetup(project: string, copy: string, homes: StepHomes, writable = false): Promise<string | undefined> {
+/** Run setup in copy directly without store check. */
+async function runSetupDirect(project: string, copy: string, homes: StepHomes, writable: boolean): Promise<string | undefined> {
   const plan = setupPlan(project, copy);
   if (plan === undefined) return undefined;
   return "error" in plan ? plan.error : retryOnNetworkError(() => runBoxedSetup(plan.argv, plan.label, copy, homes, writable));
+}
+
+/** Try to acquire an exclusive lock file with the current PID. */
+function tryAcquireLock(file: string): boolean {
+  if (!existsSync(file)) {
+    try {
+      writeFresh(file, `${process.pid}\n`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  try {
+    const pid = parseInt(readFileSync(file, "utf8").trim(), 10);
+    if (!isNaN(pid)) {
+      try {
+        process.kill(pid, 0);
+      } catch (err: unknown) {
+        if (typeof err === "object" && err !== null && "code" in err && (err as { code: string }).code === "ESRCH") {
+          removeRunnerPath(file);
+          return tryAcquireLock(file);
+        }
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+/** The active building promises within this process. */
+const buildingPromises = new Map<string, Promise<boolean>>();
+
+/**
+ * Build the install store for `hash` once under $GUILD_STATE/installs/<project>/<hash> (IB.3).
+ * Builds in a fixed build clone path, moves installed folders into `<hash>.building`, writes `.complete`,
+ * and atomically renames to `<hash>`. Two Tickets needing the same hash wait for the lock.
+ * Returns true if store is built and valid, false if building failed or installs is not configured.
+ */
+export async function ensureInstallStore(project: string): Promise<boolean> {
+  const config = projectInstallConfig(project);
+  if (config === undefined || "refused" in config) return false;
+  const { hash, installs } = config;
+  const storeRoot = installStorePath(project, hash);
+  if (isInstallBuilt(project, hash)) return true;
+
+  const inFlight = buildingPromises.get(hash);
+  if (inFlight !== undefined) {
+    return inFlight;
+  }
+
+  const runPromise = (async (): Promise<boolean> => {
+    const installsDir = join(stateDir(), "installs", project);
+    mkdirSync(installsDir, { recursive: true });
+    const lockFile = join(installsDir, `${hash}.lock`);
+
+    while (!isInstallBuilt(project, hash)) {
+      if (tryAcquireLock(lockFile)) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    if (isInstallBuilt(project, hash)) return true;
+
+    const buildClone = join(installsDir, `build-${hash}`);
+    const building = join(installsDir, `${hash}.building`);
+    removeRunnerPath(buildClone);
+    removeRunnerPath(building);
+
+    try {
+      const projectMaster = join(projectsDir(), project);
+      const base = await baseOf(projectMaster);
+      if ("error" in base) return false;
+      const added = await addCopy(projectMaster, undefined, base.commit, buildClone);
+      if (added !== undefined) return false;
+
+      const buildHomes = ticketHomes(`build-store-${hash}`, project);
+      const setupResult = await runSetupDirect(project, buildClone, buildHomes, true);
+      if (setupResult !== undefined) return false;
+
+      mkdirSync(building, { recursive: true });
+      for (const rel of installs) {
+        const src = join(buildClone, rel);
+        const dst = join(building, rel);
+        if (existsSync(src)) {
+          moveInstallFolder(src, dst);
+        }
+      }
+      writeFresh(join(building, "build-path"), `${buildClone}\n`);
+      writeFresh(join(building, ".complete"), "");
+      moveInstallFolder(building, storeRoot);
+      return true;
+    } finally {
+      removeRunnerPath(building);
+      removeRunnerPath(buildClone);
+      removeRunnerPath(lockFile);
+    }
+  })();
+
+  buildingPromises.set(hash, runPromise);
+  try {
+    return await runPromise;
+  } finally {
+    buildingPromises.delete(hash);
+  }
+}
+
+/** Run the Project's setup (setupPlan) in the Ticket's copy, boxed (`writable`: a trusted run that may write the shared npm cache). Returns why it failed, or undefined when it passed (or there is none); a network failure is retried once (runner-steps-retry.ts). */
+export async function runSetup(project: string, copy: string, homes: StepHomes, writable = false): Promise<string | undefined> {
+  const storeBuilt = await ensureInstallStore(project);
+  if (storeBuilt) return undefined;
+  return runSetupDirect(project, copy, homes, writable);
 }

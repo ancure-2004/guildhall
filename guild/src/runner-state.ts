@@ -244,3 +244,12 @@ export function moveAttemptsAside(ticket: string, now: Date = new Date()): strin
   for (const name of attempts) renameSync(join(runDir, name), join(dest, name));
   return dest;
 }
+
+/**
+ * Move `src` to `dst` by renaming, creating `dst` parent directory if needed (IB.3).
+ * Used when moving installed folders into the store or atomically publishing a completed install store.
+ */
+export function moveInstallFolder(src: string, dst: string): void {
+  mkdirSync(dirname(dst), { recursive: true });
+  renameSync(src, dst);
+}

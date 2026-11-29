@@ -1,5 +1,5 @@
 /**
- * Project install hashes and store paths (IB.2).
+ * Project install hashes and store paths (IB.2, IB.3).
  * Reads Project settings and git objects only through safe doors.
  */
 import { createHash } from "node:crypto";
@@ -13,7 +13,7 @@ import { stateDir } from "./state.ts";
 export type InstallsResult = { line: string } | { refused: string };
 
 /** A Project settings file structure relevant to installs. */
-type ProjectSettings = {
+export type ProjectSettings = {
   installs?: unknown;
   lockfiles?: unknown;
 };
@@ -30,12 +30,24 @@ function isSafeRelative(path: unknown): path is string {
 }
 
 /** Validate `installs` and `lockfiles` in Project settings. */
-function validateList(list: unknown, keyName: "installs" | "lockfiles"): string[] | string {
+export function validateList(list: unknown, keyName: "installs" | "lockfiles"): string[] | string {
   if (!Array.isArray(list)) return `bad ${keyName} in Project settings: expected a list of relative paths`;
   for (const item of list) {
     if (!isSafeRelative(item)) return `bad ${keyName} in Project settings: '${String(item)}' is not a relative path`;
   }
   return list as string[];
+}
+
+/** Read Project settings from state/projects/<name>.json, or undefined if missing/invalid. */
+export function readProjectSettings(name: string): ProjectSettings | undefined {
+  if (!PLAIN_NAME.test(name)) return undefined;
+  const settingsFile = join(stateDir(), "projects", `${name}.json`);
+  if (!existsSync(settingsFile)) return undefined;
+  try {
+    return JSON.parse(readFileSync(settingsFile, "utf8")) as ProjectSettings;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The root folder of an install hash under $GUILD_STATE/installs/<project>/<hash>. */
@@ -80,33 +92,19 @@ export function computeInstallHash(projectDir: string, lockfiles: string[]): { h
   return { hash };
 }
 
-/**
- * Read Project settings and determine the install hash and build state (IB.2).
- */
-export function projectInstalls(name: string): InstallsResult {
+/** Parsed and validated install configuration for a Project, or undefined/refusal. */
+export function projectInstallConfig(name: string): { installs: string[]; lockfiles: string[]; hash: string } | { refused: string } | undefined {
   if (!PLAIN_NAME.test(name)) return { refused: `bad Project name: ${name}` };
-  const settingsFile = join(stateDir(), "projects", `${name}.json`);
-  if (!existsSync(settingsFile)) return { refused: `no Project settings at ${settingsFile}` };
-
-  let settings: ProjectSettings;
-  try {
-    settings = JSON.parse(readFileSync(settingsFile, "utf8")) as ProjectSettings;
-  } catch {
-    return { refused: `failed to parse Project settings at ${settingsFile}` };
-  }
-
-  if (settings.installs === undefined) {
-    return { line: "no installs set" };
-  }
+  const settings = readProjectSettings(name);
+  if (settings === undefined || settings.installs === undefined) return undefined;
 
   const installs = validateList(settings.installs, "installs");
   if (typeof installs === "string") return { refused: installs };
-  if (installs.length === 0) return { line: "no installs set" };
+  if (installs.length === 0) return undefined;
 
   if (settings.lockfiles === undefined) {
     return { refused: "bad lockfiles in Project settings: lockfiles missing while installs is set" };
   }
-
   const lockfiles = validateList(settings.lockfiles, "lockfiles");
   if (typeof lockfiles === "string") return { refused: lockfiles };
   if (lockfiles.length === 0) {
@@ -117,6 +115,16 @@ export function projectInstalls(name: string): InstallsResult {
   const hashResult = computeInstallHash(projectDir, lockfiles);
   if ("refused" in hashResult) return { refused: hashResult.refused };
 
-  const built = isInstallBuilt(name, hashResult.hash);
-  return { line: `${hashResult.hash} ${built ? "built" : "missing"}` };
+  return { installs, lockfiles, hash: hashResult.hash };
+}
+
+/**
+ * Read Project settings and determine the install hash and build state (IB.2).
+ */
+export function projectInstalls(name: string): InstallsResult {
+  const config = projectInstallConfig(name);
+  if (config === undefined) return { line: "no installs set" };
+  if ("refused" in config) return { refused: config.refused };
+  const built = isInstallBuilt(name, config.hash);
+  return { line: `${config.hash} ${built ? "built" : "missing"}` };
 }

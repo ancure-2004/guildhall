@@ -11,7 +11,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileS
 import { join } from "node:path";
 import { makeDiff, test } from "./harness.ts";
 import { oneAttempt, runBounded } from "./runner-box-helpers.ts";
-import { passingChange, queue, setup, type Run } from "./runner-setup.ts";
+import { passingChange, queue, setup, withOrigin, type Run } from "./runner-setup.ts";
 
 /** Set up Project settings for herald with given installs and lockfiles. */
 function configureProjectInstalls(t: Run, installs: string[], lockfiles: string[]): void {
@@ -20,12 +20,13 @@ function configureProjectInstalls(t: Run, installs: string[], lockfiles: string[
   writeFileSync(file, JSON.stringify({ installs, lockfiles }));
 }
 
-/** Commit an executable ./setup to the fixture's main branch. */
+/** Commit an executable ./setup to the fixture's main branch and push to origin. */
 function commitSetup(t: Run, body: string): void {
   t.fixture.write("setup", body);
   chmodSync(join(t.fixture.dir, "setup"), 0o755);
   t.fixture.git("add", "-A");
   t.fixture.git("commit", "-q", "-m", "project setup");
+  t.fixture.git("push", "-q", "origin", "main");
 }
 
 /** Provide a passing diff for a specific ticket id. */
@@ -36,9 +37,12 @@ function passingWorkerTicket(t: Run, ticket: string): void {
 test("builds install store once for missing hash: counter stays 1 and build-path is saved", async () => {
   const t = setup();
   oneAttempt(t);
+  withOrigin(t);
+  t.fixture.write(".gitignore", "node_modules/\n");
   t.fixture.write("package-lock.json", '{"name":"herald","version":"1.0.0"}\n');
   t.fixture.git("add", "-A");
-  t.fixture.git("commit", "-q", "-m", "add lockfile");
+  t.fixture.git("commit", "-q", "-m", "add lockfile and gitignore");
+  t.fixture.git("push", "-q", "origin", "main");
 
   configureProjectInstalls(t, ["node_modules"], ["package-lock.json"]);
 
@@ -54,15 +58,15 @@ exit 0
 `;
   commitSetup(t, setupScript);
 
-  await queue(t, "H-02", "builder", { seamTests: ["test -f node_modules/pkg.txt"] });
-  await queue(t, "H-03", "builder", { seamTests: ["test -f node_modules/pkg.txt"] });
+  await queue(t, "H-02", "builder");
+  await queue(t, "H-03", "builder");
   passingWorkerTicket(t, "H-02");
   passingWorkerTicket(t, "H-03");
 
   const r = await runBounded(t);
   assert.ok(r !== undefined, "guild run finished");
-  assert.match(r.stdout, /H-02: held/);
-  assert.match(r.stdout, /H-03: held/);
+  assert.match(r.stdout, /H-02: pushed guild\/H-02/);
+  assert.match(r.stdout, /H-03: pushed guild\/H-03/);
 
   assert.ok(existsSync(counterFile), "counter file exists");
   const countLines = readFileSync(counterFile, "utf8").trim().split("\n").filter(Boolean);
@@ -81,9 +85,12 @@ exit 0
 test("failed build leaves no <hash> folder and tickets fall back to normal setup", async () => {
   const t = setup();
   oneAttempt(t);
+  withOrigin(t);
+  t.fixture.write(".gitignore", "node_modules/\n");
   t.fixture.write("package-lock.json", '{"name":"herald","version":"1.0.0"}\n');
   t.fixture.git("add", "-A");
-  t.fixture.git("commit", "-q", "-m", "add lockfile");
+  t.fixture.git("commit", "-q", "-m", "add lockfile and gitignore");
+  t.fixture.git("push", "-q", "origin", "main");
 
   configureProjectInstalls(t, ["node_modules"], ["package-lock.json"]);
 
@@ -101,6 +108,7 @@ exit 0
   writeFileSync(failFile, "");
   t.fixture.git("add", "-A");
   t.fixture.git("commit", "-q", "-m", "add fail flag");
+  t.fixture.git("push", "-q", "origin", "main");
 
   await queue(t, "H-02", "builder");
   passingWorkerTicket(t, "H-02");

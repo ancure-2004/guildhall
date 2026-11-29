@@ -2,31 +2,32 @@
 
 Everything still open when the Claude Chief stopped, in the order to do it, with each step written out. Read `handover.md` first (how to run things now), then this page. Steps marked **Master** are yours to do by hand; the rest are the agy Chief's.
 
-The Backlog stays the Home's memory: `guild today` lists every Request and Ticket named here. Ticket files live in `state/tickets/guildhall/` (the `state` folder in the Home is now a link to `~/guild-work/state`, see step 0.2).
+The Backlog stays the Home's memory: `guild today` lists every Request and Ticket named here. Ticket files live in `~/guild-work/state/tickets/guildhall/`, visible from the Home as `guild-work/state/tickets/guildhall/` (see step 0.2).
 
 ---
 
 ## 0. Finish today's loose ends (first, before anything else)
 
-### 0.1 Commit the .gitignore fix (Master or agy Chief)
-`state` in the Home is now a symbolic link, and the old `.gitignore` rule `state/` matched only a folder, so git saw the link as a new file. The fix (a line `state`) is staged but may not be committed yet.
-
-1. Check: `git status --short`. If `.gitignore` shows `M ` (staged), commit it:
-   `git commit -m "chore: ignore state as a symlink (state lives on ext4)"`
-2. Confirm: `git status --short` must **not** list `state`.
-3. Until this is done, **never run `git add -A` or `git add .`** in the Home: it could stage the link and the private files behind it.
+### 0.1 The guild-work link (know it)
+The Home has a link `guild-work` → `~/guild-work` (gitignored as `/guild-work`), only so the Master can see Ticket files from the Home folder. `state/` in the Home is a plain, empty folder again: do **not** turn `state` into a link. The Box hides the Home's `state/` from Workers with an empty folder, and a link there broke that (2026-11-29: agy then tried to hide the link's target, which is where Ticket copies live). If `git status` ever lists `guild-work`, fix `.gitignore` before any commit; never `git add -A`.
 4. Never commit while another test run is going (agy's full suite, a push): the Runner timing tests then fail at random (seen today: the PR-summary test missing its `review.json`). Wait until no `node --test` process runs (`pgrep -f 'node --test'` prints nothing).
 
 ### 0.2 Where state lives now (no action, know it)
-- `guildhall/state` → link to `~/guild-work/state` (ext4). Ticket files, Project settings, runs, the agy login and the install store are all there.
+- Everything the Runner keeps is in `~/guild-work/state` (ext4): Ticket files, Project settings, runs, the agy login, the install store. From the Home: `guild-work/state/...`.
 - `~/.bashrc` sets `GUILD_STATE=$HOME/guild-work/state` and `GUILD_PROJECTS_DIR=$HOME/guild-work/projects` (done by the Master, 2026-11-29). A terminal opened before that needs `source ~/.bashrc`.
 - The old NTFS state folder was moved out of the Home to `/mnt/database/Developing/guildhall-state-old-ntfs`. It holds stuck folders (`quarantine/`) that give I/O errors; it must stay outside the Home or ESLint fails on it. Delete it after chkdsk (step 4.1).
 
-### 0.3 Finish IB.4's test fix (agy Chief)
-The IB.4 Seam test plants a file in `node_modules` but did not check the write failed. agy was told to make the stub record whether the write was refused, assert it was, assert the store has no `planted` file, and prove the test fails when the bind is writable. Check when agy says done:
-1. `git log --oneline -3` shows the fix commit.
-2. The full-suite count lines are pasted (about 768 tests, 0 fail).
-3. `grep -n planted guild/test/runner-installs-bind.test.ts` shows an assertion, not only the `touch`.
+### 0.3 IB.4 has a real bug: the store is NOT bound read-only in the Worker's Box (agy Chief, must-fix)
+Found 2026-11-29 by making the IB.4 "planted" test check its result: inside the stub Worker's Box, `touch node_modules/planted` **succeeds** (`planted-ok`), and `/proc/self/mountinfo` shows no `node_modules` mount at all. So `installStoreBinds` returns nothing for the Worker (it returns undefined on any of: no settings, a refused hash at the copy's `HEAD`, the store not built for that hash). The original test hid this with `|| true`.
+
+The strengthened test is saved as a patch: `~/guild-work/state/ib4-planted-test.patch` (`git apply` it). It asserts `planted-refused` in `runs/<ticket>/attempt-1/worker.log` and that the store has no `planted` file.
+1. `git apply ~/guild-work/state/ib4-planted-test.patch`; `node --test guild/test/runner-installs-bind.test.ts` fails with `worker.log: planted-ok`.
+2. Find which `return undefined` in `installStoreBinds` (`guild/src/installs.ts`) fires for the Worker (log the reason temporarily; check `computeInstallHash(copy, lockfiles, "HEAD")` in the copy, and that the stub's `GUILD_STATE` and `GUILD_PROJECT` match the Runner's).
+3. Fix, see the test pass, check the Gate path binds too (`gate-seams.ts`, `gate-reinstall.ts` call the same function).
+4. Full suite with the count lines.
+5. **Until this is fixed, do not add `installs`/`lockfiles` to any Project's settings (step 1.2).** Without them idea B is switched off, so pushing the IB commits is safe.
+
+Also: never make the Home's `state` a link (see 0.1); agy's change to `guild/src/sandbox.ts` for that was reverted.
 
 ### 0.4 Push (agy Chief or Master)
 About 12 local commits: IB.1 to IB.5, their fixes, the `.gitignore` fix.
@@ -50,7 +51,7 @@ They were built by hand, not through `guild run`, so no PR said `Closes #N` and 
 
 ### 1.2 Switch idea B on for herald (agy Chief)
 Idea B does nothing until a Project's settings name its installed folders.
-1. Open `state/projects/herald-agent.json` (the ext4 one, through the link).
+1. Open `~/guild-work/state/projects/herald-agent.json`.
 2. Add, keeping the other keys (`cloudProject`, `setup` …) as they are:
    ```json
    "installs":  ["backend/.venv", "backend/herald_backend.egg-info",
@@ -81,7 +82,7 @@ Tests used stubs; this is the first real use, like the Cloud Worker proof.
 
 ## 2. Make the Home sturdier (Parent Ticket ST, Issue #35)
 
-Files: `state/tickets/guildhall/ST*.md`. About 4 to 6 hours of agy work in all. The Master approved the breakdown and Seams on 2026-11-29.
+Files: `~/guild-work/state/tickets/guildhall/ST*.md`. About 4 to 6 hours of agy work in all. The Master approved the breakdown and Seams on 2026-11-29.
 
 | Order | Ticket | Issue | Who | What |
 |---|---|---|---|---|
@@ -93,7 +94,7 @@ Files: `state/tickets/guildhall/ST*.md`. About 4 to 6 hours of agy work in all. 
 Steps:
 1. **After the push in 0.4**, add ST.2 (its Copy-from file `guild/src/installs.ts` must be on `origin/main` first; that is why it was refused today):
    `git -C ~/guild-work/projects/guildhall pull --ff-only`
-   `npm exec guild -- ticket add state/tickets/guildhall/ST.2.md`
+   `npm exec guild -- ticket add ~/guild-work/state/tickets/guildhall/ST.2.md`
 2. Build ST.1 by hand (pure move; existing tests prove it). Full suite before push.
 3. Build ST.2 by hand or through `guild run` (it is a Worker Ticket with a Seam).
 4. ST.3: use the diagnosing method in the Ticket (reproduce in a fresh clone under `~/guild-work/`, never `/tmp`, then halve the difference).
@@ -159,4 +160,4 @@ About 15 herald Requests wait in the Backlog (`guild today`, under herald-agent)
 - Issue and PR titles are the plain heading; the Issue body starts `Ticket: <id>`; PR titles end `(#<issue>)`.
 - Cloud Worker's final message reaches `worker.log` (PR summary); `guild ticket retry` moves old Attempts to `previous-<time>/`; `screen.txt` has no spinner lines.
 - Idea B built (IB.1 to IB.5), not yet proven on a real run.
-- `state` moved to ext4 behind a link.
+- The Runner's state lives on ext4 (`~/guild-work/state`); the Home has a `guild-work` link to see it.

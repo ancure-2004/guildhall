@@ -10,6 +10,9 @@ From 2026-11-29 17:00 the Chief is agy, not Claude Code. **What is still open, s
 
 ## How to run things now
 
+- **Shortcut:** `guild` runs from any folder as `/mnt/database/Developing/guildhall/guild/bin/guild.ts` (the Master's shell has it as the alias `guild`, plus `gtoday`, `gboard`, `gpeek`). Inside the Home, `npm exec guild --` works too.
+- **After any disk trouble:** `git status --short` must be clean and `guild --help` must print no `skipped` line (whats-left 4.1).
+
 - **The Runner's working folders live on the Linux (ext4) disk**, not inside the Home: `GUILD_STATE=$HOME/guild-work/state` and `GUILD_PROJECTS_DIR=$HOME/guild-work/projects`. The Home's own partition is NTFS (mounted through FUSE), which gave I/O errors under heavy file churn on 2026-11-29. Both are set in `~/.bashrc`; the Home has a `guild-work` link to see them (never make `state` itself a link: the Box hides the Home's `state/`); the old NTFS state was moved to `/mnt/database/Developing/guildhall-state-old-ntfs` (delete after chkdsk). Write Tickets with `skills/guild-tickets`.
 - **Each Project's Cloud Workers open that Project's own Antigravity remote project:** `cloudProject` in `$GUILD_STATE/projects/<project>.json` (herald-agent and guildhall exist, each with its GitHub repo as a resource and a setup script that runs the repo's `./setup`). A Project without it is Blocked before any Worker, with a message saying what to set.
 - **Choose `where: cloud` or `where: local` per Ticket** (header field; default local). Cloud Tickets need the Project's Issue, so the Project needs a GitHub origin.

@@ -12,7 +12,7 @@ The Backlog stays the Home's memory: `guild today` lists every Request and Ticke
 - **Bug found and fixed on the way:** the Worker's Adapter used to look for the install settings in the Worker's private state folder, found none and bound nothing, so a Worker could write into the shared `node_modules`. Now the Runner computes the binds once and passes them as `GUILD_INSTALL_BINDS` (5693f1e); the IB.4 test asserts the write is refused.
 - **Where state lives:** everything the Runner keeps is in `~/guild-work/state` (ext4): Ticket files, Project settings, runs, the agy login, the install store. `~/.bashrc` sets `GUILD_STATE` and `GUILD_PROJECTS_DIR`; a terminal opened before that needs `source ~/.bashrc`. From the Home you see it through the link `guild-work/` (gitignored).
 - **Never make the Home's `state` a link.** The Box hides the Home's `state/` from Workers with an empty folder; a link there broke that on 2026-11-29. `state/` in the Home is a plain, empty folder.
-- **The old NTFS state** is at `/mnt/database/Developing/guildhall-state-old-ntfs` (outside the Home, or ESLint fails on its broken folders). Delete it after chkdsk (4.1).
+- **The old NTFS state** is at `/mnt/database/Developing/guildhall-state-old-ntfs` (outside the Home, or ESLint fails on its broken folders). chkdsk has run (4.1): delete it.
 - **Never commit while another test run is going** (agy's full suite, a push): the Runner timing tests then fail at random. Wait until `pgrep -f '^node .*--test'` prints nothing. Never `git add -A` in the Home.
 
 ---
@@ -101,13 +101,13 @@ Today's review of agy's work (on Flash) found a real problem at each step, the l
 
 ## 4. The Master's own jobs
 
-### 4.1 chkdsk (Master, from Windows)
-The NTFS partition (`/mnt/database`) gave I/O errors on 2026-11-29 and the Home repo lives on it. Linux cannot repair NTFS (`ntfsfix` only clears a flag).
-1. **Push first** (`git status` clean, `git log origin/main..main` empty), so no commit exists only on this disk.
-2. Close every terminal and agent using `/mnt/database`.
-3. Reboot into Windows. In an Administrator terminal: `chkdsk <drive letter>: /f` (add `/r` to also scan for bad sectors; much slower). If the drive is in use, accept the offer to run it at the next restart, then restart.
-4. Reboot into Linux. Check the Home: `cd /mnt/database/Developing/guildhall && git status && git fsck`.
-5. Delete the old state folder: `rm -rf /mnt/database/Developing/guildhall-state-old-ntfs`. If it still gives I/O errors, run chkdsk again.
+### 4.1 chkdsk: done 2026-11-29 evening (what happened, and what to watch)
+The Master ran chkdsk on the NTFS partition (`/mnt/database`) from Windows and turned Windows Fast Startup off (`powercfg /h off`; with it on, Windows leaves NTFS half-open and Linux writes then damage it).
+- **chkdsk emptied 8 tracked files in the Home** (0 bytes, among them `guild/src/ticket-retry.ts`, which made `guild` skip the `run` and `ticket` commands). `git fsck` was clean, so all were restored from git with `git checkout -- <files>`; their tests and the typecheck passed after.
+- **After any chkdsk or I/O error, check the Home before working:** `git status --short` (any `M` you did not make, or a diff of only deleted lines, means a damaged file: restore it from git) and `guild --help` (no `skipped` lines).
+- **Private files cannot come back from git.** Back them up after changes: `~/guild-backup/<date>/` holds `ABOUT_ME.md`, `.private-words`, `cards/`, the Backlog and `state/` (last copy 2026-11-29 02:30).
+- chkdsk left recovered fragments in `/mnt/database/found.000`; safe to delete.
+- If files go empty again, move the Home to the Linux disk (`mv /mnt/database/Developing/guildhall ~/guildhall`, then update the `guild` alias, agy's default project path and this page).
 
 ### 4.2 Cleanup (Master or agy Chief; Request "Morning 3")
 1. `guild today` shows "Ticket copies: N". Remove copies of Tickets that are done or closed (each under `~/guild-work/state/runs/<ticket>/` or the copies folder `guild today` names).

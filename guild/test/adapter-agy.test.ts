@@ -64,6 +64,8 @@ test("install creates one agy main agent per Role, named after it, with the Role
 });
 
 const HOME_SKILLS = ["create-verification-skill", "maintain-verification-skill", "swarm", "tdd"];
+/** The Home's own skills (not from pstack) are linked under their own name. */
+const OWN_SKILLS = ["guild-tickets"];
 
 test("install points agy at the Home's skills and links them into Claude Code as pstack-<skill>", async () => {
   const r = await runGuild(["adapter", "install", "agy"]);
@@ -73,7 +75,7 @@ test("install points agy at the Home's skills and links them into Claude Code as
   assert.deepEqual(skillsJson, { entries: [{ path: join(HOME_ROOT, "skills") }] });
 
   const claudeSkills = join(r.home, ".claude/skills");
-  assert.deepEqual(readdirSync(claudeSkills).sort(), HOME_SKILLS.map((s) => `pstack-${s}`));
+  assert.deepEqual(readdirSync(claudeSkills).sort(), [...OWN_SKILLS, ...HOME_SKILLS.map((s) => `pstack-${s}`)].sort());
   for (const skill of HOME_SKILLS) {
     assert.equal(readlinkSync(join(claudeSkills, `pstack-${skill}`)), join(HOME_ROOT, "skills", skill));
   }
@@ -123,6 +125,7 @@ test("install writes only the plugin, skills.json and skill links, and no creden
   assert.deepEqual(written, [
     ".claude",
     ".claude/skills",
+    ...OWN_SKILLS.map((s) => `.claude/skills/${s}`),
     ...HOME_SKILLS.map((s) => `.claude/skills/pstack-${s}`),
     ".gemini",
     ".gemini/config",

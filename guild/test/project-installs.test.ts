@@ -183,7 +183,7 @@ test("bad installs or lockfiles values exit 1 naming the key", async () => {
     env: { GUILD_PROJECTS_DIR: projectsDir, GUILD_STATE: stateDir },
   });
   assert.equal(r1.code, 1);
-  assert.match(r1.stderr, /installs/);
+  assert.match(r1.stderr, /bad installs/);
 
   writeFileSync(
     join(projSettingsDir, "myproj.json"),
@@ -197,5 +197,75 @@ test("bad installs or lockfiles values exit 1 naming the key", async () => {
     env: { GUILD_PROJECTS_DIR: projectsDir, GUILD_STATE: stateDir },
   });
   assert.equal(r2.code, 1);
-  assert.match(r2.stderr, /lockfiles/);
+  assert.match(r2.stderr, /bad lockfiles/);
+});
+
+test("non-empty installs with lockfiles missing or empty exits 1 naming lockfiles", async () => {
+  const projectsDir = tempDir("projects-");
+  const stateDir = tempDir("state-");
+  const projDir = join(projectsDir, "myproj");
+  mkdirSync(projDir, { recursive: true });
+  initGitRepo(projDir);
+
+  const projSettingsDir = join(stateDir, "projects");
+  mkdirSync(projSettingsDir, { recursive: true });
+
+  writeFileSync(
+    join(projSettingsDir, "myproj.json"),
+    JSON.stringify({
+      installs: ["node_modules"],
+    }),
+  );
+
+  const r1 = await runGuild(["project", "installs", "myproj"], {
+    env: { GUILD_PROJECTS_DIR: projectsDir, GUILD_STATE: stateDir },
+  });
+  assert.equal(r1.code, 1);
+  assert.match(r1.stderr, /bad lockfiles/);
+
+  writeFileSync(
+    join(projSettingsDir, "myproj.json"),
+    JSON.stringify({
+      installs: ["node_modules"],
+      lockfiles: [],
+    }),
+  );
+
+  const r2 = await runGuild(["project", "installs", "myproj"], {
+    env: { GUILD_PROJECTS_DIR: projectsDir, GUILD_STATE: stateDir },
+  });
+  assert.equal(r2.code, 1);
+  assert.match(r2.stderr, /bad lockfiles/);
+});
+
+test("a lockfile path that is a directory at origin/main exits 1 naming it", async () => {
+  const projectsDir = tempDir("projects-");
+  const stateDir = tempDir("state-");
+  const projDir = join(projectsDir, "myproj");
+  mkdirSync(projDir, { recursive: true });
+  initGitRepo(projDir);
+
+  const subDir = join(projDir, "somedir");
+  mkdirSync(subDir, { recursive: true });
+  writeFileSync(join(subDir, "inner.txt"), "hello");
+  runSync("git", ["add", "."], { cwd: projDir });
+  runSync("git", ["commit", "-m", "add somedir"], { cwd: projDir });
+  runSync("git", ["push", "-u", "origin", "main"], { cwd: projDir });
+
+  const projSettingsDir = join(stateDir, "projects");
+  mkdirSync(projSettingsDir, { recursive: true });
+  writeFileSync(
+    join(projSettingsDir, "myproj.json"),
+    JSON.stringify({
+      installs: ["node_modules"],
+      lockfiles: ["somedir"],
+    }),
+  );
+
+  const r = await runGuild(["project", "installs", "myproj"], {
+    env: { GUILD_PROJECTS_DIR: projectsDir, GUILD_STATE: stateDir },
+  });
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /somedir/);
+  assert.match(r.stderr, /not a file/);
 });

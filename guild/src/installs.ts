@@ -53,11 +53,20 @@ export function isInstallBuilt(project: string, hash: string): boolean {
  * Format hashed: for each lockfile in listed order, its relative path + '\n' + its file content + '\n'.
  */
 export function computeInstallHash(projectDir: string, lockfiles: string[]): { hash: string } | { refused: string } {
+  if (lockfiles.length === 0) return { refused: "bad lockfiles in Project settings: expected at least one file" };
   const trusted = trustedGitDir(projectDir);
   if (trusted === undefined) return { refused: `${projectDir} is not a valid git repository` };
 
   const hasher = createHash("sha256");
   for (const file of lockfiles) {
+    const typeCheck = gitSync(projectDir, trusted, ["cat-file", "-t", `origin/main:${file}`]);
+    if (typeCheck.status !== 0 || typeCheck.stdout.trim() === "") {
+      return { refused: `lockfile '${file}' not found at origin/main in ${projectDir}` };
+    }
+    const objType = typeCheck.stdout.trim();
+    if (objType !== "blob") {
+      return { refused: `lockfile '${file}' at origin/main in ${projectDir} is a ${objType}, not a file` };
+    }
     const r = gitSync(projectDir, trusted, ["cat-file", "-p", `origin/main:${file}`]);
     if (r.status !== 0) {
       return { refused: `lockfile '${file}' not found at origin/main in ${projectDir}` };
@@ -94,8 +103,15 @@ export function projectInstalls(name: string): InstallsResult {
   if (typeof installs === "string") return { refused: installs };
   if (installs.length === 0) return { line: "no installs set" };
 
-  const lockfiles = validateList(settings.lockfiles ?? [], "lockfiles");
+  if (settings.lockfiles === undefined) {
+    return { refused: "bad lockfiles in Project settings: lockfiles missing while installs is set" };
+  }
+
+  const lockfiles = validateList(settings.lockfiles, "lockfiles");
   if (typeof lockfiles === "string") return { refused: lockfiles };
+  if (lockfiles.length === 0) {
+    return { refused: "bad lockfiles in Project settings: lockfiles is empty while installs is set" };
+  }
 
   const projectDir = join(projectsDir(), name);
   const hashResult = computeInstallHash(projectDir, lockfiles);

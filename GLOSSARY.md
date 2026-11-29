@@ -96,6 +96,18 @@ _Avoid_: attempt log, step record
 The setup a new Ticket's copy gets before its Worker starts, and the red-on-base checkout before its Seam tests: the Project's own `./setup` at its root, run inside the Box (ADR 0008); with none, the private setup command in `state/projects` (the fallback); with neither, nothing. A failing or hung setup Blocks the Ticket. The Gate runs it again in the Ticket's copy, after clearing the installed files the base's `.gitignore` files ignore and the package cache, before the lint check and before each `./verify` run.
 _Avoid_: setup command (that is the private fallback), install step
 
+**Install store**:
+The shared read-only folders a Project's `./setup` makes, built once per Install hash under the state folder (`$GUILD_STATE/installs/<project>/<hash>/`) and bound read-only into Worker and Gate Boxes.
+_Avoid_: package cache, dependency cache
+
+**Install hash**:
+The 16-hex sha256 hash of a Project's lockfiles at `origin/main` (in listed order, each prefixed with its path) that identifies its shared Install store.
+_Avoid_: build hash, lockfile hash
+
+**Lockfiles**:
+The Project setting (`lockfiles: [...]` in `state/projects/<project>.json`) naming the files whose contents at `origin/main` decide the Project's Install hash.
+_Avoid_: package locks, dependency files
+
 **Turn budget**:
 How many tool calls one Worker may make in an Attempt: a warning at the soft limit, and at the hard stop every further call is refused and the Ticket is Blocked as too big, to be split into smaller Tickets.
 _Avoid_: step limit, quota

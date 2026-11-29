@@ -54,3 +54,47 @@ export const MAX_WELCOME_ANSWERS = 6;
 
 /** Match window for terminal screen checking: 64 KB. */
 export const MATCH_WINDOW = 64 * 1024;
+
+/** A line that is only a spinner: a braille or ◐◓◑◒ glyph with an optional short status (`⣯  Running command... 1s`), or a bare ASCII spinner glyph (| / - \). */
+const SPINNER_LINE = /^(?:[\u2800-\u28FF◐◓◑◒](?:\s+(?:[A-Za-z.…()]+|\d+s)){0,4}|[|/\\-])\s*$/;
+
+/** A footer line agy shows under its input box (`esc to cancel`, `? for shortcuts`). */
+const FOOTER_LINE = /esc to cancel|\? for shortcuts/;
+
+/** Whether a stripped screen line is a spinner redraw: after trimming, only a spinner glyph with an optional short status. Never a `● Running` line or GUILD-DONE. */
+export function isSpinnerLine(line: string): boolean {
+  const t = line.trim();
+  if (t.length === 0 || t.length > 80 || /● Running|GUILD-DONE/.test(t)) return false;
+  return SPINNER_LINE.test(t);
+}
+
+/** The lines with spinner-only lines dropped and each run of identical consecutive lines collapsed to one. Footers are kept unless `footers` is false. */
+export function cleanScreenLines(lines: string[], footers = true): string[] {
+  const kept: string[] = [];
+  for (const line of lines) {
+    if (isSpinnerLine(line)) continue;
+    if (!footers && FOOTER_LINE.test(line)) continue;
+    if (kept.length > 0 && kept[kept.length - 1] === line) continue;
+    kept.push(line);
+  }
+  return kept;
+}
+
+/**
+ * The Worker's final message from the stripped screen after GUILD-DONE was seen: the lines after the prompt echo (the last line
+ * holding GUILD-DONE inside other text, since the prompt names it) up to the final line that is GUILD-DONE alone. Footers and
+ * spinner lines are dropped. Delivery reads its PR summary and FOUND section from this text (worker.log).
+ */
+export function finalMessage(stripped: string): string {
+  const lines = stripped.split(/\r?\n/);
+  let end = lines.length;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (/^\s*GUILD-DONE\s*$/.test(lines[i])) {
+      end = i;
+      break;
+    }
+  }
+  let start = 0;
+  for (let i = 0; i < end; i++) if (lines[i].includes("GUILD-DONE")) start = i + 1;
+  return cleanScreenLines(lines.slice(start, end), false).join("\n").trim();
+}

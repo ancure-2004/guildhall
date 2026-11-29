@@ -232,3 +232,15 @@ export function releaseVerifierLock(lock: VerifierLock): void {
   const held = readVerifierLock();
   if (held?.pid === lock.pid && held.ticket === lock.ticket) rmSync(lockFile(), { force: true });
 }
+
+/** Move every attempt-<n> folder of `ticket` into a new previous-<timestamp> folder under it, for `guild ticket retry` (the old Evidence stays; a stale cloud-stop.txt is not read as the new try's); returns that folder, or undefined when there was none. */
+export function moveAttemptsAside(ticket: string, now: Date = new Date()): string | undefined {
+  const runDir = join(stateDir(), "runs", ticket);
+  if (!existsSync(runDir)) return undefined;
+  const attempts = readdirSync(runDir).filter((n) => /^attempt-\d+$/.test(n));
+  if (attempts.length === 0) return undefined;
+  const dest = join(runDir, `previous-${now.toISOString().replace(/[:.]/g, "-")}`);
+  mkdirSync(dest, { recursive: true });
+  for (const name of attempts) renameSync(join(runDir, name), join(dest, name));
+  return dest;
+}

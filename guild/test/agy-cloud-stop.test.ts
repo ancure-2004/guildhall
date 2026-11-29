@@ -101,3 +101,34 @@ test("screen.txt contains at most the last 200 lines of stripped screen output",
   assert.ok(!content.includes("output-line-1\n"), "earliest line was trimmed");
   assert.ok(content.includes("output-line-250"), "latest line is kept");
 });
+
+test("screen.txt keeps the real lines, drops spinner-only redraws, and collapses repeated lines", () => {
+  const f = fixture({
+    extra: { GUILD_CLOUD_LIMIT_MS: "400" },
+    customAgyBody: `
+      node -e '
+        const spin = ["⣯", "⣷", "◐", "⠋"];
+        for (let i = 0; i < 20; i++) {
+          process.stdout.write(spin[i % spin.length] + "  Running command... " + i + "s\\n");
+        }
+        process.stdout.write("|\\n");
+        process.stdout.write("● Running (git status --short) (ctrl+o to expand)\\n");
+        process.stdout.write("⣾ Thinking\\n");
+        process.stdout.write("same line\\nsame line\\nsame line\\n");
+        process.stdout.write("- a real bullet\\n");
+        process.stdout.write("esc to cancel  remote · herald\\n");
+        setInterval(() => {}, 1000);
+      '
+    `,
+  });
+  const r = runCloudWorker(f);
+  assert.equal(r.status, 3, r.stderr);
+  const lines = readFileSync(join(f.attemptDir, "screen.txt"), "utf8").split("\n");
+  assert.ok(lines.includes("● Running (git status --short) (ctrl+o to expand)"), "a Running line is kept");
+  assert.ok(lines.includes("- a real bullet"), "a bullet with words is kept");
+  assert.ok(lines.includes("esc to cancel  remote · herald"), "footer text is kept");
+  assert.equal(lines.filter((l) => l === "same line").length, 1, "a run of identical lines is collapsed to one");
+  const spinnerOnly = lines.filter((l) => /^[\u2800-\u28FF◐◓◑◒]/.test(l.trim()) || /^[|/\\-]$/.test(l.trim()));
+  console.error("DBG", JSON.stringify(lines), JSON.stringify(spinnerOnly));
+  assert.deepEqual(spinnerOnly, [], "no spinner-only lines are left");
+});

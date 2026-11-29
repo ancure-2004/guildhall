@@ -91,3 +91,24 @@ test("missing badge exits 1 with one line on stderr", () => {
   assert.equal(r.status, 1, r.stderr);
   assert.ok(r.stderr.includes("GUILD_ROLE is not set"), r.stderr);
 });
+
+test("after GUILD-DONE the Worker's final message is written to worker.log in the records folder, so delivery reads its PR summary", () => {
+  const f = fixture({
+    customAgyBody: `
+      node -e '
+        const { execSync } = require("node:child_process");
+        process.stdout.write("prompt: then the line GUILD-DONE.\\n");
+        execSync("git -C " + process.env.GUILD_PROJECT_DIR + " push origin HEAD:refs/heads/guild/H-02", { stdio: "ignore" });
+        process.stdout.write("## PR summary\\nAdds the cloud records.\\n\\n## FOUND (not fixed)\\n- none\\n\\nGUILD-DONE\\n");
+        setTimeout(() => {}, 10000);
+      '
+    `,
+  });
+  const r = runCloudWorker(f);
+  assert.equal(r.status, 0, r.stderr);
+  const logPath = join(f.attemptDir, "worker.log");
+  assert.ok(existsSync(logPath), "worker.log was written");
+  const log = readFileSync(logPath, "utf8");
+  assert.match(log, /## PR summary\nAdds the cloud records\./, "worker.log holds the PR summary section");
+  assert.doesNotMatch(log, /GUILD-DONE/, "the GUILD-DONE line itself is not part of the message");
+});

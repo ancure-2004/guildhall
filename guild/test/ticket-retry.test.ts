@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runGuild, test } from "./harness.ts";
 import { queue, setup, tasksAxi, type Run } from "./runner-setup.ts";
@@ -148,4 +148,25 @@ test("guild --help lists ticket retry", async () => {
   const r = await runGuild(["--help"]);
   assert.equal(r.code, 0);
   assert.match(r.stdout, /ticket retry <id>/);
+});
+
+test("ticket retry moves the old Attempt folders aside, so a stale cloud-stop.txt is not read as the new try's", async () => {
+  const t = setup();
+  await queue(t, "H-02");
+  tasksAxi(t.env.GUILD_BACKLOG, "hold", "H-02", "--kind", "captain", "--reason", "blocked");
+
+  const attempt1 = join(t.state, "runs", "H-02", "attempt-1");
+  mkdirSync(attempt1, { recursive: true });
+  writeFileSync(join(attempt1, "cloud-stop.txt"), "time limit 20 min reached\n");
+  writeFileSync(join(attempt1, "worker.log"), "old log\n");
+
+  const r = await runGuild(["ticket", "retry", "H-02"], { env: t.env });
+  assert.equal(r.code, 0, r.stderr);
+
+  assert.equal(existsSync(join(attempt1, "cloud-stop.txt")), false, "the old attempt's cloud-stop.txt is no longer at its old path");
+  assert.equal(existsSync(join(attempt1, "worker.log")), false, "the old attempt folder is moved aside");
+  const runDir = join(t.state, "runs", "H-02");
+  const previous = readdirSync(runDir).filter((n) => n.startsWith("previous-"));
+  assert.equal(previous.length, 1, "one previous-<timestamp> folder holds the old attempt");
+  assert.equal(readFileSync(join(runDir, previous[0], "attempt-1", "cloud-stop.txt"), "utf8"), "time limit 20 min reached\n", "the old records are kept as Evidence");
 });

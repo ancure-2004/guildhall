@@ -3,17 +3,18 @@
  * cloud-progress.json and cloud-done.json in the Attempt's folder GUILD_RECORDS. This module is
  * the one writer of those files (eslint.config.js FILE_OWNERS).
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CloudProgress } from "./cloud-checks.ts";
+import { cleanScreenLines } from "./cloud-screen.ts";
 
 /** How many lines of stripped terminal output to keep in screen.txt: 200 lines. */
 export const SCREEN_LINES = 200;
 
-/** Write the last 200 lines of stripped screen output to screen.txt in recordsDir. */
+/** Write the last 200 lines of stripped screen output to screen.txt in recordsDir, without spinner redraws (cleanScreenLines). */
 export function writeScreenRecord(recordsDir: string, strippedScreen: string): void {
   mkdirSync(recordsDir, { recursive: true });
-  const lines = strippedScreen.split("\n");
+  const lines = cleanScreenLines(strippedScreen.split(/\r?\n/));
   const tail = lines.length > SCREEN_LINES ? lines.slice(-SCREEN_LINES) : lines;
   writeFileSync(join(recordsDir, "screen.txt"), tail.join("\n"));
 }
@@ -28,6 +29,14 @@ export function writeStopRecord(recordsDir: string, reason: string): void {
 export function writeProgressRecord(recordsDir: string, progress: CloudProgress): void {
   mkdirSync(recordsDir, { recursive: true });
   writeFileSync(join(recordsDir, "cloud-progress.json"), JSON.stringify(progress, null, 2) + "\n");
+}
+
+/** Append the Worker's final message to worker.log in recordsDir, where delivery reads its PR summary. Appends (O_APPEND), so it never
+ * truncates what the Runner wrote to the log; the Adapter calls it only on the success path, when it writes nothing else to the log. */
+export function writeFinalMessage(recordsDir: string, message: string): void {
+  if (message.trim() === "") return;
+  mkdirSync(recordsDir, { recursive: true });
+  appendFileSync(join(recordsDir, "worker.log"), `${message}\n`);
 }
 
 /** Record written when a Cloud Worker finishes and its branch is confirmed on origin. */

@@ -21,8 +21,8 @@ import { ConsentOptOut } from "./cloud-consent.ts";
 import { originUrl, remoteBranchCommit, remoteHeads, repoOfOrigin } from "./cloud-origin.ts";
 import { buildPrompt } from "./cloud-prompt.ts";
 import { cancelThenStop } from "./cloud-stop.ts";
-import { writeDoneRecord, writeProgressRecord, writeScreenRecord, writeStopRecord } from "./cloud-records.ts";
-import { COLOR_QUERY_REGEX, commandLines, lastNonEmptyLines, MATCH_WINDOW, MAX_WELCOME_ANSWERS, stripAnsi, waitingForInput, welcomePages } from "./cloud-screen.ts";
+import { writeDoneRecord, writeFinalMessage, writeProgressRecord, writeScreenRecord, writeStopRecord } from "./cloud-records.ts";
+import { COLOR_QUERY_REGEX, commandLines, finalMessage, lastNonEmptyLines, MATCH_WINDOW, MAX_WELCOME_ANSWERS, stripAnsi, waitingForInput, welcomePages } from "./cloud-screen.ts";
 import { LOGIN_MISSING_EXIT, loginLine, tokenProblem } from "./login.ts";
 
 /** The value of a badge the Runner sets, or undefined when missing. */
@@ -266,11 +266,11 @@ async function main(): Promise<number> {
     clearAllTimers();
 
     writeScreenRecord(records ?? "", stripAnsi(rawOutput));
-
     if (finished && finishedCommit !== undefined) {
       progress = afterPoll(progress, finishedCommit);
       writeProgressRecord(records ?? "", progress);
       writeDoneRecord(records ?? "", { branch: `guild/${ticket}`, commit: finishedCommit });
+      writeFinalMessage(records ?? "", finalMessage(stripAnsi(rawOutput)));
       return 0;
     }
 

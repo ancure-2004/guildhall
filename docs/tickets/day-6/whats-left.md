@@ -128,7 +128,7 @@ Each is a Request in the Backlog. Grill with the agy Chief, save a spec with `to
 3. **Playbook gaps** (Request rq-for-both-local-and-cloud-workers-the-fea-1a): `feature` and `bug-fix` Playbooks say "run typecheck and single test files as you go", and every Playbook names the tdd skill. Small; Playbooks are the Chief's files.
 4. **Reviewer Playbook and Playbooks in each Project** (Request rq-the-reviewer-step-create-a-reviewer-play-09). Recommendation from the Claude Chief, to grill: the Reviewer sends back only must-fix kinds (a bug this change adds, a security hole, an unmet criterion or Seam, a broken `CODING_STANDARDS.md` rule); everything else goes in the PR body or a FOUND Request; one fix round only, and the second review checks only the must-fix list. Playbooks copied by a `guild` command into each Project (for example `.guild/playbooks/`), denied by the Role and refused by the Gate if changed. Soft engineering advice as linked documents, not pasted into every prompt, to save quota.
 5. **Cloud Worker Attempt 2 in the same chat** (Request rq-attempt-2-for-a-cloud-worker-in-the-same-61).
-6. **Day 6 retro** (Request "Morning 5"), then the **Day 7 decision** from the spec's build order: retire firstmate or not.
+6. **Day 6 retro** (Request "Morning 5"), the Day 7 decision is made: firstmate was retired and deleted on 2026-11-29 (its projects moved to `/mnt/database/Developing/projects`; the Home's `projects/herald-agent` link points there).
 7. **Shorter Ticket ids** (discussed, not decided): word ids like `cloud-checkpoints.3` instead of letter codes. Issue and PR titles already use the plain heading (2026-11-29), so this only changes file names, branches and the board.
 
 ---

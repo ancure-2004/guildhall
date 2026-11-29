@@ -30,6 +30,14 @@ function findSection(map: Map<string, string>, name: string): string | undefined
   return undefined;
 }
 
+/** The Issue and PR title: the heading with its leading `<id>: ` dropped when the id is the Ticket's own, first letter capitalised. */
+export function plainTitle(heading: string, id: string): string {
+  const one = heading.replace(/\s+/g, " ").trim();
+  const m = one.match(/^([A-Za-z0-9][\w.-]*):\s+(.*)$/);
+  const rest = m !== null && m[1] === id ? m[2] : one;
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
 /** Format the Files section from the Role's allowed and denied files in roles/<role>.json. */
 function filesContent(roleName: string): string {
   const role = loadRole(roleName);
@@ -45,6 +53,8 @@ function filesContent(roleName: string): string {
 export function issueFor(ticketFile: string): { title: string; body: string } {
   const header = readTicket(ticketFile);
   if (typeof header === "string") throw new Error(header);
+  const id = basename(ticketFile, ".md");
+  const withId = (body: string): string => [`Ticket: ${id}`, body].filter((p) => p !== "").join("\n\n");
 
   const text = readFileSync(ticketFile, "utf8");
   const lines = text.split("\n").map((l) => l.replace(/\r$/, ""));
@@ -77,13 +87,12 @@ export function issueFor(ticketFile: string): { title: string; body: string } {
   const hasAnySection = TEMPLATE_SECTIONS.some((s) => findSection(sections, s) !== undefined);
   if (!hasAnySection) {
     return {
-      title: header.title,
-      body: bodyLines.join("\n").trim(),
+      title: plainTitle(header.title, id),
+      body: withId(bodyLines.join("\n").trim()),
     };
   }
 
   const out: string[] = [];
-  const id = basename(ticketFile, ".md");
 
   const whatToBuild = findSection(sections, "What to build");
   if (whatToBuild) out.push(`## What to build\n${whatToBuild}`);
@@ -110,8 +119,8 @@ export function issueFor(ticketFile: string): { title: string; body: string } {
   out.push(`---\nDoor: ${header.door} · Ticket ${id} · push only \`guild/${id}\` · end with \`GUILD-DONE\``);
 
   return {
-    title: header.title,
-    body: out.join("\n\n"),
+    title: plainTitle(header.title, id),
+    body: withId(out.join("\n\n")),
   };
 }
 

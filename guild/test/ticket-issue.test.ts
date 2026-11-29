@@ -48,8 +48,9 @@ test("a Ticket for a Project with an origin gets its Issue: the printed text, th
   assert.equal(creates.length, 1);
   const argv = creates[0].argv;
   assert.match(argv[argv.indexOf("--repo") + 1] ?? "", /^[\w.-]+\/guild-origin-[\w-]+$/);
-  assert.equal(argv[argv.indexOf("--title") + 1], "H-02: Add a constant");
-  assert.equal(`H-02: Add a constant\n\n${creates[0].stdin}`, printed.stdout.replace(/\n$/, ""), "the Issue body is the text guild ticket issue prints");
+  assert.equal(argv[argv.indexOf("--title") + 1], "Add a constant");
+  assert.match(creates[0].stdin, /^Ticket: H-02\n\n/, "the body opens with the Ticket id");
+  assert.equal(`Add a constant\n\n${creates[0].stdin}`, printed.stdout.replace(/\n$/, ""), "the Issue body is the text guild ticket issue prints");
   assert.equal((JSON.parse(readFileSync(join(t.state, "runs", "H-02", "issue.json"), "utf8")) as { number: number }).number, 7);
   assert.match((await today(t.env, "herald")).section, /H-02 #7/);
   assert.equal(ghCalls(log).length, 0, "the shared delivery helper leaves the Issue call out");

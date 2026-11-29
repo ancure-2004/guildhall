@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "./harness.ts";
-import { prCreates, withDelivery } from "./delivery-setup.ts";
+import { flagValue, prCreates, withDelivery } from "./delivery-setup.ts";
 import { passingChange, queue, runner, setup, workerChanges } from "./runner-setup.ts";
 
 test("a delivered Ticket with an Issue opens a PR whose body closes it", async () => {
@@ -29,4 +29,5 @@ test("a delivered Ticket without an Issue opens a PR that closes nothing", async
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
   assert.doesNotMatch(prCreates(log)[0]?.bodyFile ?? "", /Closes #/);
+  assert.equal(flagValue(prCreates(log)[0], "--title"), "Add a constant", "no Issue number in the PR title");
 });

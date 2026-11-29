@@ -39,7 +39,7 @@ function writeTicket(state: string, folder: string, name: string, header: string
 test("guild ticket issue formats body following template in order, omitting missing sections", async () => {
   const { state, env } = setup();
   const content = [
-    "# H-02: Add lead form",
+    "# H-02-add-lead: Add lead form",
     "",
     "## Seams",
     "- `pytest tests/test_lead.py`: catches missing lead",
@@ -63,8 +63,10 @@ test("guild ticket issue formats body following template in order, omitting miss
   assert.equal(r.code, 0, r.stderr);
 
   const lines = r.stdout.split("\n");
-  assert.equal(lines[0], "H-02: Add lead form");
+  assert.equal(lines[0], "Add lead form", "the id is stripped from the Issue title and the first letter capitalised");
   assert.equal(lines[1], "");
+  assert.equal(lines[2], "Ticket: H-02-add-lead", "the Ticket id is the first body line");
+  assert.equal(lines[3], "");
 
   const body = lines.slice(2).join("\n");
 
@@ -106,7 +108,7 @@ test("an older Ticket with an empty body outputs the title and empty body", asyn
   const file = writeTicket(state, "herald", "H-01.md", VALID_HEADER, "# H-01: Bare ticket\n");
   const r = await runGuild(["ticket", "issue", file], { env });
   assert.equal(r.code, 0, r.stderr);
-  assert.equal(r.stdout, "H-01: Bare ticket\n\n\n");
+  assert.equal(r.stdout, "Bare ticket\n\nTicket: H-01\n");
 });
 
 test("an older Ticket without template sections keeps whole text after front matter as body", async () => {
@@ -114,7 +116,23 @@ test("an older Ticket without template sections keeps whole text after front mat
   const file = writeTicket(state, "herald", "H-03.md", VALID_HEADER, "# H-03: Freeform ticket\n\nSome freeform description text.\n");
   const r = await runGuild(["ticket", "issue", file], { env });
   assert.equal(r.code, 0, r.stderr);
-  assert.equal(r.stdout, "H-03: Freeform ticket\n\nSome freeform description text.\n");
+  assert.equal(r.stdout, "Freeform ticket\n\nTicket: H-03\n\nSome freeform description text.\n");
+});
+
+test("the Issue title keeps a heading without the id as is, capitalising its first letter; a prefix that is not the file id stays", async () => {
+  const { state, env } = setup();
+  const c = "## What to build\nTask.\n";
+  const cut = writeTicket(state, "herald", "C3.5.md", VALID_HEADER, "# C3.5: stop a Cloud Worker that loops\n\n" + c);
+  const r1 = await runGuild(["ticket", "issue", cut], { env });
+  assert.equal(r1.code, 0, r1.stderr);
+  assert.equal(r1.stdout.split("\n")[0], "Stop a Cloud Worker that loops");
+  assert.equal(r1.stdout.split("\n")[2], "Ticket: C3.5");
+  const lower = writeTicket(state, "herald", "H-07.md", VALID_HEADER, "# lowercase start\n\n" + c);
+  const r2 = await runGuild(["ticket", "issue", lower], { env });
+  assert.equal(r2.stdout.split("\n")[0], "Lowercase start");
+  const other = writeTicket(state, "herald", "H-10.md", VALID_HEADER, "# H-09: other id\n\n" + c);
+  const r3 = await runGuild(["ticket", "issue", other], { env });
+  assert.equal(r3.stdout.split("\n")[0], "H-09: other id");
 });
 
 test("a private word in the title or body is refused with exit 1 and stderr message", async () => {

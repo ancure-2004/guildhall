@@ -64,7 +64,7 @@ test("a Ticket edited after add: one gh issue edit with the new title and body, 
   const argv = edits[0].argv;
   assert.equal(argv[2], "7");
   assert.match(argv[argv.indexOf("--repo") + 1] ?? "", /^[\w.-]+\/guild-origin-[\w-]+$/);
-  assert.equal(argv[argv.indexOf("--title") + 1], "H-02: Add two constants");
+  assert.equal(argv[argv.indexOf("--title") + 1], "Add two constants");
   assert.equal(argv[argv.indexOf("--body-file") + 1], "-");
   assert.match(edits[0].stdin, /free text/);
   assert.ok((edits[0].at ?? Infinity) < workerStart(t), "the Issue is rewritten before the Worker starts");

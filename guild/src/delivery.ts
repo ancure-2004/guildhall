@@ -18,6 +18,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { changesBetween, copyChanges, type CopyChanges } from "./copy-changes.ts";
 import { githubActions, prBody } from "./delivery-body.ts";
+import { plainTitle } from "./issue-body.ts";
 import { bundleTip, cloudTipCheck, commitObjects, dropTip, entriesBetween, fetchBundle, originUrl, pushTip } from "./delivery-git.ts";
 import { bytesHits, scanHistory, textHits, tipProblem, type Privacy } from "./delivery-scan.ts";
 import { deliverySettings, EVIDENCE_REPO_HELP, MAX_SHOTS, recordUploads, shotTarget, uploadShot, type Shot } from "./delivery-evidence.ts";
@@ -90,8 +91,14 @@ function whatOf(ticketFile: string): string {
   return three.charAt(0).toUpperCase() + three.slice(1);
 }
 
-/** The PR title: the Ticket's id and its heading (the heading is not prefixed again when it starts with the id). */
-function titleOf(ticket: string, heading: string): string {
+/** The PR title: the Ticket's plain heading (no id), then the Issue number when the Ticket has an Issue, capped at 200 characters. */
+function titleOf(ticket: string, heading: string, issue: number | undefined): string {
+  const plain = plainTitle(heading, ticket);
+  return (issue === undefined ? plain : `${plain} (#${issue})`).slice(0, 200);
+}
+
+/** The Ticket's id and heading, as the PR body's Summary names it (the heading is not prefixed again when it starts with the id). */
+function summaryTitleOf(ticket: string, heading: string): string {
   const one = heading.replace(/\s+/g, " ").trim();
   return (one.startsWith(ticket) ? one : `${ticket}: ${one}`).slice(0, 200);
 }
@@ -179,7 +186,8 @@ export async function deliver(input: DeliveryInput): Promise<Delivery> {
     const last = input.review.rounds[input.review.rounds.length - 1];
     const danger = last?.mergeDanger;
     const criteria = criteriaOf(input.ticketFile);
-    const title = titleOf(ticket, input.header.title);
+    const title = titleOf(ticket, input.header.title, issueNumber(ticket));
+    const summaryTitle = summaryTitleOf(ticket, input.header.title);
     hits.push(...placesIn(privacy, [
       ["the Builder's PR summary", input.review.prSummary],
       ["the Reviewer's Merge Danger", [danger?.blastRadius, danger?.couldBreak, danger?.safeBecause].join("\n")],
@@ -187,7 +195,7 @@ export async function deliver(input: DeliveryInput): Promise<Delivery> {
       ["the PR title", title],
     ]));
     const body = prBody({
-      ticket, attempt: input.attempt, about: { title, what: whatOf(input.ticketFile) }, prSummary: input.review.prSummary, redOnBase: input.header.redOnBase, seamTests: input.header.seamTests, verifierExit: input.verifierExit,
+      ticket, attempt: input.attempt, about: { title: summaryTitle, what: whatOf(input.ticketFile) }, prSummary: input.review.prSummary, redOnBase: input.header.redOnBase, seamTests: input.header.seamTests, verifierExit: input.verifierExit,
       screenshots: listed.map((s) => ({ name: s.name, url: s.url })), moreScreenshots: shots.length - listed.length, screenshotsOn: input.header.visual, pairs,
       door: input.review.door, mergeDanger: danger, criteria: criteria.slice(0, MAX_CRITERIA), moreCriteria: Math.max(0, criteria.length - MAX_CRITERIA),
       suggestions: last?.suggestions ?? [], strip: [input.copy, input.projectDir], issue: issueNumber(ticket),

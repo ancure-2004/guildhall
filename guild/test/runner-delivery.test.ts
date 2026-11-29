@@ -26,7 +26,7 @@ test("a reviewed Ticket's branch is pushed and one PR is opened with gh against 
   assert.equal(flagValue(call, "--base"), "main");
   assert.equal(flagValue(call, "--head"), "guild/H-02");
   assert.match(flagValue(call, "--repo") ?? "", /^[\w.-]+\/guild-origin-[\w-]+$/);
-  assert.equal(flagValue(call, "--title"), "H-02: Add a constant");
+  assert.equal(flagValue(call, "--title"), "Add a constant (#7)", "the PR title is the plain heading and the Issue number");
   assert.ok(flagValue(call, "--body-file"));
   const out = outcomes(t)[0];
   assert.equal(out.state, "ready");

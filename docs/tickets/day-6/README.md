@@ -82,4 +82,4 @@ Done the night before: guildhall PR #4 (this plan) and herald PR #21 (the pre-co
 
 ## End of 2026-11-29
 
-Handover to the agy Chief: `handover.md`. Everything still open, step by step: `whats-left.md`. Idea B (Parent Ticket IB, Issues #29 to #34) is built and switched on for herald; its real proof run is `whats-left.md` section 1.
+Handover to the agy Chief: `handover.md`. Everything still open, step by step: `whats-left.md`. Idea B (Parent Ticket IB, Issues #29 to #34) is built, switched on for herald and proven on a real run (H-23); see `whats-left.md` section 1.

@@ -8,7 +8,7 @@ The Backlog stays the Home's memory: `guild today` lists every Request and Ticke
 
 ## 0. Where things stand (end of 2026-11-29)
 
-- **Idea B is built, reviewed, pushed and switched on for herald**, but has not run for real yet. Its Tickets and Issues (IB, IB.1 to IB.5, #29 to #34) are closed.
+- **Idea B is built, switched on for herald and proven on a real run** (H-23 to herald PR #32). Its Tickets and Issues (IB, IB.1 to IB.5, #29 to #34) are closed.
 - **Bug found and fixed on the way:** the Worker's Adapter used to look for the install settings in the Worker's private state folder, found none and bound nothing, so a Worker could write into the shared `node_modules`. Now the Runner computes the binds once and passes them as `GUILD_INSTALL_BINDS` (5693f1e); the IB.4 test asserts the write is refused.
 - **Where state lives:** everything the Runner keeps is in `~/guild-work/state` (ext4): Ticket files, Project settings, runs, the agy login, the install store. `~/.bashrc` sets `GUILD_STATE` and `GUILD_PROJECTS_DIR`; a terminal opened before that needs `source ~/.bashrc`. From the Home you see it through the link `guild-work/` (gitignored).
 - **Never make the Home's `state` a link.** The Box hides the Home's `state/` from Workers with an empty folder; a link there broke that on 2026-11-29. `state/` in the Home is a plain, empty folder.
@@ -17,12 +17,17 @@ The Backlog stays the Home's memory: `guild today` lists every Request and Ticke
 
 ---
 
-## 1. Idea B: the real proof run
+## 1. Idea B: proven on a real run (2026-11-29)
 
 What idea B does: `docs/built.md`, paragraph "Built (idea B)". Facts behind it: `adapters/agy/FACTS.md` `[IB]`.
 
-### 1.1 What is switched on (done 2026-11-29)
-`~/guild-work/state/projects/herald-agent.json`:
+### 1.1 The proof (done)
+The Master ran two herald Tickets through `guild run` (H-23, H-24, `where: local`):
+- **The store was built once** (herald: 848 MB) and reused; no Worker ran `./setup`.
+- **First try:** both Blocked in 90 seconds, for two reasons: the Tickets said `model: flash` (agy knows no such model, so each Worker died at once), and an IB.4 bug hid the venv at its build path (every Seam test exit 127). Both fixed (d49ca41, with `guild/test/runner-installs-venv.test.ts`); a Request asks `guild ticket add` to refuse unknown models.
+- **Second try:** H-23 passed Gate and Reviewer in one Attempt (62 turns, about 8 minutes) and opened herald PR #32. H-24 passed the Gate but the Reviewer asked for changes on its last Attempt (section 1.5).
+
+Settings in use, `~/guild-work/state/projects/herald-agent.json`:
 ```json
 {
   "cloudProject": "herald-agent",
@@ -30,24 +35,12 @@ What idea B does: `docs/built.md`, paragraph "Built (idea B)". Facts behind it: 
   "lockfiles": ["setup", "backend/pyproject.toml", ".python-version", "frontend/package.json", "frontend/package-lock.json", "verifier/package.json", "verifier/package-lock.json"]
 }
 ```
-`setup` is in `lockfiles` on purpose: a change to the setup script changes the installs, so it must change the hash. `backend/requirements.txt` is left out: it no longer exists on herald's main. If herald adds a dependency file, add it here.
+`setup` is in `lockfiles` on purpose: a change to the setup script changes the installs. If herald adds a dependency file, add it here. `guild project installs herald-agent` prints `<hash> built` or `missing`.
 
-Check it any time: `npm exec guild -- project installs herald-agent` prints `<hash> missing` before the first run, `<hash> built` after.
-
-### 1.2 Run the proof (agy Chief, the Master watches)
-Only local Tickets use the store; Cloud Workers install in the cloud as before.
-1. **Nothing else running:** no push, no test run, no other `guild run` (`pgrep -f '^node .*--test'` empty; `guild today` says `Runner: not running`).
-2. **Fresh herald copy:** `git -C ~/guild-work/projects/herald-agent pull --ff-only`.
-3. **Pick two small herald Requests** from `guild today` (for example the `.ruff_cache` gitignore one and a deprecation-warning one). Write each as a Worker Ticket with `skills/guild-tickets`, `where: local`, in `~/guild-work/state/tickets/herald-agent/`. Two, so the second shows the store being reused.
-4. **Note the time**, then `npm exec guild -- ticket add <file>` for both, then `npm exec guild -- run`. Watch with `guild board` in another pane; `guild peek <ticket>` shows a Worker's log.
-5. **First Ticket, check:**
-   - `npm exec guild -- project installs herald-agent` now says `built`;
-   - `ls ~/guild-work/state/installs/herald-agent/` shows `<hash>/` (with `.complete` and `build-path`) and `build-<hash>/`, and no `<hash>.building` or `<hash>.lock` left over;
-   - `du -sh ~/guild-work/state/installs/herald-agent/<hash>` (expect a few hundred MB).
-6. **Second Ticket, check:** its run log (`state/runs/<ticket>/attempt-1/`, and the `guild run` output) shows **no `./setup`** and **no Gate reinstall**, and `./verify` still runs.
-7. **Both:** the Gate passed or failed for the Ticket's own reason (a Seam, `./verify`, the Reviewer), never an install error (`ModuleNotFoundError`, `command not found`, or `Read-only file system` from a tool you did not expect).
-8. **Write the result** as a new bullet in FACTS `[IB]`: date, the two Ticket ids, time per Ticket compared with a Day 6 herald run (Day 6: about 2 min 15 s for setup plus verify alone), store size, anything surprising. Then remove "not yet proven on a real run" from `docs/built.md` and the stub line in `AGENTS.md`.
-9. **After merging the PRs:** `npm exec guild -- project installs herald-agent --prune` keeps the store tidy.
+### 1.2 Still to do
+1. Merge herald PR #32 (H-23) after reading it; `guild today` then marks it Landed.
+2. H-24: section 1.5.
+3. After merges: `guild project installs herald-agent --prune`.
 
 ### 1.3 If the real run goes wrong
 1. **Switch idea B off for herald:** edit `~/guild-work/state/projects/herald-agent.json` back to `{"cloudProject": "herald-agent"}` (keep `cloudProject`; remove only `installs` and `lockfiles`). Herald runs then work exactly as before idea B.
@@ -62,6 +55,27 @@ Only local Tickets use the store; Cloud Workers install in the cloud as before.
 
 ### 1.4 Later fix found during IB.4 (agy Chief)
 `guild/src/installs.ts` hard-codes herald's `backend` folder for `PYTHONPATH` and the build-path bind. The Home should not know a Project's layout: add a Project setting (for example `pythonPaths`) and use it. A small Worker Ticket with `skills/guild-tickets`.
+
+### 1.5 When the Reviewer asks for changes on the last Attempt (H-24, 2026-11-29)
+The Gate passed but the Reviewer's must-fix list came on Attempt 3 of 3, so the Ticket is Blocked with `the Reviewer asks for changes and no Attempt left to make them`.
+
+**Where the Reviewer's list is kept:**
+- `~/guild-work/state/runs/<ticket>/review.json`: every round's `mustFix` list, the attempt it came on, and the PR summary;
+- `~/guild-work/state/runs/<ticket>/review-<n>/`: what the Reviewer saw (`diff.patch`) and said (`worker.log`);
+- `~/guild-work/state/outcomes.jsonl`: the Blocked line with the list in `reason`;
+- `guild board` and `guild today`: the Blocked line, cut short;
+- the Worker's work: still in its copy, `~/guild-work/projects/<project>--<ticket>/` (its commits), until `guild ticket retry` or `guild ticket close` deletes it.
+It is **not** written to the GitHub Issue.
+
+**What to do (the Chief, with the Master):**
+1. Read the list: `python3 -c "import json;[print('-',m) for m in json.load(open('$HOME/guild-work/state/runs/<ticket>/review.json'))['rounds'][-1]['mustFix']]"`.
+2. Decide per item: a real problem, or one the Ticket caused (an item outside the Ticket, like H-24's `.ruff_cache` files, which H-23's change ignores once merged).
+3. **Fix the Ticket, not the Worker:** add each real item to the Ticket as an acceptance criterion or a "do not" line (H-24: "do not silence the warning with `warnings.filterwarnings`"; "keep one definition, import it, never copy it"). A retry starts from a fresh copy at `origin/main` and does not get the old must-fix list, so the Ticket must carry it.
+4. Merge anything it depends on first (H-24 after H-23).
+5. `guild ticket retry <ticket>`, then `guild run`. Same id, same Issue, 3 new Attempts.
+6. If the code in the copy is nearly right and the items are small, the Chief may instead copy the files out of the copy before retrying (retry deletes it) and ask for a small Ticket that starts from them.
+
+Request saved for the Home: a retry should carry the last must-fix list into Attempt 1, and the list should be posted on the Issue.
 
 ---
 
@@ -144,5 +158,5 @@ About 15 herald Requests wait in the Backlog (`guild today`, under herald-agent)
 - `skills/guild-tickets/SKILL.md`: how the Chief writes Parent Tickets and children (size limits, Seams that catch something, pre-flight before `guild ticket add`).
 - Issue and PR titles are the plain heading; the Issue body starts `Ticket: <id>`; PR titles end `(#<issue>)`.
 - Cloud Worker's final message reaches `worker.log` (PR summary); `guild ticket retry` moves old Attempts to `previous-<time>/`; `screen.txt` has no spinner lines.
-- Idea B built (IB.1 to IB.5), reviewed, pushed and switched on for herald; not yet proven on a real run (section 1).
+- Idea B built (IB.1 to IB.5), reviewed, pushed, switched on for herald and proven on a real run (H-23 to PR; section 1).
 - The Runner's state lives on ext4 (`~/guild-work/state`); the Home has a `guild-work` link to see it.

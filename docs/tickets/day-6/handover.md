@@ -6,7 +6,7 @@ From 2026-11-29 17:00 the Chief is agy, not Claude Code. **What is still open, s
 
 - **Day 6 is built:** C1 to C6 (the Ticket's Issue, the Cloud Adapter, checkpoints, the Runner running `where: cloud` Tickets, delivery from a pushed branch, watching). `docs/built.md` has the details.
 - **The proof passed:** two real herald Tickets went from Issue to merged PR through Cloud Workers (H-20 directly; H-22 through a second Gate run after its Worker pushed late).
-- **Done later on 2026-11-29:** the proof follow-ups (Morning 2), the `guild-tickets` skill, plain Issue/PR titles, and idea B (Morning 1) built by hand, reviewed, pushed and switched on for herald (Parent Ticket IB, closed); its first real run is the next job, with the steps and the way back in `whats-left.md` section 1. Still open: cleanup, GitHub Actions, the retro, the sturdier work (Parent Ticket ST): see `whats-left.md`. Start with `guild today`.
+- **Done later on 2026-11-29:** the proof follow-ups (Morning 2), the `guild-tickets` skill, plain Issue/PR titles, and idea B (Morning 1) built by hand, reviewed, pushed and switched on for herald (Parent Ticket IB, closed); proven on a real run the same evening (H-23 to herald PR #32); what to do when the Reviewer asks for changes on the last Attempt is `whats-left.md` section 1.5. Still open: cleanup, GitHub Actions, the retro, the sturdier work (Parent Ticket ST): see `whats-left.md`. Start with `guild today`.
 
 ## How to run things now
 

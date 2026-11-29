@@ -114,6 +114,7 @@ Do not queue a child until the children it is blocked by are done. A Blocked chi
 ---
 project: <name>
 kind: parent
+door: two-way              # required: one-way if any child is
 children:
   - <P>.1
   - <P>.2

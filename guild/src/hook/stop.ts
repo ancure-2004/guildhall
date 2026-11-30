@@ -6,7 +6,7 @@
  * (adapters/README.md); agy's payload has none of them, and its `cwd` can be
  * another folder (ticket 12).
  */
-import { requestGate } from "../gate.ts";
+import { requestGate } from "../gate/gate.ts";
 import type { HookOutput } from "./index.ts";
 import type { HookInput } from "./input.ts";
 import { clearLintNotes } from "./lint-notes.ts";

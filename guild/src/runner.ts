@@ -3,8 +3,8 @@
  * One Runner runs on the machine at a time: it claims runner.json exclusively before anything else, and
  * refuses when a live one holds it. It keeps up to config.workers queued Tickets in flight (runner-pool.ts),
  * each in its own copy of the Project (a clone) on its own branch from origin/main or main (runner-ticket.ts): the setup command, the
- * Worker hooks, then Attempts, each a fresh Worker and the Gate (runner-gate.ts). The Gate's Project-code
- * steps wait in the Verifier queue (runner-queue.ts). Only after the claim, a Ticket left in flight by a
+ * Worker hooks, then Attempts, each a fresh Worker and the Gate (gate/run.ts). The Gate's Project-code
+ * steps wait in the Verifier queue (gate/run.ts). Only after the claim, a Ticket left in flight by a
  * Runner that stopped is Blocked. The run's fingerprint alarm (runner-alarm.ts) takes one baseline after the claim;
  * a change to the Home's machinery or the agy plugin Blocks the Ticket that noticed it, notifies the Master, and
  * halts new Tickets for the machinery (a plugin change is reinstalled instead). Once the claim is made and stranded Tickets are Blocked, the run lands merged PRs as `guild today` does (landed.ts), before it picks Tickets. Each run ends with one notification

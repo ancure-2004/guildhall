@@ -1,10 +1,10 @@
 /**
  * The Runner's records under the state folder, and their one writer (ADR 0006):
  * runner.json (live state while `guild run` works), outcomes.jsonl (one line per
- * finished Ticket), verifier-queue.json (the lock the Verifier queue holds, runner-queue.ts),
+ * finished Ticket), verifier-queue.json (the lock the Verifier queue holds, gate/run.ts),
  * each Attempt's worker.log (streamed as the Worker writes), gate-report.md and must-fix.md under state/runs/, each Reviewer round's
  * `review-<n>/` (worker.log, diff.patch, pr-summary.md) and the Ticket's `review.json`, all written without following a link, the copies
- * a red-on-base checkout gets (`runs/<ticket>/base-attempt-<n>`), and its verify.log and before.json (gate-before.ts) under evidence/. Status reads for `guild today` are in runner-status.ts.
+ * a red-on-base checkout gets (`runs/<ticket>/base-attempt-<n>`), and its verify.log and before.json (gate/before.ts) under evidence/. Status reads for `guild today` are in runner-status.ts.
  */
 import { appendFileSync, closeSync, constants, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { randomUUID } from "node:crypto";

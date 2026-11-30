@@ -37,7 +37,7 @@ function unlockTree(dir: string): void {
   for (const entry of readdirSync(dir, { withFileTypes: true })) if (entry.isDirectory()) unlockTree(join(dir, entry.name));
 }
 
-/** Empty the Ticket's shared package cache, so a step that wrote to it cannot feed a later one (the Gate's re-run of setup, gate-reinstall.ts); the folder stays. Locked folders are unlocked first. */
+/** Empty the Ticket's shared package cache, so a step that wrote to it cannot feed a later one (the Gate's re-run of setup, gate/reinstall.ts); the folder stays. Locked folders are unlocked first. */
 export function emptyCache(homes: StepHomes): void {
   for (const name of readdirSync(homes.cache)) {
     const path = join(homes.cache, name);

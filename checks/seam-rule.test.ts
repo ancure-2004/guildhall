@@ -19,7 +19,7 @@ async function seamFindings(path: string, code: string): Promise<string[]> {
 }
 
 test("bad: a test importing guild/src or adapters/ directly fails lint, pointing at harness.ts", async () => {
-  for (const from of ["../src/cli.ts", "../../guild/src/gate.ts", "../../adapters/agy/install.ts", "../src"]) {
+  for (const from of ["../src/cli.ts", "../../guild/src/gate/gate.ts", "../../adapters/agy/install.ts", "../src"]) {
     const findings = await seamFindings("guild/test/cli.test.ts", `import { x } from "${from}";\nexport { x };\n`);
     assert.equal(findings.length, 1, from);
     assert.match(findings[0], /harness\.ts/);

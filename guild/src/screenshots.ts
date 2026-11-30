@@ -6,7 +6,7 @@
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-/** The folder under an Attempt's Evidence folder that holds the base run's screenshots (gate-before.ts); the branch's walk skips it. */
+/** The folder under an Attempt's Evidence folder that holds the base run's screenshots (gate/before.ts); the branch's walk skips it. */
 export const BEFORE_FOLDER = "before";
 
 /** The folder Playwright's HTML report keeps copies of the screenshots in (`journeys/report/data/<hash>.png`); they repeat the results' images, so the walk skips it. */

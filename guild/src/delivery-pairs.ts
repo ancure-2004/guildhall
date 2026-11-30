@@ -1,6 +1,6 @@
 /**
  * The Evidence pairs of the PR body (day-4 ticket 12, part B): one row per listed branch screenshot, its base screenshot beside it
- * when the base run made one, read from the Attempt's before.json (gate-before.ts). A base screenshot counts only when it is a
+ * when the base run made one, read from the Attempt's before.json (gate/before.ts). A base screenshot counts only when it is a
  * screenshot the base run's folder really holds (screenshotsIn), so before.json's word alone never gets a file uploaded or linked.
  */
 import { lstatSync } from "node:fs";

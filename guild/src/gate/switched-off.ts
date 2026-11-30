@@ -8,8 +8,8 @@
  */
 import { lstatSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { addedLines, baseText, READ_CAP, type AddedLine, type CopyChanges } from "./copy-changes.ts";
-import { reachableWithoutLinks } from "./regular-file.ts";
+import { addedLines, baseText, READ_CAP, type AddedLine, type CopyChanges } from "../copy-changes.ts";
+import { reachableWithoutLinks } from "../regular-file.ts";
 
 /**
  * What a branch may not add outside a Check-maker Ticket, because it switches a check off: a lint
@@ -40,8 +40,6 @@ const CODE_FILE = /\.(py|pyi|ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 /** The Role that may switch checks off: it is the one that writes the checks. */
 const CHECK_MAKER = "check-maker";
 
-
-
 /** A [tool.ruff] or [tool.ruff.*] table header, or an array-of-tables one, in TOML. */
 const RUFF_HEADER = /^\s*\[\[?\s*tool\.ruff(\.[^\]]*)?\s*\]\]?\s*(#.*)?$/;
 
@@ -56,8 +54,6 @@ const ROOT_RUFF_KEY = /^\s*tool\.ruff\s*(\.|=)/;
 
 /** A dotted key under [tool] that sets ruff (ruff.line-length = ...). */
 const TOOL_RUFF_KEY = /^\s*ruff\s*(\.|=)/;
-
-
 
 /** A lint config file by its name, anywhere in the tree (ruff, eslint and the legacy eslintrc). */
 function isLintConfig(file: string): boolean {

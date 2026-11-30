@@ -1,7 +1,7 @@
 /**
  * One Ticket's run (day-3 tickets 03, 04, 07): its Issue rewritten when the Ticket file changed since (delivery-issue.ts), the Ticket's copy (a clone of the Master's copy, branch from origin/main or main; ticket 16), the
- * Project's setup (runner-steps-setup.ts runSetup), the Worker hooks, then Attempts (up to config.attempts): a fresh Worker on the
- * same copy, then the Gate (runner-gate.ts) and, once it passes, the Reviewer (runner-review.ts). A Ticket that passes both is delivered (delivery.ts: pushed, a PR opened, the copy deleted: Ready), or held when its Project has no origin; a failed
+ * Project's setup (gate/setup.ts runSetup), the Worker hooks, then Attempts (up to config.attempts): a fresh Worker on the
+ * same copy, then the Gate (gate/run.ts) and, once it passes, the Reviewer (runner-review.ts). A Ticket that passes both is delivered (delivery.ts: pushed, a PR opened, the copy deleted: Ready), or held when its Project has no origin; a failed
  * Attempt starts the next with the Gate report, a must-fix review starts one with the list; any other end is Blocked. Its outcome line and Backlog
  * hold are written at the end (recordEnd, runner-end.ts); each Attempt's environment comes from runner-attempt-env.ts. Several of these run at once (runner-pool.ts). A Worker's output
  * streams to its worker.log as it arrives, and the Runner stops a Worker that ignores the hard stop (runner-workers.ts).
@@ -13,20 +13,18 @@ import { removeAgyCopies } from "../../adapters/agy/agy-state.ts";
 import type { Item } from "./backlog.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { startTicket } from "./tickets.ts";
-import { enterVerifierQueue } from "./runner-queue.ts";
-import { failureLine, planningMiss, runGate, VERIFIER_STEP, type Failure } from "./runner-gate.ts";
+import { failureLine, planningMiss, runGate, VERIFIER_STEP, type Failure } from "./gate/run.ts";
 import { ticketHomes } from "./runner-home.ts";
 import { markStarted } from "./runner-started.ts";
 import { appendLog, removeDeliveryLeftovers, attemptDir, closeLog, openWorkerLog, writeRunnerLive, type AttemptRecord, type RunnerLive } from "./runner-state.ts";
 import { trustedGitDir } from "./git-safe.ts";
 import { hideHooks, writeHooks } from "./runner-hooks.ts";
-import { runSetup } from "./runner-steps-setup.ts";
+import { runSetup } from "./gate/setup.ts";
 import { prepareCopy } from "./runner-prepare.ts";
 import { interrupted, STOPPED_REASON } from "./process-group.ts";
 import { runWorker } from "./runner-workers.ts";
 import { loginProblem } from "./runner-login.ts";
-import { baseLint } from "./runner-lint.ts";
-import { baseServers } from "./runner-servers.ts";
+import { baseLint, baseServers } from "./gate/base-config.ts";
 import { raiseAlarmIfChanged, type Alarm } from "./runner-alarm.ts";
 import { errorMessage } from "./errors.ts";
 import { readTicket, type TicketHeader } from "./ticket.ts";
@@ -165,7 +163,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
       { ticket: id, project: header.project, projectDir, homes, lint: lint.command, role: header.role ?? "", copy, base, evidence, records: dir, seamTests: header.seamTests, redOnBase: header.redOnBase, visual: header.visual },
       verifierExits,
       say,
-      () => enterVerifierQueue(id, options.live),
+      options.live,
     );
     if (interrupted()) { closeAttempt(record, started, "interrupted"); return blocked(STOPPED_REASON, verifierExits, attempt, turns, perAttempt); }
     if (gate.kind === "passed") {

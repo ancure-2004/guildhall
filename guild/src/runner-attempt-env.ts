@@ -6,7 +6,7 @@
 import { join } from "node:path";
 import { configFile } from "./config.ts";
 import { installStoreBinds } from "./installs.ts";
-import { gateReport, type Failure } from "./runner-gate.ts";
+import { gateReport, type Failure } from "./gate/run.ts";
 import { turnEnv, type StopPlan } from "./runner-hard-stop.ts";
 import { loginDir } from "./runner-login.ts";
 import { writeMustFix } from "./runner-review.ts";

@@ -1,27 +1,37 @@
 /**
  * The Gate after a Worker exits (ADR 0007; docs/tickets/day-3 tickets 04, 05, 06 and 07), cheapest
  * step first: the scope check on what the Worker left, the no-switching-checks-off check
- * (gate-switched-off.ts), then, inside the Verifier queue (runner-queue.ts), the Seam steps
- * (gate-seams.ts: Seam tests on the branch, then red-on-base when the Ticket says so) and the Project's
+ * (gate/switched-off.ts), then, inside the Verifier queue (owned here), the Seam steps
+ * (gate/seams.ts: Seam tests on the branch, then red-on-base when the Ticket says so) and the Project's
  * ./verify in the Attempt's Evidence folder. In the queue, before the lint and again before each ./verify run, the Gate puts the installed tools back
- * (gate-reinstall.ts: installed files cleared, setup run again). A Verifier that could not run (exit 2, any exit but 0 and 1,
+ * (gate/reinstall.ts: installed files cleared, setup run again). A Verifier that could not run (exit 2, any exit but 0 and 1,
  * or a signal) is re-run once with no new Worker. The result says whether the Attempt passed, failed (the
  * Runner starts a fresh Worker, unless it was the last) or Blocked the Ticket. This module writes no records:
- * the Verifier log goes through runner-state.ts.
+ * the Verifier log and Verifier queue lock go through runner-state.ts.
  */
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { judgeChangedFiles, type GateRequest } from "./gate.ts";
-import { changesBetween, copyChanges, type CopyChanges } from "./copy-changes.ts";
-import { newHome, stepCaches, type StepHomes } from "./runner-home.ts";
-import { findSwitchedOffChecks } from "./gate-switched-off.ts";
-import { judgeSeams, RED_STEP, type SeamStep } from "./gate-seams.ts";
-import { runBeforeRun } from "./gate-before.ts";
-import { reinstall } from "./gate-reinstall.ts";
-import { installStoreBinds } from "./installs.ts";
-import { bwrapBinary, BWRAP_MISSING, boxedCommand, gateBinds, type Bind } from "./sandbox.ts";
-import { appendLog, closeLog, openVerifyLog } from "./runner-state.ts";
-import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, reasonTail, type Exec } from "./runner-steps.ts";
+import { changesBetween, copyChanges, type CopyChanges } from "../copy-changes.ts";
+import { newHome, stepCaches, type StepHomes } from "../runner-home.ts";
+import { findSwitchedOffChecks } from "./switched-off.ts";
+import { judgeSeams, RED_STEP, type SeamStep } from "./seams.ts";
+import { runBeforeRun } from "./before.ts";
+import { reinstall } from "./reinstall.ts";
+import { installStoreBinds } from "../installs.ts";
+import { bwrapBinary, BWRAP_MISSING, boxedCommand, gateBinds, type Bind } from "../sandbox.ts";
+import {
+  appendLog,
+  breakStaleVerifierLock,
+  closeLog,
+  createVerifierLock,
+  openVerifyLog,
+  releaseVerifierLock,
+  writeRunnerLive,
+  type RunnerLive,
+  type VerifierLock,
+} from "../runner-state.ts";
+import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, reasonTail, type Exec } from "../runner-steps.ts";
 
 /** The step a scope or lint refusal fails an Attempt at. */
 export const SCOPE_STEP = "allowed files and lint";
@@ -52,7 +62,7 @@ export type GateInput = {
   projectDir: string;
   /** Where the Ticket's boxed steps get a fresh HOME each, and their shared cache (runner-home.ts). */
   homes: StepHomes;
-  /** The Project's lint command as the Runner read it at the base commit (runner-lint.ts); undefined when the base has none. */
+  /** The Project's lint command as the Runner read it at the base commit (gate/base-config.ts); undefined when the base has none. */
   lint: string[] | undefined;
   role: string;
   /** The Ticket's copy of the Project (a clone of its own, ticket 16). */
@@ -62,13 +72,41 @@ export type GateInput = {
   records: string;
   seamTests: string[];
   redOnBase: boolean;
-  /** `visual: yes`: a base run of the Verifier keeps before screenshots after the branch passes (gate-before.ts). */
+  /** `visual: yes`: a base run of the Verifier keeps before screenshots after the branch passes (gate/before.ts). */
   visual: boolean;
 };
 
 /** The Gate report's Verifier output: its last lines, and at most this many characters (8 KB of ASCII). */
 const REPORT_LINES = 60;
 const REPORT_CHARS = 8 * 1024;
+
+/** How often a waiting Ticket looks at the Verifier queue lock again. */
+const QUEUE_POLL_MS = 200;
+
+const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
+/**
+ * Wait for the Verifier queue for `ticket`, then resolve with the release function the Gate calls when its
+ * Project-code steps are over. While the Ticket waits it is in `live.waiting`.
+ */
+async function enterVerifierQueue(ticket: string, live: RunnerLive): Promise<() => void> {
+  const lock: VerifierLock = { pid: process.pid, ticket, since: new Date().toISOString() };
+  let waiting = false;
+  while (!createVerifierLock(lock)) {
+    if (!waiting) {
+      waiting = true;
+      live.waiting.push(ticket);
+      writeRunnerLive(live);
+    }
+    breakStaleVerifierLock();
+    await sleep(QUEUE_POLL_MS);
+  }
+  if (waiting) {
+    live.waiting = live.waiting.filter((t) => t !== ticket);
+    writeRunnerLive(live);
+  }
+  return () => releaseVerifierLock(lock);
+}
 
 /** A run that could not run: not exit 0 (passed) and not exit 1 (the Verifier ran and failed), or a signal. */
 function couldNotRun(e: Exec): boolean {
@@ -93,10 +131,10 @@ export async function verify(input: Pick<GateInput, "project" | "copy" | "base" 
 
 /**
  * Judge one Attempt's checkout, cheapest step first. `exits` collects every Verifier exit code
- * in order, re-runs included; `say` prints each Verifier step as it happens; `waitForVerifier` waits for
- * the Verifier queue and resolves with its release, taken before any step that runs Project code.
+ * in order, re-runs included; `say` prints each Verifier step as it happens; `live` tracks waiting
+ * Tickets in the Verifier queue taken before any step that runs Project code.
  */
-export async function runGate(input: GateInput, exits: number[], say: (line: string) => void, waitForVerifier: () => Promise<() => void>): Promise<GateResult> {
+export async function runGate(input: GateInput, exits: number[], say: (line: string) => void, live: RunnerLive): Promise<GateResult> {
   if (input.lint !== undefined && bwrapBinary() === undefined) return { kind: "blocked", reason: BWRAP_MISSING };
   const store = installStoreBinds(input.project, input.copy);
   const binds = [...gateBinds(input.copy, input.records), ...(store?.binds ?? [])];
@@ -108,7 +146,7 @@ export async function runGate(input: GateInput, exits: number[], say: (line: str
   const switched = findSwitchedOffChecks(changes, input.role);
   if (switched !== undefined) return { kind: "failed", failure: { step: SWITCHED_OFF_STEP, reason: switched } };
 
-  const release = await waitForVerifier();
+  const release = await enterVerifierQueue(input.ticket, live);
   try {
     const blocked = await reinstallOrBlock(input, say);
     if (blocked !== undefined) return blocked;
@@ -131,7 +169,7 @@ function judge(input: GateInput, lint: GateRequest["lint"], files: string[]): Ga
   return undefined;
 }
 
-/** Put the installed tools back (gate-reinstall.ts); a Block when that fails, undefined when it passed or the Project has no setup. */
+/** Put the installed tools back (gate/reinstall.ts); a Block when that fails, undefined when it passed or the Project has no setup. */
 async function reinstallOrBlock(input: GateInput, say: (line: string) => void): Promise<GateResult | undefined> {
   const failure = await reinstall({ project: input.project, master: input.projectDir, copy: input.copy, base: input.base, role: input.role, homes: input.homes, say });
   return failure === undefined ? undefined : { kind: "blocked", reason: failure };

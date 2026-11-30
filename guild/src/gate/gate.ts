@@ -6,19 +6,19 @@
  * shell included. Then (ticket 16) every changed file must be clean under the
  * Project's per-edit lint, so lint findings never die unseen when a Worker stops.
  * Otherwise it only records "gate requested"; the real Gate
- * (the Runner's Gate, runner-gate.ts, after the Worker exits) also runs the Verifier and
+ * (the Runner's Gate, gate/run.ts, after the Worker exits) also runs the Verifier and
  * Seam tests and decides pass or fail by script.
  * Nothing the Worker says is passed in here, so a Worker's own claim of
  * verification can never become a recorded pass.
  */
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { stateDir } from "./state.ts";
-import { gitSync } from "./git-safe.ts";
-import { reviewerChanges } from "./review-baseline.ts";
-import { RUNNER_FILES } from "./copy-changes.ts";
-import { judgeWrite, NO_PROJECT_DIR, projectRoot } from "./hook/allowed-files.ts";
-import { capFindings, hookLintBox, lintCommandFromEnv, lintFile, type LintBox } from "./hook/lint.ts";
+import { stateDir } from "../state.ts";
+import { gitSync } from "../git-safe.ts";
+import { reviewerChanges } from "../review-baseline.ts";
+import { RUNNER_FILES } from "../copy-changes.ts";
+import { judgeWrite, NO_PROJECT_DIR, projectRoot } from "../hook/allowed-files.ts";
+import { capFindings, hookLintBox, lintCommandFromEnv, lintFile, type LintBox } from "../hook/lint.ts";
 
 export type GateRequest = {
   ticket: string;
@@ -30,7 +30,7 @@ export type GateRequest = {
   conversationId?: string;
   /** The Reviewer's review folder (GUILD_REVIEW_DIR) with the Runner's baseline of what the copy held when it started (review-baseline.ts); only the Reviewer Role's stop uses it. */
   reviewDir?: string;
-  /** The lint command and the box it runs in, when the Runner judges (it read the command at the base commit, runner-lint.ts); absent for the Worker's own Stop hook, which uses GUILD_LINT inside the Worker's box. */
+  /** The lint command and the box it runs in, when the Runner judges (it read the command at the base commit, gate/base-config.ts); absent for the Worker's own Stop hook, which uses GUILD_LINT inside the Worker's box. */
   lint?: { command: string[]; box: Exclude<LintBox, "inside"> } | "none";
 };
 

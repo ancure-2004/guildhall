@@ -1,22 +1,42 @@
 /**
- * The Project's setup in a Ticket's copy (split out of runner-steps.ts, Day 6 ticket C4.2; IB.3): its own ./setup or the private
- * setup command from state/projects, run inside the box (ADR 0008) with a retry on a network error.
+ * The Project's setup in a Ticket's copy (Day 6 ticket C4.2; IB.3; spec 0003 story 14): its own ./setup or the private
+ * setup command from state/projects, run inside the box (ADR 0008) with a single retry on a network error.
  * When a Project configures `installs`, its install store is built once per hash at a fixed build path.
+ * Calls `exec` through runner-steps.ts without importing node:child_process.
  */
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { projectsDir } from "./copies.ts";
-import { installStoreBinds, installStorePath, isInstallBuilt, projectInstallConfig } from "./installs.ts";
-import { asObject, readJson } from "./json.ts";
-import { isLiveGuild } from "./live-guild.ts";
-import { reachableWithoutLinks } from "./regular-file.ts";
-import { newHome, stepCaches, ticketHomes, type StepHomes } from "./runner-home.ts";
-import { claimFileExclusive, moveInstallFolder, removeRunnerPath, writeFresh } from "./runner-state.ts";
-import { addCopy, baseOf, exec, gateStepTimeoutMs, howItEnded, inheritedEnv, reasonTail } from "./runner-steps.ts";
-import { retryOnNetworkError } from "./runner-steps-retry.ts";
-import { setupQuietMs, SETUP_NETWORK_ENV } from "./runner-steps-quiet.ts";
-import { bwrapBinary, BWRAP_MISSING, boxedCommand, projectBinds } from "./sandbox.ts";
-import { stateDir } from "./state.ts";
+import { projectsDir } from "../copies.ts";
+import { installStoreBinds, installStorePath, isInstallBuilt, projectInstallConfig } from "../installs.ts";
+import { asObject, readJson } from "../json.ts";
+import { isLiveGuild } from "../live-guild.ts";
+import { interrupted } from "../process-group.ts";
+import { reachableWithoutLinks } from "../regular-file.ts";
+import { newHome, stepCaches, ticketHomes, type StepHomes } from "../runner-home.ts";
+import { claimFileExclusive, moveInstallFolder, removeRunnerPath, writeFresh } from "../runner-state.ts";
+import { addCopy, baseOf, exec, gateStepTimeoutMs, howItEnded, inheritedEnv, reasonTail } from "../runner-steps.ts";
+import { setupQuietMs, SETUP_NETWORK_ENV } from "../runner-steps-quiet.ts";
+import { bwrapBinary, BWRAP_MISSING, boxedCommand, projectBinds } from "../sandbox.ts";
+import { stateDir } from "../state.ts";
+
+/** What npm and pip print when the network fails, matched against the failure's reason (its last output lines). */
+const NETWORK_ERROR = /npm error network|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|Could not find a version that satisfies the requirement|Connection reset by peer|connection broken|printed nothing for/i;
+
+/** How long to wait before the retry: 30 s, or GUILD_SETUP_RETRY_MS (tests only) when it is a number of milliseconds. */
+function setupRetryMs(): number {
+  const raw = process.env.GUILD_SETUP_RETRY_MS;
+  const ms = raw === undefined ? Number.NaN : Number(raw);
+  return Number.isFinite(ms) && ms >= 0 ? ms : 30_000;
+}
+
+/** Run `step` (a setup run: why it failed, or undefined when it passed); a failure that is a network error is run once more after the wait, and its reason then says so. */
+async function retryOnNetworkError(step: () => Promise<string | undefined>): Promise<string | undefined> {
+  const first = await step();
+  if (first === undefined || !NETWORK_ERROR.test(first) || interrupted()) return first;
+  await new Promise<void>((done) => setTimeout(done, setupRetryMs()));
+  const second = await step();
+  return second === undefined ? undefined : `${second} [retried once after a network error]`;
+}
 
 /**
  * The Project's setup command from state/projects/<project>.json, `{"setup": ["argv", ...]}`:
@@ -53,12 +73,17 @@ function ownSetup(copy: string): "absent" | "refused" | "present" {
  * so nothing it left running survives. Returns why it failed (`label`, its exit or signal, or the timeout, then its last output
  * lines), or undefined when it passed.
  */
-export async function runBoxedSetup(argv: string[], label: string, copy: string, homes: StepHomes, writable = false): Promise<string | undefined> {
+async function runBoxedSetup(argv: string[], label: string, copy: string, homes: StepHomes, writable = false): Promise<string | undefined> {
   if (bwrapBinary() === undefined) return BWRAP_MISSING;
   const boxed = boxedCommand(argv, projectBinds(copy), copy, { ...inheritedEnv(), ...SETUP_NETWORK_ENV }, { home: newHome(homes), ...stepCaches(homes, writable) });
   const e = await exec(boxed.file, boxed.args, copy, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs(), quietMs: setupQuietMs(), stopGroupOnExit: true });
   if (e.status === 0 && e.error === undefined) return undefined;
   return `${label}${howItEnded(e)}: ${reasonTail(e.output)}`;
+}
+
+/** Run one setup plan inside the box, retrying once on a network error. */
+export function runBoxedSetupWithRetry(argv: string[], label: string, copy: string, homes: StepHomes, writable = false): Promise<string | undefined> {
+  return retryOnNetworkError(() => runBoxedSetup(argv, label, copy, homes, writable));
 }
 
 /** What setup to run in a copy: the command and its failure label, `undefined` when there is none, or `error` (the reason none can run). */
@@ -78,7 +103,7 @@ export function setupPlan(project: string, copy: string): SetupPlan {
 async function runSetupDirect(project: string, copy: string, homes: StepHomes, writable: boolean): Promise<string | undefined> {
   const plan = setupPlan(project, copy);
   if (plan === undefined) return undefined;
-  return "error" in plan ? plan.error : retryOnNetworkError(() => runBoxedSetup(plan.argv, plan.label, copy, homes, writable));
+  return "error" in plan ? plan.error : runBoxedSetupWithRetry(plan.argv, plan.label, copy, homes, writable);
 }
 
 /** Try to acquire an exclusive lock file with the current PID using claimFileExclusive. */
@@ -170,7 +195,7 @@ export async function ensureInstallStore(project: string): Promise<boolean> {
   }
 }
 
-/** Run the Project's setup (setupPlan) in the Ticket's copy, boxed (`writable`: a trusted run that may write the shared npm cache). Returns why it failed, or undefined when it passed (or there is none); a network failure is retried once (runner-steps-retry.ts). */
+/** Run the Project's setup (setupPlan) in the Ticket's copy, boxed (`writable`: a trusted run that may write the shared npm cache). Returns why it failed, or undefined when it passed (or there is none); a network failure is retried once. */
 export async function runSetup(project: string, copy: string, homes: StepHomes, writable = false): Promise<string | undefined> {
   await ensureInstallStore(project);
   if (installStoreBinds(project, copy) !== undefined) return undefined;

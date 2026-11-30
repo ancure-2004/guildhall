@@ -21,7 +21,7 @@ async function writerFindings(path: string, code: string): Promise<string[]> {
     .map((m) => m.message);
 }
 
-const OWNERS = ["guild/src/gate.ts", "guild/src/hook/lint-notes.ts", "guild/src/hook/index.ts", "guild/src/turn-budget.ts", "adapters/install-log.ts"];
+const OWNERS = ["guild/src/gate/gate.ts", "guild/src/hook/lint-notes.ts", "guild/src/hook/index.ts", "guild/src/turn-budget.ts", "adapters/install-log.ts"];
 
 test("bad: guild/src or adapters/ writing a file itself fails lint, naming the owners", async () => {
   const writes = [
@@ -34,7 +34,7 @@ test("bad: guild/src or adapters/ writing a file itself fails lint, naming the o
     for (const code of writes) {
       const findings = await writerFindings(path, code);
       assert.equal(findings.length, 1, `${path}: ${code}`);
-      assert.match(findings[0], /guild\/src\/gate\.ts/);
+      assert.match(findings[0], /guild\/src\/gate\/gate\.ts/);
       assert.match(findings[0], /ADR 0006/);
     }
   }
@@ -70,7 +70,7 @@ test("bad: every other way to reach a write fails lint once, naming gate.ts and 
     for (const [name, code] of Object.entries(BYPASSES)) {
       const findings = await writerFindings(path, code);
       assert.equal(findings.length, 1, `${path}: ${name}: ${JSON.stringify(findings)}`);
-      assert.match(findings[0], /guild\/src\/gate\.ts/, `${path}: ${name}`);
+      assert.match(findings[0], /guild\/src\/gate\/gate\.ts/, `${path}: ${name}`);
       assert.match(findings[0], /ADR 0006/, `${path}: ${name}`);
     }
   }

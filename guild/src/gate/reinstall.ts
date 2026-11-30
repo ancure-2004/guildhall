@@ -13,13 +13,12 @@
  */
 import { chmodSync, lstatSync, rmdirSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { copyChanges } from "./copy-changes.ts";
-import { judgeWrite } from "./hook/allowed-files.ts";
-import { installStoreBinds } from "./installs.ts";
-import { emptyCache, type StepHomes } from "./runner-home.ts";
-import { reachableWithoutLinks } from "./regular-file.ts";
-import { runBoxedSetup, setupPlan } from "./runner-steps-setup.ts";
-import { retryOnNetworkError } from "./runner-steps-retry.ts";
+import { copyChanges } from "../copy-changes.ts";
+import { judgeWrite } from "../hook/allowed-files.ts";
+import { installStoreBinds } from "../installs.ts";
+import { emptyCache, type StepHomes } from "../runner-home.ts";
+import { reachableWithoutLinks } from "../regular-file.ts";
+import { runBoxedSetupWithRetry, setupPlan } from "./setup.ts";
 
 /** The most ignored files one re-run clears (a hung or huge clearing is a Block); GUILD_IGNORED_FILES_CAP overrides it, for tests only. */
 function ignoredCap(): number {
@@ -80,7 +79,7 @@ export async function reinstall(input: ReinstallInput): Promise<string | undefin
     return `the Gate could not clear the installed tools in ${copy} before ./verify: ${(error as Error).message}`;
   }
   if (store !== undefined) return undefined;
-  let failed = await retryOnNetworkError(() => runBoxedSetup(plan.argv, plan.label, copy, homes));
+  let failed = await runBoxedSetupWithRetry(plan.argv, plan.label, copy, homes);
   if (failed !== undefined && homes.npmCache !== undefined) {
     const own = { homes: homes.homes, cache: homes.cache };
     try {
@@ -89,7 +88,7 @@ export async function reinstall(input: ReinstallInput): Promise<string | undefin
       return `the Gate could not clear the installed tools in ${copy} before ./verify: ${(error as Error).message}`;
     }
     input.say?.("setup with the Project's read-only npm cache failed; the Gate ran it again with the Ticket's own npm cache");
-    failed = await retryOnNetworkError(() => runBoxedSetup(plan.argv, plan.label, copy, own, true));
+    failed = await runBoxedSetupWithRetry(plan.argv, plan.label, copy, own, true);
   }
   return failed === undefined ? undefined : `project setup failed before ./verify: ${failed}`;
 }

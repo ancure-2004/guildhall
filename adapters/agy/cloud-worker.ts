@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { errorMessage } from "../../guild/src/errors.ts";
 import { HOME_ROOT } from "../../guild/src/home-root.ts";
-import { readBaseFile } from "../../guild/src/runner-base-file.ts";
+import { readBaseFile } from "../../guild/src/gate/base-config.ts";
 import { startInteractive } from "../../guild/src/runner-steps-interactive.ts";
 import { bwrapBinary, BWRAP_MISSING } from "../../guild/src/sandbox.ts";
 import { removeAgyCopies } from "./agy-state.ts";

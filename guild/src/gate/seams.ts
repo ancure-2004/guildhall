@@ -2,21 +2,21 @@
  * The Gate's Seam steps (ADR 0007; docs/tickets/day-3 ticket 06). Step 2 runs each Seam test
  * command on the branch in the Ticket's copy; each must exit 0. Step 3, only when red-on-base is yes,
  * makes a temporary checkout of the base commit, runs the
- * Project's setup there (runner-steps-setup.ts runSetup: its own ./setup, boxed, else the private fallback), copies in the branch's test files, and runs the same commands:
+ * Project's setup there (gate/setup.ts runSetup: its own ./setup, boxed, else the private fallback), copies in the branch's test files, and runs the same commands:
  * each must fail. The checkout is removed afterwards, pass or fail. It is `<state>/runs/<ticket>/base-<attempt>`, beside the
  * Attempt's records and never inside them or any other folder a box can write (a box could plant a link there that the Runner
  * would then clone through); a path where anything already exists, link or not, is refused and left alone. File copies and the
  * removal go through runner-state.ts (the one writer). A symlink or other non-regular file is never copied (regular-file.ts). These steps run Project code, so the Gate
- * calls them inside the Verifier queue (runner-queue.ts).
+ * calls them inside the Verifier queue (gate/run.ts).
  */
 import { lstatSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { installStoreBinds } from "./installs.ts";
-import { boxedCommand, type Bind } from "./sandbox.ts";
-import { copyIntoBaseCheckout, removeRunnerPath } from "./runner-state.ts";
-import { newHome, stepCaches, type StepHomes } from "./runner-home.ts";
-import { addCopy, exec, gateStepTimeoutMs, howItEnded, inheritedEnv } from "./runner-steps.ts";
-import { runSetup } from "./runner-steps-setup.ts";
+import { installStoreBinds } from "../installs.ts";
+import { boxedCommand, type Bind } from "../sandbox.ts";
+import { copyIntoBaseCheckout, removeRunnerPath } from "../runner-state.ts";
+import { newHome, stepCaches, type StepHomes } from "../runner-home.ts";
+import { addCopy, exec, gateStepTimeoutMs, howItEnded, inheritedEnv } from "../runner-steps.ts";
+import { runSetup } from "./setup.ts";
 
 /** The step a Seam test that fails on the branch is reported at. */
 export const SEAM_STEP = "Seam tests";

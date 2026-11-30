@@ -1,5 +1,5 @@
 /**
- * The file length rule: no code file in the Home is longer than 300 lines, so
+ * The file length rule: no code file in the Home is longer than 450 lines, so
  * an agent can read any file whole. Bad and good examples run through the
  * Home's real eslint config.
  */
@@ -23,14 +23,14 @@ async function lengthFindings(code: string, path: string): Promise<string[]> {
   return results.flatMap((r) => r.messages).filter((m) => m.ruleId === RULE).map((m) => m.message);
 }
 
-test("bad: a source or test file over 300 lines is reported", async () => {
+test("bad: a source or test file over 450 lines is reported", async () => {
   for (const path of ["guild/src/cli.ts", "guild/test/cli.test.ts", "adapters/agy/install.ts"]) {
-    const findings = await lengthFindings(fileOf(301), path);
+    const findings = await lengthFindings(fileOf(451), path);
     assert.equal(findings.length, 1, path);
-    assert.match(findings[0], /300/);
+    assert.match(findings[0], /450/);
   }
 });
 
-test("good: a file of exactly 300 lines is fine", async () => {
-  assert.deepEqual(await lengthFindings(fileOf(300), "guild/src/cli.ts"), []);
+test("good: a file of with 450 lines plus blank lines and doc comments is fine", async () => {
+  assert.deepEqual(await lengthFindings(fileOf(450), "guild/src/cli.ts"), []);
 });

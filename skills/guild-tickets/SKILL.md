@@ -9,7 +9,7 @@ Break planned work into one **Parent Ticket** and its child **Tickets** (spec 00
 
 Day 6 lost most Attempts to three planning mistakes. This skill exists to stop them:
 
-1. **Forbidden files.** The Ticket's `touches:` named a file the Role denies, a lint door file, or a file near the 300-line limit. The Worker stopped correctly, or the Gate refused, and the Attempt was gone.
+1. **Forbidden files.** The Ticket's `touches:` named a file the Role denies, a lint door file, or a file near the 450-line limit. The Worker stopped correctly, or the Gate refused, and the Attempt was gone.
 2. **Weak Seams.** The Worker wrote a test that matched the code it wrote, not the behaviour that mattered. It passed, and it caught nothing.
 3. **Tickets too big.** The Worker hit the turn limit with work half done.
 
@@ -80,7 +80,7 @@ The Master approves the Seams and locked checks before any Worker starts.
 |---|---|---|
 | Role allows it | `roles/<role>.json` `deny` globs (Home: `home-builder.json`; Projects: `builder.json`) | Move that change into a `who: chief` child |
 | Not a lint door file, and no door call added | `eslint-doors.js` `DOORS`: `git` runs only through the git door, `gh` only from `delivery*.ts`, child processes only through the process door, durable writes only through their owner. Each door's `allowed` list is capped | `who: chief`, or call the door module that already owns the step |
-| Under 280 lines on `main` | `git -C projects/<name> show origin/main:<file> \| wc -l` | Prefactor child first (split the file), or `who: chief` |
+| Under 420 lines on `main` | `git -C projects/<name> show origin/main:<file> \| wc -l` | Prefactor child first (split the file), or `who: chief` |
 | Seam test file absent on `main` | `git -C projects/<name> cat-file -e origin/main:<file>` must fail | Pick a new file name |
 | Copy-from file exists | same, must succeed | Pick a real file, or write `none: <reason>` |
 | No overlap with a running or queued child | compare `touches:` | Add a **blocked by** link; the Runner also keeps them apart |

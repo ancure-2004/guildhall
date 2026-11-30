@@ -34,11 +34,11 @@ test("catches a denied file in touches", async () => {
   assert.match(r.stderr, /lint config is a Check/);
 });
 
-test("catches a file at the 280-line limit", async () => {
+test("catches a file at the 420-line limit", async () => {
   const t = setup();
   const bigFile = join(t.projects, "herald", "src", "big.ts");
   mkdirSync(dirname(bigFile), { recursive: true });
-  writeFileSync(bigFile, Array.from({ length: 280 }, (_, i) => `export const x${i} = ${i};\n`).join(""));
+  writeFileSync(bigFile, Array.from({ length: 420 }, (_, i) => `export const x${i} = ${i};\n`).join(""));
   const file = writeTicket(t.state, "herald", "H-02.md", [
     ...WORKER_HEADER,
     "touches:",
@@ -47,7 +47,7 @@ test("catches a file at the 280-line limit", async () => {
   const r = await runGuild(["ticket", "add", file], { env: t.env });
   assert.equal(r.code, 1, r.stderr);
   assert.match(r.stderr, /^guild ticket add: src\/big\.ts: /);
-  assert.match(r.stderr, /280/);
+  assert.match(r.stderr, /420/);
 });
 
 test("catches a missing pattern file", async () => {

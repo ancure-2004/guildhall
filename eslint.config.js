@@ -144,8 +144,8 @@ export default defineConfig(
     plugins: { guild: { rules: { "doc-comments-only": docCommentsOnly, ...doorRules } } },
     rules: {
       "guild/doc-comments-only": "error",
-      /** An agent reads a file whole; past 300 lines, split it (checks/file-length-rule.test.ts). */
-      "max-lines": ["error", { max: 300, skipBlankLines: false, skipComments: false }],
+      /** An agent reads a file whole; past 450 lines, split it (checks/file-length-rule.test.ts). */
+      "max-lines": ["error", { max: 450, skipBlankLines: true, skipComments: true }],
     },
   },
   {

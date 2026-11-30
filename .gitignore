@@ -9,6 +9,7 @@ projects/
 state/
 .env
 .private-words
+skills-lock.json
 
 # Build output
 node_modules

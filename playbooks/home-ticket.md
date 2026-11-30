@@ -8,7 +8,7 @@ Steps marked **Enforced** are checked by the Gate or a Rail, so skipping them fa
 2. Test first at the Ticket's Seam: one failing test, the smallest code that passes it, commit, then the next. Commit at once when the turn warning appears: work left uncommitted cannot be delivered. Tests go through the guild seam (`guild/test/harness.ts`, `runner-setup.ts`, fixtures), never importing `guild/src` or `adapters/` (lint refuses it).
 3. Name a new test file for its set: `runner-*` or `rail-*` when it runs the Runner or a Rail for real, anything else for the quick set.
 4. Run single test files and `npm run typecheck` as you go. Never run the full suite (`npm test`): the Gate runs `./verify`, and the full suite runs before every push.
-5. Keep every source and test file under 300 lines; split by reason when one grows. A file only some modules may write stays with its owner (`eslint.config.js`, ADR 0006).
+5. Keep every source and test file under 450 lines; split by reason when one grows. A file only some modules may write stays with its owner (`eslint.config.js`, ADR 0006).
 6. Never run the real agy or `gh`, never push, never touch `~/.gemini`, `state/` or `projects/` outside your copy. Tests use the stub Adapter and the stub `gh`.
 7. **Enforced (Rail):** edits stay inside the `home-builder` Role's files; Roles, Playbooks, lint config, hooks, Checks, ADRs, settings and `./verify` are never yours.
 8. **Enforced (Gate):** each new Seam test fails on the base commit and passes on your branch; no lint suppressions.

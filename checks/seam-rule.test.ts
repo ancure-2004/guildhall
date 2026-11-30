@@ -20,17 +20,17 @@ async function seamFindings(path: string, code: string): Promise<string[]> {
 
 test("bad: a test importing guild/src or adapters/ directly fails lint, pointing at harness.ts", async () => {
   for (const from of ["../src/cli.ts", "../../guild/src/gate/gate.ts", "../../adapters/agy/install.ts", "../src"]) {
-    const findings = await seamFindings("guild/test/cli.test.ts", `import { x } from "${from}";\nexport { x };\n`);
+    const findings = await seamFindings("guild/test/cli/cli.test.ts", `import { x } from "${from}";\nexport { x };\n`);
     assert.equal(findings.length, 1, from);
     assert.match(findings[0], /harness\.ts/);
   }
-  const reexport = await seamFindings("guild/test/cli.test.ts", `export * from "../src/roles.ts";\n`);
+  const reexport = await seamFindings("guild/test/cli/cli.test.ts", `export * from "../src/roles.ts";\n`);
   assert.equal(reexport.length, 1, "a re-export is an import too");
 });
 
 test("good: a test importing from ./harness.ts or node: passes", async () => {
   const code = `import { join } from "node:path";\nimport { runGuild } from "./harness.ts";\nexport { join, runGuild };\n`;
-  assert.deepEqual(await seamFindings("guild/test/cli.test.ts", code), []);
+  assert.deepEqual(await seamFindings("guild/test/cli/cli.test.ts", code), []);
 });
 
 test("harness.ts and fixtures/ are the seam's own side and may import guild/src", async () => {

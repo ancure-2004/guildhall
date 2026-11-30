@@ -26,7 +26,7 @@ test("bad: a test importing node:test's test or node:child_process fails lint, n
     `import { spawnSync } from "child_process";\nexport { spawnSync };\n`,
   ];
   for (const code of cases) {
-    const findings = await restrictedImports("guild/test/cli.test.ts", code);
+    const findings = await restrictedImports("guild/test/cli/cli.test.ts", code);
     assert.equal(findings.length, 1, code);
     assert.match(findings[0], /harness\.ts/);
     assert.match(findings[0], /\btest\b/);
@@ -37,7 +37,7 @@ test("bad: a test importing node:test's test or node:child_process fails lint, n
 
 test("good: a test importing test, startProcess and runSync from ./harness.ts, or other node: modules, passes", async () => {
   const code = `import { test, startProcess, runSync } from "./harness.ts";\nimport { join } from "node:path";\nexport { test, startProcess, runSync, join };\n`;
-  assert.deepEqual(await restrictedImports("guild/test/cli.test.ts", code), []);
+  assert.deepEqual(await restrictedImports("guild/test/cli/cli.test.ts", code), []);
 });
 
 test("processes.ts and harness.ts wrap node:test and node:child_process, so they may import them", async () => {

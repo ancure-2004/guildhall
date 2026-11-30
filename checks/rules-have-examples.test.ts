@@ -13,7 +13,7 @@ import { ESLint } from "eslint";
 const HOME = join(import.meta.dirname, "..");
 const eslint = new ESLint({ cwd: HOME });
 /** One file per Home rule's target: the guild seam's source, the one-writer adapter, and a seam-bound test. */
-const TARGETS = ["guild/src/cli.ts", "adapters/agy/install.ts", "guild/test/cli.test.ts"];
+const TARGETS = ["guild/src/cli.ts", "adapters/agy/install.ts", "guild/test/cli/cli.test.ts"];
 /** Built-in rules the Home configures; any other built-in is a preset, not a Home rule. */
 const BUILT_INS = ["no-restricted-imports", "no-restricted-syntax", "max-lines"];
 

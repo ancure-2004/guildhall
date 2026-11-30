@@ -24,7 +24,7 @@ async function lengthFindings(code: string, path: string): Promise<string[]> {
 }
 
 test("bad: a source or test file over 450 lines is reported", async () => {
-  for (const path of ["guild/src/cli.ts", "guild/test/cli.test.ts", "adapters/agy/install.ts"]) {
+  for (const path of ["guild/src/cli.ts", "guild/test/cli/cli.test.ts", "adapters/agy/install.ts"]) {
     const findings = await lengthFindings(fileOf(451), path);
     assert.equal(findings.length, 1, path);
     assert.match(findings[0], /450/);

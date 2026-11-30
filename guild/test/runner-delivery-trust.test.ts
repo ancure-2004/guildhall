@@ -130,7 +130,7 @@ test("the Runner never merges: gh is never asked to, and no code in the Runner n
   const mergers = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && /["'`](merge|auto-merge|--auto|--merge|--squash|--rebase)["'`]/.test(readFileSync(join(src, f), "utf8")));
   assert.deepEqual(mergers, []);
   const calls = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && /["'`]gh["'`]\s*,\s*\[/.test(readFileSync(join(src, f), "utf8")));
-  assert.deepEqual(calls.sort(), ["delivery-evidence.ts", "delivery-issue.ts", "delivery.ts", "landed-evidence.ts", "landed.ts"], "gh is called from the delivery and Landed modules only");
+  assert.deepEqual(calls.sort(), ["delivery/evidence.ts", "delivery/index.ts", "delivery/issue.ts", "landed-evidence.ts", "landed.ts"], "gh is called from the delivery and Landed modules only");
 });
 
 test("a copy whose .git was rewritten to a fake git folder with a command in its config never runs that command outside the Box", async () => {

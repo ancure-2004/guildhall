@@ -86,7 +86,7 @@ test("bad: gh called outside the delivery modules fails lint, naming them", asyn
 });
 
 test("good: the delivery modules may call gh, and other programs are not gh", async () => {
-  for (const path of ["guild/src/delivery.ts", "guild/src/delivery-evidence.ts"]) {
+  for (const path of ["guild/src/delivery/index.ts", "guild/src/delivery/evidence.ts"]) {
     assert.deepEqual(await findings("guild/gh-door", path, GH_BAD.exec), [], path);
   }
   const other = `export const r = exec("ghc", []);\nexport const s = exec("ls", ["gh"]);\ndeclare function exec(...a: unknown[]): unknown;\n`;

@@ -1,6 +1,6 @@
 /**
  * The Ticket's Issue on GitHub (day 6, C1; ADR 0010): the one-way copy of a Ticket, written when `guild ticket add` queues it.
- * Every `gh` call for Issues lives here (lint lets only `delivery*.ts` call `gh`), and this module alone writes
+ * Every `gh` call for Issues lives here (lint lets only `delivery/*.ts` call `gh`), and this module alone writes
  * `<state>/runs/<ticket>/issue.json`, the Issue's number and link, which `guild today` shows and delivery closes with `Closes #N`, and the
  * sha256 of the Ticket file it was written from, so the Runner can rewrite an Issue whose Ticket changed since (refreshIssue, C5.2).
  * The Gate never reads an Issue.
@@ -9,22 +9,14 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { originUrl, safeTail } from "./delivery-git.ts";
-import { errorMessage } from "./errors.ts";
-import { issueFor, privateProblem } from "./issue-body.ts";
-import { exec, howItEnded } from "./runner/steps.ts";
-import { stateDir } from "./state.ts";
+import { errorMessage } from "../errors.ts";
+import { issueFor, privateProblem } from "../issue-body.ts";
+import { exec, howItEnded } from "../runner/steps.ts";
+import { stateDir } from "../state.ts";
+import { originUrl, repoOf, safeTail } from "./git.ts";
 
 /** How long `gh issue create` or `gh issue edit` may take: 2 minutes. */
 const GH_ISSUE_TIMEOUT_MS = 2 * 60 * 1000;
-
-/** `owner/repo` of a GitHub https URL or a local path (a bare repo standing in for GitHub in tests), else undefined. */
-export function repoOf(url: string): string | undefined {
-  if (!/^(https:\/\/github\.com\/|file:\/\/\/|\/)/.test(url)) return undefined;
-  const parts = url.replace(/\/+$/, "").replace(/\.git$/, "").split("/");
-  const [owner, name] = parts.slice(-2);
-  return owner !== undefined && name !== undefined && /^[\w.-]+$/.test(owner) && /^[\w.-]+$/.test(name) ? `${owner}/${name}` : undefined;
-}
 
 /** The record of a Ticket's Issue. */
 function issueFile(ticket: string): string {

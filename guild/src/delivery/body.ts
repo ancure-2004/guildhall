@@ -1,26 +1,26 @@
 /**
- * The PR body (day-4 ticket 10), filled into a fixed template whose sections come in this order: Summary, Evidence, Merge Danger,
- * Acceptance criteria, Reviewer suggestions, Local Evidence (the shape of Matt's `pr` skill). Text a Worker wrote (the Builder's PR
- * summary, the Reviewer's findings) enters only through `slot`: absolute paths stripped, every line quoted and every character that
- * could make a heading, a link, an image, an HTML tag, a code fence or a mention escaped, so it can never become structure, a command, a mention, an auto-link or an issue-closing reference.
+ * The PR body and title (day-4 ticket 10), filled into a fixed template whose sections come in this order: Summary, Evidence,
+ * Merge Danger, Acceptance criteria, Reviewer suggestions, Local Evidence. Text a Worker wrote (the Builder's PR summary, the
+ * Reviewer's findings) enters only through `slot`: absolute paths stripped, every line quoted and every character that could make
+ * a heading, a link, an image, an HTML tag, a code fence or a mention escaped.
  */
-import { HOME_ROOT } from "./home-root.ts";
-import type { Pairs } from "./delivery-pairs.ts";
-import type { Door, MergeDanger } from "./review-output.ts";
+import { readFileSync } from "node:fs";
+import { HOME_ROOT } from "../home-root.ts";
+import { plainTitle } from "../issue-body.ts";
+import type { Door, MergeDanger } from "../review-output.ts";
+import type { Pairs } from "./evidence.ts";
 
 /** The most characters one Worker slot keeps. */
 const SLOT_LIMIT = 4000;
+
+/** The most acceptance criteria listed in the body. */
+const MAX_CRITERIA = 30;
 
 /** An absolute path of two or more parts (`/home/x/y`), not part of a longer word or relative path. */
 const ABSOLUTE_PATH = /(?<![\w.~:/-])\/(?:[\w.@+=,-]+\/)+[\w.@+=,-]*/g;
 
 /** A GitHub closing keyword followed by an issue reference or an issue link: it would close that issue when the PR merges. */
 const CLOSING = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?=[\s:]+(?:[\w.-]+\/[\w.-]+)?#|[\s:]+https?:\/\/)/gi;
-
-/** Whether a commit message would act on GitHub: a closing keyword before a reference or link, `#<digit>`, `GH-<digit>` or an @mention. */
-export function githubActions(message: string): boolean {
-  return /#\d|\bGH-\d|(?:^|[^\w])@\w/i.test(message) || new RegExp(CLOSING.source, "i").test(message);
-}
 
 /** A fence line: three or more backticks or tildes at the start of a line. */
 const FENCE = /^\s*(`{3,}|~{3,})/;
@@ -35,18 +35,14 @@ function escapeLine(line: string): string {
     .replace(/^(\s*)([#=~-]|\d+[.)]|\*|\+)/, "$1\\$2");
 }
 
-/** Whether a code block is a diff (a hunk header, file headers, or most lines starting with + or -): Guild, never the Worker, then marks it `diff` so GitHub colours removed lines red and added lines green. */
+/** Whether a code block is a diff (a hunk header, file headers, or most lines starting with + or -). */
 function looksLikeDiff(code: string[]): boolean {
   if (code.some((l) => l.startsWith("@@")) || (code.some((l) => l.startsWith("--- ")) && code.some((l) => l.startsWith("+++ ")))) return true;
   const marked = code.filter((l) => /^[+-]/.test(l)).length;
   return marked > 0 && marked * 2 >= code.filter((l) => l.trim() !== "").length;
 }
 
-/**
- * Worker lines with each fenced block kept as code (GitHub renders no link, mention, issue reference or heading inside one) and
- * the rest escaped. A block's fence is one backtick longer than any backtick run inside it (at least three), and its info
- * string is dropped, so the Worker's own backticks can never close it early; an unclosed block runs to the end.
- */
+/** Worker lines with each fenced block kept as code and the rest escaped. */
 function withCodeBlocks(lines: string[]): string[] {
   const out: string[] = [];
   for (let i = 0; i < lines.length; i++) {
@@ -66,8 +62,8 @@ function withCodeBlocks(lines: string[]): string[] {
   return out;
 }
 
-/** Worker text made safe for the body: paths stripped (the Home's and any `extra` folder too), then quoted line by line, fenced blocks kept as code and the rest with markdown structure escaped (`code` false: no blocks, for one-line text). */
-export function slot(text: string, extra: string[] = [], code = true): string {
+/** Worker text made safe for the body: paths stripped, then quoted line by line. */
+function slot(text: string, extra: string[] = [], code = true): string {
   let clean = [...text.replace(/\r/g, "")].filter((c) => c === "\n" || c === "\t" || (c.charCodeAt(0) >= 32 && c.charCodeAt(0) !== 127)).join("");
   for (const folder of [HOME_ROOT, ...extra]) if (folder.length > 1) clean = clean.split(folder).join("(path removed)");
   clean = clean.replace(CLOSING, (word) => `${word[0]}\u200b${word.slice(1)}`).replace(/file:\/\/\S*/gi, "(path removed)").replace(ABSOLUTE_PATH, "(path removed)");
@@ -77,39 +73,62 @@ export function slot(text: string, extra: string[] = [], code = true): string {
 }
 
 /** One-line Worker text (a title, a criterion), escaped like a slot but kept on one line, without the quote mark. */
-export function inline(text: string, extra: string[] = []): string {
+function inline(text: string, extra: string[] = []): string {
   return slot(text.replace(/\s+/g, " ").trim(), extra, false).replace(/^> ?/, "").replace(/\n> ?/g, " ");
+}
+
+/** The `- [ ]` and `- [x]` lines of the Ticket file's text, after its front matter. */
+function criteriaOf(ticketFile: string): string[] {
+  const text = readFileSync(ticketFile, "utf8").split("\n");
+  const end = text.findIndex((l, i) => i > 0 && l.trimEnd() === "---");
+  return text.slice(end + 1).map((l) => /^\s*- \[[ xX]\] (.+)$/.exec(l)?.[1]).filter((c): c is string => c !== undefined);
+}
+
+/** The Ticket's own "What to fix" / "What to build" paragraph, up to three sentences. */
+function whatOf(ticketFile: string): string {
+  const lines = readFileSync(ticketFile, "utf8").split("\n");
+  const start = lines.findIndex((l) => /^\*\*What to (fix|build):\*\*/i.test(l));
+  if (start < 0) return "";
+  const end = lines.findIndex((l, i) => i > start && l.trim() === "");
+  const text = lines.slice(start, end < 0 ? undefined : end).join(" ").replace(/^\*\*What to (fix|build):\*\*\s*/i, "").trim();
+  const three = text.split(/(?<=[.!?])\s+/).slice(0, 3).join(" ");
+  return three.charAt(0).toUpperCase() + three.slice(1);
+}
+
+/** The PR title: the Ticket's plain heading (no id), then the Issue number when the Ticket has an Issue, capped at 200 characters. */
+export function titleOf(ticket: string, heading: string, issue: number | undefined): string {
+  const plain = plainTitle(heading, ticket);
+  return (issue === undefined ? plain : `${plain} (#${issue})`).slice(0, 200);
+}
+
+/** The Ticket's id and heading, as the PR body's Summary names it. */
+function summaryTitleOf(ticket: string, heading: string): string {
+  const one = heading.replace(/\s+/g, " ").trim();
+  return (one.startsWith(ticket) ? one : `${ticket}: ${one}`).slice(0, 200);
 }
 
 /** What the body is built from. */
 export type BodyInput = {
   ticket: string;
+  ticketFile: string;
+  heading: string;
   attempt: number;
-  /** The Ticket's title and its "What to fix" lines: the plain "why and what" the Summary opens with. */
-  about: { title: string; what: string };
   prSummary: string;
-  /** The number of the Ticket's Issue (delivery-issue.ts), which the PR closes; undefined when it has none. */
   issue?: number;
   redOnBase: boolean;
   seamTests: string[];
   verifierExit: number | undefined;
-  /** Screenshot name and link, one each; `more` is how many were left out. */
   screenshots: Array<{ name: string; url: string }>;
   moreScreenshots: number;
-  /** False for a Ticket that is not `visual: yes`: its screenshots are not uploaded at all. */
   screenshotsOn: boolean;
-  /** The before and after pairs (delivery-pairs.ts) when the Attempt has a before.json; the Evidence table is then built from them instead of `screenshots`. */
   pairs?: Pairs;
   door: Door;
   mergeDanger: MergeDanger | undefined;
-  criteria: string[];
-  moreCriteria: number;
   suggestions: string[];
-  /** Folders to strip from Worker text besides the Home (the Ticket's copy, the Master's copy). */
   strip: string[];
 };
 
-/** The Evidence table: one row per journey, its before screenshot ("new" when the base made none) beside its after one, and a line for a base run that did not run. */
+/** The Evidence table: one row per journey, its before screenshot ("new" when the base made none) beside its after one. */
 function pairLines(p: Pairs, strip: string[], more: number): string[] {
   const cell = (text: string) => inline(text, strip).replace(/\|/g, "\\|");
   const rows = p.rows.map((r) => `| ${cell(r.journey)} | ${r.before === undefined ? "new" : `[${r.before.name}](${r.before.url})`} | [${r.after.name}](${r.after.url}) |`);
@@ -144,12 +163,16 @@ function dangerLines(i: BodyInput): string[] {
 
 /** The whole body, sections in the fixed order. */
 export function prBody(i: BodyInput): string {
-  const criteria = i.criteria.length === 0 ? ["The Ticket lists no acceptance criteria."] : ["The Gate (Seam tests, red-on-base, `./verify`) and the Reviewer passed this Ticket as a whole; its criteria are not judged one by one.", "", ...i.criteria.map((c) => `- ${inline(c, i.strip)}`), ...(i.moreCriteria > 0 ? [`- and ${i.moreCriteria} more in the Ticket`] : [])];
+  const allCriteria = criteriaOf(i.ticketFile);
+  const shownCriteria = allCriteria.slice(0, MAX_CRITERIA);
+  const moreCriteria = Math.max(0, allCriteria.length - MAX_CRITERIA);
+  const criteria = shownCriteria.length === 0 ? ["The Ticket lists no acceptance criteria."] : ["The Gate (Seam tests, red-on-base, `./verify`) and the Reviewer passed this Ticket as a whole; its criteria are not judged one by one.", "", ...shownCriteria.map((c) => `- ${inline(c, i.strip)}`), ...(moreCriteria > 0 ? [`- and ${moreCriteria} more in the Ticket`] : [])];
   const suggestions = i.suggestions.length === 0 ? ["None."] : i.suggestions.map((s) => `- ${inline(s, i.strip)}`);
+  const what = whatOf(i.ticketFile);
   return [
     "## Summary",
     "",
-    `**${inline(i.about.title, i.strip).replace(/[.!?]$/, "")}.**${i.about.what === "" ? "" : ` ${inline(i.about.what, i.strip)}`}`,
+    `**${inline(summaryTitleOf(i.ticket, i.heading), i.strip).replace(/[.!?]$/, "")}.**${what === "" ? "" : ` ${inline(what, i.strip)}`}`,
     "",
     i.prSummary.trim() === "" ? "The Builder wrote no PR summary." : slot(i.prSummary, i.strip),
     "",

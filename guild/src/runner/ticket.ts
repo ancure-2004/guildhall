@@ -1,8 +1,8 @@
 /**
- * One Ticket's run (day-3 tickets 03, 04, 07; day-4 ticket 10): its Issue rewritten when the Ticket file changed since (delivery-issue.ts),
+ * One Ticket's run (day-3 tickets 03, 04, 07; day-4 ticket 10): its Issue rewritten when the Ticket file changed since (delivery/issue.ts),
  * the Ticket's copy (a clone of the Master's copy, branch from origin/main or main; ticket 16), the Project's setup (gate/setup.ts runSetup),
  * then Attempts (up to config.attempts): a fresh Worker on the same copy (runner/worker.ts), then the Gate (gate/run.ts) and, once it
- * passes, the Reviewer (runner/review.ts). A Ticket that passes both is delivered (delivery.ts: pushed, a PR opened, the copy deleted: Ready),
+ * passes, the Reviewer (runner/review.ts). A Ticket that passes both is delivered (delivery/index.ts: pushed, a PR opened, the copy deleted: Ready),
  * or held when its Project has no origin; a failed Attempt starts the next with the Gate report, a must-fix review starts one with the list;
  * any other end is Blocked. Its outcome line and Backlog hold are written at the end (runner/lifecycle.ts).
  */
@@ -11,8 +11,8 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import type { Item } from "../backlog.ts";
 import { configFile } from "../config.ts";
 import { projectsDir } from "../copies.ts";
-import { deliver, type DeliveryInput } from "../delivery.ts";
-import { refreshIssue } from "../delivery-issue.ts";
+import { deliver, type DeliveryInput } from "../delivery/index.ts";
+import { refreshIssue } from "../delivery/issue.ts";
 import { errorMessage } from "../errors.ts";
 import { fileFound, foundContext, tallyEnd, type FoundContext, type RunTally } from "../found.ts";
 import { baseLint, baseServers } from "../gate/base-config.ts";

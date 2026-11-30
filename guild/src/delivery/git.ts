@@ -5,23 +5,31 @@
  *   step timeout) and writes the branch's commits past the base into that folder; the file must be a regular file under BUNDLE_CAP;
  * - fetchBundle: in the Master's copy, through git-safe.ts, `git bundle verify` and a fetch of the bundle into a scratch ref (fsck on,
  *   refspec on the command line); the history must be a straight line from the base (no merge or root commit);
- * - entriesBetween, blobBytes, commitObjects: what the checks in delivery-scan.ts read, all from the Master's copy;
+ * - entriesBetween, blobBytes, commitObjects: what the checks in delivery/scan.ts read, all from the Master's copy;
  * - pushTip: the Master's copy pushes the tip to the `origin` URL it holds, with the login from the Home (`gh auth git-credential`).
  */
 import { spawnSync } from "node:child_process";
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
-import { safeGitCommand, gitSync, trustedGitDir } from "./git-safe.ts";
-import { isSafeRefPart } from "./ref-names.ts";
-import { MAX_GIT_OUTPUT } from "./neutral-repo.ts";
-import { newHome, stepCaches, type StepHomes } from "./runner/home.ts";
-import { makeDeliveryFolder, removeRunnerPath, removeDeliveryLeftovers } from "./runner/state.ts";
-import { BWRAP_MISSING, boxedCommand, bwrapBinary, projectBinds } from "./sandbox.ts";
-import { tailOrWithheld } from "./private-words.ts";
-import { exec, gateStepTimeoutMs, gitIn, howItEnded, inheritedEnv, reasonTail } from "./runner/steps.ts";
+import { safeGitCommand, gitSync, trustedGitDir } from "../git-safe.ts";
+import { MAX_GIT_OUTPUT } from "../neutral-repo.ts";
+import { tailOrWithheld } from "../private-words.ts";
+import { isSafeRefPart } from "../ref-names.ts";
+import { newHome, stepCaches, type StepHomes } from "../runner/home.ts";
+import { makeDeliveryFolder, removeRunnerPath, removeDeliveryLeftovers } from "../runner/state.ts";
+import { exec, gateStepTimeoutMs, gitIn, howItEnded, inheritedEnv, reasonTail } from "../runner/steps.ts";
+import { BWRAP_MISSING, boxedCommand, bwrapBinary, projectBinds } from "../sandbox.ts";
 
 /** The last lines of a program's output for a Block reason, withheld when they name a private word. */
 export const safeTail = (output: string): string => tailOrWithheld(output, reasonTail(output));
+
+/** `owner/repo` of a GitHub https URL or a local path (a bare repo standing in for GitHub in tests), else undefined. */
+export function repoOf(url: string): string | undefined {
+  if (!/^(https:\/\/github\.com\/|file:\/\/\/|\/)/.test(url)) return undefined;
+  const parts = url.replace(/\/+$/, "").replace(/\.git$/, "").split("/");
+  const [owner, name] = parts.slice(-2);
+  return owner !== undefined && name !== undefined && /^[\w.-]+$/.test(owner) && /^[\w.-]+$/.test(name) ? `${owner}/${name}` : undefined;
+}
 
 /** How long the fetch and the push may take: 5 minutes each. */
 const GIT_TIMEOUT_MS = 5 * 60_000;

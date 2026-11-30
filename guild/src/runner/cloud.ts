@@ -5,7 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { issueNumber } from "../delivery-issue.ts";
+import { issueNumber } from "../delivery/issue.ts";
 import { gitSync, trustedGitDir } from "../git-safe.ts";
 import { HOME_ROOT } from "../home-root.ts";
 import { asObject, readJson } from "../json.ts";

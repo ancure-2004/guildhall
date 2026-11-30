@@ -1,15 +1,16 @@
 /**
  * What delivery reads before anything leaves the machine (day-4 ticket 10), from the Master's copy only:
  * - tipProblem: the branch's net change is what the Gate checked, blob by blob;
- * - scanHistory: EVERY commit of the branch (the Worker's small commits are kept, so all are pushed) changes only paths the Gate
- *   listed, never a link, a submodule, a `.git` path, `.github/` or `.gitmodules`, and every blob of every commit is read in full
- *   (as UTF-8, Latin-1 and UTF-16, so a word in a binary file or another encoding is still found) for a word of the private list
- *   and for the Home's, the copies' and the user's folder paths. A blob that cannot be read, or is over BLOB_CAP, Blocks: it is
- *   never skipped. Reasons name places, never the word, and a file whose own name is private is not named.
+ * - scanHistory: EVERY commit of the branch changes only paths the Gate listed, never a link, a submodule, a `.git` path,
+ *   `.github/` or `.gitmodules`, and every blob of every commit is read in full (as UTF-8, Latin-1 and UTF-16) for private words
+ *   and local folder paths;
+ * - scanCommits / scanShotsAndText: commit objects, PR text slots, and screenshot bytes.
  */
-import type { CopyChanges } from "./copy-changes.ts";
-import { blobBytes, entriesBetween, type TipEntry } from "./delivery-git.ts";
-import { hitLines, holdsWord } from "./private-words.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { CopyChanges } from "../copy-changes.ts";
+import { hitLines, holdsWord } from "../private-words.ts";
+import { blobBytes, entriesBetween, type TipEntry } from "./git.ts";
 
 /** The biggest blob read for the privacy check (20 MB); a bigger one Blocks. */
 export const BLOB_CAP = 20 * 1024 * 1024;
@@ -19,6 +20,14 @@ export type Privacy = { matchers: RegExp[] | undefined; roots: string[] };
 
 /** What was found in one text: the numbers of the lines with a private word, and whether a local folder path is in it. */
 export type TextHits = { lines: number[]; root: boolean };
+
+/** A GitHub closing keyword followed by an issue reference or an issue link: it would close that issue when the PR merges. */
+const CLOSING = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?=[\s:]+(?:[\w.-]+\/[\w.-]+)?#|[\s:]+https?:\/\/)/gi;
+
+/** Whether a commit message would act on GitHub: a closing keyword before a reference or link, `#<digit>`, `GH-<digit>` or an @mention. */
+export function githubActions(message: string): boolean {
+  return /#\d|\bGH-\d|(?:^|[^\w])@\w/i.test(message) || new RegExp(CLOSING.source, "i").test(message);
+}
 
 /** A path git or GitHub treats specially: a `.git` part, `.github/` (a workflow runs with the repo's secrets once pushed) or `.gitmodules`. */
 export function forbiddenPath(path: string): string | undefined {
@@ -96,3 +105,37 @@ export function scanHistory(master: string, base: string, commits: Array<[string
   }
   return { hits };
 }
+
+/** Scan raw commit objects for private words, local paths, and GitHub-acting commit messages. */
+export function scanCommits(p: Privacy, commits: Array<[string, Buffer]>): string[] {
+  const hits: string[] = [];
+  for (const [id, raw] of commits) {
+    const found = bytesHits(p, raw);
+    if (found.lines.length > 0 || found.root) hits.push(`commit ${id} (identity, headers or message)`);
+    if (githubActions(raw.toString("utf8").split("\n\n").slice(1).join("\n\n"))) {
+      hits.push(`commit ${id} (its message would close an issue, link a reference or mention someone on GitHub)`);
+    }
+  }
+  return hits;
+}
+
+/** Scan raw text parts (`[label, text]`) and screenshot files for private words or local paths. */
+export function scanTextAndShots(p: Privacy, parts: Array<[string, string]>, evidence: string, shotFiles: string[]): string[] {
+  const hits = parts.flatMap(([label, text]) => {
+    const found = textHits(p, text);
+    return [...found.lines.map((n) => `${label}, line ${n}`), ...(found.root ? [`${label} (a local folder path)`] : [])];
+  });
+  shotFiles.forEach((file, i) => {
+    try {
+      const found = bytesHits(p, readFileSync(join(evidence, file)));
+      if (found.lines.length > 0 || found.root) hits.push(`screenshot #${i + 1}`);
+    } catch {
+      hits.push(`screenshot #${i + 1}`);
+    }
+  });
+  return hits;
+}
+
+/** The Block reason for a list of places, never the word. */
+export const hitReason = (hits: string[]): string =>
+  `a private word or a local folder path is in ${hits.slice(0, 10).join(", ")}${hits.length > 10 ? `, and ${hits.length - 10} more` : ""}; nothing pushed, nothing opened`;

@@ -63,7 +63,7 @@ const GUARDED: Array<[string, RegExp]> = [
   ["guild/src/private-words.ts", /safety code/],
   ["guild/src/copy-changes.ts", /safety code/],
   ["guild/src/regular-file.ts", /safety code/],
-  ["guild/src/delivery-scan.ts", /safety code/],
+  ["guild/src/delivery/scan.ts", /safety code/],
   ["guild/test/harness.ts", /test harness/],
   ["guild/test/processes.ts", /test harness/],
   ["guild/test/fixtures/stub-gh.ts", /test harness/],

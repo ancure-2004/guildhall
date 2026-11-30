@@ -1,6 +1,6 @@
 /**
  * Tickets in the Backlog: `guild ticket add <file>` queues one (its header checked; for a Project with an `origin`, its Issue is
- * written first, delivery-issue.ts), and
+ * written first, delivery/issue.ts), and
  * the Runner's Ticket states: queued, in flight, held, blocked (BLOCKED_HOLD).
  * Only `guild` changes a Ticket's state; the Gate and the Runner decide each one.
  */
@@ -16,7 +16,7 @@ import { checkTicketFile, readTicket } from "./ticket.ts";
 import { checkWorkerTicket } from "./ticket-checks.ts";
 import { closeTicket } from "./ticket-close.ts";
 import { retryTicket } from "./ticket-retry.ts";
-import { createIssue, issueNumber, linkSubIssue } from "./delivery-issue.ts";
+import { createIssue, issueNumber, linkSubIssue } from "./delivery/issue.ts";
 import { projectsDir } from "./copies.ts";
 
 export function queuedTickets(): Item[] {

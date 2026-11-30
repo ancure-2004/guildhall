@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import type { Command } from "./cli.ts";
 import { guarded, listItems, type Item } from "./backlog.ts";
 import { copiesLine } from "./copies.ts";
-import { issueNumber } from "./delivery-issue.ts";
+import { issueNumber } from "./delivery/issue.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { landedPass } from "./landed.ts";
 import { cleanEvidence } from "./landed-evidence.ts";

@@ -1,5 +1,5 @@
 /**
- * Cloud Worker Box tests (adapters/agy/cloud-worker.ts, adapters/agy/cloud-box.ts; ticket C2-3; ADR 0008, ADR 0010).
+ * Cloud Worker Box tests (adapters/agy/cloud-worker.ts; ticket C2-3; ADR 0008, ADR 0010).
  * Tests that cloud-worker starts agy inside bwrap with a throwaway ~/.gemini, Guild login token read-only,
  * cloud-cwd writable, secrets stripped, nothing of the Project bound, and throwaway copies cleaned up.
  */

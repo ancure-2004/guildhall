@@ -1,29 +1,25 @@
 #!/usr/bin/env node
 /**
- * The agy Cloud Adapter the Runner runs for each Cloud Worker (Day 6 ticket C2-1b, C2-2, C3.1, C3.2; ADR 0010).
- * Starts one Attempt on a Cloud Worker under a pseudo-terminal (script -qfc) inside bwrap, answers its trust
- * question and terminal background-colour query, tracks progress via origin polls and checkpoints, and exits 0
- * once the Worker says GUILD-DONE and its branch guild/<ticket> is on origin. Stops the session if the time limit
- * is reached (exit 3) or at a failed checkpoint (exit 4), and records screen.txt, cloud-stop.txt,
- * cloud-progress.json and cloud-done.json via cloud-records.ts.
+ * The agy Cloud Adapter the Runner runs for each Cloud Worker (Day 6 tickets C2-1b, C2-2, C2-3, C3.1, C3.2; ADR 0008, ADR 0010).
+ * Starts one Attempt on a Cloud Worker under a pseudo-terminal (script -qfc) inside bwrap, drives terminal startup prompts
+ * via cloud-screen.ts, tracks progress via origin polls and checkpoints (cloud-checks.ts), and exits 0 once the Worker says
+ * GUILD-DONE and its branch guild/<ticket> is on origin. Stops the session at the time limit (exit 3) or a failed checkpoint (exit 4),
+ * and writes records via cloud-records.ts.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { errorMessage } from "../../guild/src/errors.ts";
-import { HOME_ROOT } from "../../guild/src/home-root.ts";
 import { readBaseFile } from "../../guild/src/gate/base-config.ts";
+import { trustedGitDir } from "../../guild/src/git-safe.ts";
+import { HOME_ROOT } from "../../guild/src/home-root.ts";
 import { startInteractive } from "../../guild/src/runner/steps-interactive.ts";
-import { bwrapBinary, BWRAP_MISSING } from "../../guild/src/sandbox.ts";
-import { removeAgyCopies } from "./agy-state.ts";
-import { cloudBoxedCommand } from "./cloud-box.ts";
+import { gitIn } from "../../guild/src/runner/steps.ts";
+import { boxedCommand, bwrapBinary, BWRAP_MISSING, type Bind } from "../../guild/src/sandbox.ts";
+import { makeAgyState, makeLoginState, removeAgyCopies } from "./agy-state.ts";
 import { afterPoll, cloudCheckMs, cloudLimitMs, cloudPollMs, idle, looping, noProgress, otherBranch, startProgress } from "./cloud-checks.ts";
-import { ConsentOptOut } from "./cloud-consent.ts";
-import { originUrl, remoteBranchCommit, remoteHeads, repoOfOrigin } from "./cloud-origin.ts";
-import { buildPrompt } from "./cloud-prompt.ts";
-import { cancelThenStop } from "./cloud-stop.ts";
 import { writeDoneRecord, writeFinalMessage, writeProgressRecord, writeScreenRecord, writeStopRecord } from "./cloud-records.ts";
-import { COLOR_QUERY_REGEX, commandLines, finalMessage, lastNonEmptyLines, MATCH_WINDOW, MAX_WELCOME_ANSWERS, stripAnsi, waitingForInput, welcomePages } from "./cloud-screen.ts";
-import { LOGIN_MISSING_EXIT, loginLine, tokenProblem } from "./login.ts";
+import { cancelThenStop, commandLines, createScreenDriver, finalMessage, lastNonEmptyLines, waitingForInput } from "./cloud-screen.ts";
+import { LOGIN_MISSING_EXIT, LOGIN_SCOPE, LOGIN_TOKEN, loginLine, tokenProblem } from "./login.ts";
 
 /** The value of a badge the Runner sets, or undefined when missing. */
 function badge(name: string): string | undefined {
@@ -33,6 +29,80 @@ function badge(name: string): string | undefined {
     return undefined;
   }
   return value;
+}
+
+/** Parse owner/repo from an origin URL or file path. */
+function repoOfOrigin(url: string): string | undefined {
+  const cleaned = url.trim().replace(/\.git$/, "").replace(/\/+$/, "");
+  const parts = cleaned.split(/[/:]/).filter(Boolean);
+  if (parts.length < 2) return undefined;
+  const [owner, name] = parts.slice(-2);
+  return `${owner}/${name}`;
+}
+
+/** The Master's copy's origin URL, or undefined when it cannot be read. */
+async function originUrl(projectDir: string): Promise<string | undefined> {
+  const r = await gitIn(projectDir, trustedGitDir(projectDir), ["config", "--get", "remote.origin.url"]);
+  if (r.status !== 0 || r.error !== undefined || !r.output.trim()) return undefined;
+  return r.output.trim();
+}
+
+/** Every branch on origin (name without refs/heads/) with its commit sha, from one ls-remote; undefined on failure. */
+async function remoteHeads(projectDir: string): Promise<Map<string, string> | undefined> {
+  const url = await originUrl(projectDir);
+  if (url === undefined) return undefined;
+  const r = await gitIn(projectDir, trustedGitDir(projectDir), ["-c", "credential.helper=!gh auth git-credential", "ls-remote", "--heads", "--", url]);
+  if (r.status !== 0 || r.error !== undefined) return undefined;
+  const heads = new Map<string, string>();
+  for (const line of r.output.split("\n")) {
+    const [sha, ref] = line.trim().split(/\s+/);
+    if (sha && ref?.startsWith("refs/heads/")) heads.set(ref.slice("refs/heads/".length), sha);
+  }
+  return heads;
+}
+
+/** The prompt a Cloud Worker starts with (Role, Playbook, the Issue to read, and on a later Attempt the Gate report). */
+function buildPrompt(roleText: string, playbookText: string, issue: string, repo: string, ticket: string, reportText?: string): string {
+  const instructions = [
+    `Read Issue #${issue} of ${repo} and do what it says.`,
+    `Work on branch guild/${ticket} from main. Push after each working step. Push no other branch.`,
+    "Start with the Seam test: once it fails for the right reason, commit and push it, within your first 10 minutes.",
+    "End with your FOUND section, then the line GUILD-DONE.",
+  ].join("\n");
+  const sections = [roleText.trim(), playbookText.trim(), instructions];
+  if (reportText !== undefined && reportText.trim() !== "") sections.push(reportText.trim());
+  return sections.join("\n\n");
+}
+
+/** Escape an argument for a shell command string. */
+function shellQuote(arg: string): string {
+  return "'" + arg.replace(/'/g, "'\\''") + "'";
+}
+
+/** Build the binds and boxed command for starting agy inside bwrap in cloud-cwd. */
+function cloudBoxedCommand(records: string, login: string, model: string, prompt: string, cloudProject: string) {
+  const home = process.env.HOME ?? "";
+  const cloudCwd = join(records, "cloud-cwd");
+  mkdirSync(cloudCwd, { recursive: true });
+  const copy = join(records, "gemini");
+  const loginCopy = join(records, "agy-login");
+  makeAgyState(join(home, ".gemini"), copy);
+  makeLoginState(login, loginCopy);
+  const scopeSource = join(loginCopy, LOGIN_SCOPE);
+  const scopeBinds: Bind[] = existsSync(scopeSource) && existsSync(join(home, ".config", "antigravity"))
+    ? [{ source: scopeSource, target: join(home, LOGIN_SCOPE), readOnly: true }]
+    : [];
+  const binds: Bind[] = [
+    { source: copy, target: join(home, ".gemini") },
+    { source: join(loginCopy, LOGIN_TOKEN), target: join(home, LOGIN_TOKEN), readOnly: true },
+    ...scopeBinds,
+    { source: cloudCwd },
+  ];
+  const innerCmd = ["agy", "--remote-agent", "--project", cloudProject, "--mode", "auto", "--model", model, "--prompt-interactive", prompt]
+    .map(shellQuote)
+    .join(" ");
+  const boxed = boxedCommand(["script", "-qfc", innerCmd, "/dev/null"], binds, cloudCwd, { ...process.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" });
+  return { file: boxed.file, args: boxed.args, env: { ...boxed.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" }, cwd: cloudCwd };
 }
 
 /** The Cloud Worker Adapter: validate badges, login, prompt, run interactive agy in box, answer screen prompts, verify branch on origin. */
@@ -49,8 +119,7 @@ async function main(): Promise<number> {
   const cloudProject = badge("GUILD_CLOUD_PROJECT");
   if ([role, ticket, base, projectDir, model, playbook, login, issue, records, cloudProject].includes(undefined)) return 1;
 
-  const home = process.env.HOME ?? "";
-  if (home === "") {
+  if ((process.env.HOME ?? "") === "") {
     console.error("agy cloud worker: HOME is not set, so there is no ~/.gemini to copy");
     return 1;
   }
@@ -122,15 +191,7 @@ async function main(): Promise<number> {
   writeProgressRecord(records ?? "", progress);
   const shas: (string | undefined)[] = [headsAtStart?.get(`guild/${ticket}`)];
 
-  let rawOutput = "";
   let lastStrippedLength = 0;
-  let trustAnswered = false;
-  let welcomeAnswered = 0;
-  const consent = new ConsentOptOut();
-  let consentTimer: NodeJS.Timeout | undefined;
-  let colorAnswered = false;
-  let promptDoneOffset: number | undefined;
-  let doneDetected = false;
   let finished = false;
   let finishedCommit: string | undefined;
   let timedOut = false;
@@ -141,6 +202,7 @@ async function main(): Promise<number> {
   let checkTimer: NodeJS.Timeout | undefined;
   let pollTimer: NodeJS.Timeout | undefined;
   let checkpointTimer: NodeJS.Timeout | undefined;
+  let consentTimer: NodeJS.Timeout | undefined;
 
   function clearAllTimers(): void {
     if (pollTimer) clearInterval(pollTimer);
@@ -148,53 +210,30 @@ async function main(): Promise<number> {
     if (checkTimer) clearTimeout(checkTimer);
     if (limitTimer) clearTimeout(limitTimer);
     if (consentTimer) clearInterval(consentTimer);
-    pollTimer = checkpointTimer = checkTimer = limitTimer = undefined;
+    pollTimer = checkpointTimer = checkTimer = limitTimer = consentTimer = undefined;
   }
 
   try {
     const boxed = cloudBoxedCommand(records ?? "", login ?? "", model ?? "", prompt, cloudProject ?? "");
+    let writePty: (keys: string) => void = () => {};
+    const screen = createScreenDriver(
+      (keys) => {
+        if (!stopped) writePty(keys);
+      },
+      () => {
+        if (checkpointTimer) {
+          clearInterval(checkpointTimer);
+          checkpointTimer = undefined;
+        }
+        void pollBranch();
+      },
+    );
     const proc = startInteractive(boxed.file, boxed.args, {
       cwd: boxed.cwd,
       env: boxed.env,
-      onData: (chunk: string) => {
-        rawOutput += chunk;
-        const strippedWindow = stripAnsi(rawOutput.slice(-MATCH_WINDOW * 2)).slice(-MATCH_WINDOW);
-
-        if (!colorAnswered && COLOR_QUERY_REGEX.test(chunk)) {
-          colorAnswered = true;
-          proc.write("\x1b]11;rgb:0000/0000/0000\x1b\\");
-        }
-
-        const pages = Math.min(welcomePages(strippedWindow), MAX_WELCOME_ANSWERS);
-        for (; welcomeAnswered < pages; welcomeAnswered++) proc.write("\r");
-        if (!stopped) consent.answer(rawOutput, strippedWindow, (k) => proc.write(k));
-
-        if (!trustAnswered && strippedWindow.includes("Do you trust the contents of this project?")) {
-          trustAnswered = true;
-          proc.write("\r");
-        }
-
-        if (!doneDetected) {
-          if (promptDoneOffset === undefined) {
-            const idx = rawOutput.indexOf("GUILD-DONE");
-            if (idx !== -1) promptDoneOffset = idx;
-          }
-          if (promptDoneOffset !== undefined) {
-            const past = rawOutput.length - promptDoneOffset > MATCH_WINDOW
-              ? strippedWindow
-              : strippedWindow.slice(strippedWindow.indexOf("GUILD-DONE") + "GUILD-DONE".length);
-            if (/(?:^|\r?\n)[ \t]*GUILD-DONE[ \t]*(?:\r?\n|$)/.test(past)) {
-              doneDetected = true;
-              if (checkpointTimer) {
-                clearInterval(checkpointTimer);
-                checkpointTimer = undefined;
-              }
-              void pollBranch();
-            }
-          }
-        }
-      },
+      onData: (chunk: string) => screen.feed(chunk),
     });
+    writePty = (keys) => proc.write(keys);
 
     limitTimer = setTimeout(() => {
       timedOut = true;
@@ -204,7 +243,7 @@ async function main(): Promise<number> {
 
     async function pollBranch(): Promise<void> {
       if (finished || stopped || timedOut || checkpointStopped) return;
-      const commit = await remoteBranchCommit(projectDir ?? "", `guild/${ticket}`);
+      const commit = (await remoteHeads(projectDir ?? ""))?.get(`guild/${ticket}`);
       if (stopped || timedOut || checkpointStopped) return;
       if (commit !== undefined) {
         finished = true;
@@ -226,28 +265,26 @@ async function main(): Promise<number> {
       if (heads !== undefined) {
         headsAtStart ??= heads;
         latestHeads = heads;
-        const sha = heads.get(`guild/${ticket}`);
-        progress = afterPoll(progress, sha);
+        progress = afterPoll(progress, heads.get(`guild/${ticket}`));
         writeProgressRecord(records ?? "", progress);
-        writeScreenRecord(records ?? "", stripAnsi(rawOutput));
+        writeScreenRecord(records ?? "", screen.stripped());
       }
       return heads !== undefined;
     }
 
     async function checkpoint(): Promise<void> {
-      if (finished || stopped || timedOut || checkpointStopped || doneDetected) return;
+      if (finished || stopped || timedOut || checkpointStopped || screen.hasDone()) return;
       if (!(await pollProgress())) return;
-      if (finished || stopped || timedOut || checkpointStopped || doneDetected) return;
+      if (finished || stopped || timedOut || checkpointStopped || screen.hasDone()) return;
       shas.push(latestHeads.get(`guild/${ticket}`));
-      const stripped = stripAnsi(rawOutput);
+      const stripped = screen.stripped();
       const since = stripped.slice(lastStrippedLength);
       const newOutput = since.length > 0;
       lastStrippedLength = stripped.length;
-      const last3 = lastNonEmptyLines(stripped);
       const reason =
         (headsAtStart === undefined ? undefined : otherBranch(headsAtStart, latestHeads)) ??
         looping(commandLines(since)) ??
-        idle(newOutput, waitingForInput(stripped), last3) ??
+        idle(newOutput, waitingForInput(stripped), lastNonEmptyLines(stripped)) ??
         noProgress(shas);
       if (reason !== undefined) {
         checkpointStopped = true;
@@ -257,7 +294,7 @@ async function main(): Promise<number> {
       }
     }
 
-    consentTimer = setInterval(() => !stopped && consent.answer(rawOutput, stripAnsi(rawOutput.slice(-MATCH_WINDOW * 2)).slice(-MATCH_WINDOW), (k) => proc.write(k)), 500);
+    consentTimer = setInterval(() => !stopped && screen.tickConsent(), 500);
     pollTimer = setInterval(() => void pollProgress(), pollMs);
     checkpointTimer = setInterval(() => void checkpoint(), checkMs);
 
@@ -265,12 +302,13 @@ async function main(): Promise<number> {
     stopped = true;
     clearAllTimers();
 
-    writeScreenRecord(records ?? "", stripAnsi(rawOutput));
+    const stripped = screen.stripped();
+    writeScreenRecord(records ?? "", stripped);
     if (finished && finishedCommit !== undefined) {
       progress = afterPoll(progress, finishedCommit);
       writeProgressRecord(records ?? "", progress);
       writeDoneRecord(records ?? "", { branch: `guild/${ticket}`, commit: finishedCommit });
-      writeFinalMessage(records ?? "", finalMessage(stripAnsi(rawOutput)));
+      writeFinalMessage(records ?? "", finalMessage(stripped));
       return 0;
     }
 
@@ -285,11 +323,7 @@ async function main(): Promise<number> {
       return 3;
     }
 
-    if (result.error !== undefined) {
-      console.error(`agy cloud worker: ${result.error}`);
-    } else {
-      console.error("agy cloud worker: session ended before branch appeared on origin");
-    }
+    console.error(result.error !== undefined ? `agy cloud worker: ${result.error}` : "agy cloud worker: session ended before branch appeared on origin");
     return 1;
   } finally {
     clearAllTimers();

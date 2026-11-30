@@ -124,15 +124,11 @@ export type BoxedWorkerResult =
   | { kind: "exited"; worker: Exec; budget: { used: number; hardStopped: boolean }; logFile: string };
 
 /**
- * Run one Worker in the Ticket's copy: write hooks, stream worker.log, enforce hard-stop grace, clean up agy state copies,
+ * Run one Worker in the Ticket's copy: stream worker.log, enforce hard-stop grace, clean up agy state copies,
  * read turn budget, and check alarm, interrupt, adapter error, and Guild login.
  */
 export async function runBoxedWorker(input: BoxedWorkerInput): Promise<BoxedWorkerResult> {
   const logFile = join(input.dir, "worker.log");
-  const zeroBudget = { used: 0, hardStopped: false };
-  const hooks = writeHooks(input.copy);
-  if (hooks !== undefined) return { kind: "stopped", end: "gate blocked", reason: `worker hooks: ${hooks}`, budget: zeroBudget, logFile };
-
   const fd = openLogIn(input.dir);
   const workerState = join(input.dir, "state");
   const worker = await runWorker(input.adapter, input.copy, input.env, workerState, (text) => appendLog(fd, text)).finally(() => closeLog(fd));

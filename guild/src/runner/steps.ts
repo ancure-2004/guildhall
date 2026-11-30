@@ -3,7 +3,7 @@
  * (fetches origin, reads the base commit and branches, and makes the Ticket's copy with its branch);
  * the Project's setup is in gate/setup.ts (C4.2). Also the helper that builds the environment the
  * Adapter and Verifier run with. Every program runs asynchronously, so a Worker or a Verifier
- * never blocks the other Tickets. They report what happened; runner.ts and runner/ticket.ts decide each
+ * never blocks the other Tickets. They report what happened; runner/index.ts and runner/ticket.ts decide each
  * Ticket's state. This module writes no guild records: those go through runner/state.ts.
  */
 import { spawn, type ChildProcess } from "node:child_process";

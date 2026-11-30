@@ -33,7 +33,7 @@ import { prepareCopy } from "./prepare.ts";
 import { newReview, reviewAttempt, writeMustFix, type ReviewState } from "./review.ts";
 import { attemptDir, removeDeliveryLeftovers, removeRunnerPath, writeGateReport, writeRunnerLive, type AttemptRecord, type RunnerLive } from "./state.ts";
 import { inheritedEnv } from "./steps.ts";
-import { hideHooks, loginDir, runBoxedWorker } from "./worker.ts";
+import { hideHooks, loginDir, runBoxedWorker, writeHooks } from "./worker.ts";
 
 /** Added to a Blocked reason when every Attempt was a planning miss (red-on-base, or the Verifier after the Seam tests passed). */
 const PLANNING_FLAG = "; likely a planning mistake: check the Seam";
@@ -151,6 +151,8 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     const lint = await baseLint(projectDir, base);
     if (lint.error !== undefined) return blocked(lint.error, verifierExits, attempt - 1, turns, perAttempt);
     if (servers.error !== undefined) return blocked(servers.error, verifierExits, attempt - 1, turns, perAttempt);
+    const hooks = writeHooks(copy);
+    if (hooks !== undefined) return blocked(`worker hooks: ${hooks}`, verifierExits, attempt - 1, turns, perAttempt);
     const dir = attemptDir(id, attempt);
     const env = attemptEnv({ header, id, base, copy, ticketFile, dir, attempt, plan, servers: servers.env, lint: lint.env, mustFix, failure });
     const cloud = header.where === "cloud" ? cloudBadges(id, options.cloudMinutes, projectDir, header.project) : {};

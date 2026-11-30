@@ -47,7 +47,7 @@ Rough turn guide: reading the area ~15 turns, writing the test ~15, code ~25, fi
 - it changes the Runner (`guild/src/runner/*.ts`, Runner steps). The Box cannot start inside the Gate's Box, so a Worker can never pass the Gate on it;
 - it touches a file the Role denies (Roles, Playbooks, hooks, checks, lint config);
 - it touches a lint door file or adds a call that only a door may make (see step 5);
-- it is delivery work (`guild/src/delivery*.ts`) or needs live credentials or a real outside service.
+- it is delivery work (`guild/src/delivery/*.ts`) or needs live credentials or a real outside service.
 
 List the Chief's children in the Parent Ticket too, so the whole piece of work is visible.
 
@@ -79,7 +79,7 @@ The Master approves the Seams and locked checks before any Worker starts.
 | Check | How | If it fails |
 |---|---|---|
 | Role allows it | `roles/<role>.json` `deny` globs (Home: `home-builder.json`; Projects: `builder.json`) | Move that change into a `who: chief` child |
-| Not a lint door file, and no door call added | `eslint-doors.js` `DOORS`: `git` runs only through the git door, `gh` only from `delivery*.ts`, child processes only through the process door, durable writes only through their owner. Each door's `allowed` list is capped | `who: chief`, or call the door module that already owns the step |
+| Not a lint door file, and no door call added | `eslint-doors.js` `DOORS`: `git` runs only through the git door, `gh` only from `delivery/*.ts`, child processes only through the process door, durable writes only through their owner. Each door's `allowed` list is capped | `who: chief`, or call the door module that already owns the step |
 | Under 420 lines on `main` | `git -C projects/<name> show origin/main:<file> \| wc -l` | Prefactor child first (split the file), or `who: chief` |
 | Seam test file absent on `main` | `git -C projects/<name> cat-file -e origin/main:<file>` must fail | Pick a new file name |
 | Copy-from file exists | same, must succeed | Pick a real file, or write `none: <reason>` |

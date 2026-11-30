@@ -65,7 +65,7 @@ const BYPASSES: Record<string, string> = {
   "dynamic import of fs/promises": `export async function load() {\n  return import("fs/promises");\n}\n`,
 };
 
-test("bad: every other way to reach a write fails lint once, naming gate.ts and ADR 0006", async () => {
+test("bad: every other way to reach a write fails lint once, naming gate/gate.ts and ADR 0006", async () => {
   for (const path of ["guild/src/cli.ts", "adapters/agy/install.ts"]) {
     for (const [name, code] of Object.entries(BYPASSES)) {
       const findings = await writerFindings(path, code);

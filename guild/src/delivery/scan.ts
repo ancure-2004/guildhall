@@ -4,7 +4,7 @@
  * - scanHistory: EVERY commit of the branch changes only paths the Gate listed, never a link, a submodule, a `.git` path,
  *   `.github/` or `.gitmodules`, and every blob of every commit is read in full (as UTF-8, Latin-1 and UTF-16) for private words
  *   and local folder paths;
- * - scanCommits / scanShotsAndText: commit objects, PR text slots, and screenshot bytes.
+ * - scanCommits / scanTextAndShots: commit objects, PR text slots, and screenshot bytes.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

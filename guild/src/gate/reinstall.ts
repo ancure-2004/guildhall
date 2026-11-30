@@ -4,7 +4,7 @@
  * virtual environment), and the Gate's change list ignores what the base's `.gitignore` files ignore, so a tampered linter, compiler or
  * test runner could pass a Ticket. Running setup again over the same folders would not undo that (an install that finds a file in place
  * may keep it), so first every file the copy holds that the base does not have and the base's `.gitignore` files ignore is removed
- * (at most IGNORED_CAP of them), the package cache is emptied, then the Project's setup runs again, boxed like the first one, with the Project's npm cache read-only
+ * (at most ignoredCap() of them), the package cache is emptied, then the Project's setup runs again, boxed like the first one, with the Project's npm cache read-only
  * (a Seam test may have written to it; only the Ticket's first setup may). When that fails (the Ticket changed the lock file, so a package is not in the cache), the Ticket's own cache is emptied and setup runs once more with no shared npm cache. The Gate
  * calls it inside the Verifier queue before the lint check and again before each ./verify run (the Seam tests run in between). Before
  * anything runs, the copy's root `setup`, `verify` and `checks/` must match the base unless the Role may change them: a script rewritten

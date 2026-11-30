@@ -1,5 +1,5 @@
 /**
- * Evidence clean-up (day-4 ticket 11): screenshots delivered to the private Evidence repo (delivery.ts records them in
+ * Evidence clean-up (day-4 ticket 11): screenshots delivered to the private Evidence repo (delivery/evidence.ts records them in
  * state/runs/<ticket>/delivered.json as `{repo, paths}`) are deleted with `gh api` (the contents API: a GET for the file's sha, then a
  * DELETE with it) once the Ticket landed more than 30 days ago (its outcome line's mergedAt). `guild today` runs this after the Landed
  * pass. A path deleted leaves the record; the record is emptied when all are gone, so each file is deleted once. A failed delete

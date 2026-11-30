@@ -181,11 +181,6 @@ export function removeRunnerLive(): void {
   rmSync(runnerFile(), { force: true });
 }
 
-/** Open one Attempt's worker.log (new, truncated) for the Adapter's output, which goes in as it arrives. Returns its fd: appendLog, then closeLog. */
-export function openWorkerLog(ticket: string, attempt: number): number {
-  return openLogIn(attemptDir(ticket, attempt));
-}
-
 /** `file` (under the state folder) when no part of its path below the state folder is a link and its last part is no folder or special file; otherwise it throws, so a planted link is never followed. */
 function noLinks(file: string, root = stateDir()): string {
   const rel = relative(root, file);
@@ -264,7 +259,7 @@ export function openVerifyLog(evidenceAttemptDir: string, runNumber: number): nu
   return fd;
 }
 
-/** Write a piece of a log as it arrives (the fd from openWorkerLog or openVerifyLog). */
+/** Write a piece of a log as it arrives (the fd from openLogIn or openVerifyLog). */
 export function appendLog(fd: number, text: string): void {
   writeSync(fd, text);
 }

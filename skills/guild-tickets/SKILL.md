@@ -44,7 +44,7 @@ Then cut each child to these limits. **A child that breaks any of them is split,
 Rough turn guide: reading the area ~15 turns, writing the test ~15, code ~25, fixing to green ~15, committing ~5. If a child needs more than ~80, split it.
 
 **Decide who builds each child.** It is `who: chief` when any of these is true:
-- it changes the Runner (`guild/src/runner-*.ts`, Runner steps). The Box cannot start inside the Gate's Box, so a Worker can never pass the Gate on it;
+- it changes the Runner (`guild/src/runner/*.ts`, Runner steps). The Box cannot start inside the Gate's Box, so a Worker can never pass the Gate on it;
 - it touches a file the Role denies (Roles, Playbooks, hooks, checks, lint config);
 - it touches a lint door file or adds a call that only a door may make (see step 5);
 - it is delivery work (`guild/src/delivery*.ts`) or needs live credentials or a real outside service.

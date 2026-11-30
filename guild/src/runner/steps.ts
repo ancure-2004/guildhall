@@ -3,16 +3,51 @@
  * (fetches origin, reads the base commit and branches, and makes the Ticket's copy with its branch);
  * the Project's setup is in gate/setup.ts (C4.2). Also the helper that builds the environment the
  * Adapter and Verifier run with. Every program runs asynchronously, so a Worker or a Verifier
- * never blocks the other Tickets. They report what happened; runner.ts and runner-ticket.ts decide each
- * Ticket's state. This module writes no guild records: those go through runner-state.ts.
+ * never blocks the other Tickets. They report what happened; runner.ts and runner/ticket.ts decide each
+ * Ticket's state. This module writes no guild records: those go through runner/state.ts.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, lstatSync } from "node:fs";
 import { join } from "node:path";
-import { errorMessage } from "./errors.ts";
-import { safeGitCommand, trustedGitDir } from "./git-safe.ts";
-import { quietWatch } from "./runner-steps-quiet.ts";
-import { interrupted, stopGroup, trackGroup, untrackGroup } from "./process-group.ts";
+import { errorMessage } from "../errors.ts";
+import { safeGitCommand, trustedGitDir } from "../git-safe.ts";
+import { interrupted, stopGroup, trackGroup, untrackGroup } from "../process-group.ts";
+
+export const SETUP_QUIET_MS = 5 * 60_000;
+
+/** The setup quiet limit: SETUP_QUIET_MS, or GUILD_SETUP_QUIET_MS (tests only) when it is a number of milliseconds above 0. */
+export function setupQuietMs(): number {
+  const raw = process.env.GUILD_SETUP_QUIET_MS;
+  const ms = raw === undefined ? Number.NaN : Number(raw);
+  return Number.isFinite(ms) && ms > 0 ? ms : SETUP_QUIET_MS;
+}
+
+/** The settings a boxed setup gets so that a stalled download fails fast instead of hanging (npm fetch timeout, retries and their waits; pip's timeout). */
+export const SETUP_NETWORK_ENV: NodeJS.ProcessEnv = {
+  npm_config_fetch_timeout: "60000",
+  npm_config_fetch_retries: "3",
+  npm_config_fetch_retry_mintimeout: "5000",
+  npm_config_fetch_retry_maxtimeout: "30000",
+  PIP_DEFAULT_TIMEOUT: "60",
+};
+
+/** A running quiet timer: `poke` on every piece of output, `clear` at the end, `result` for what the finished program reports. */
+export type QuietWatch = { poke: () => void; clear: () => void; result: () => { quiet?: number } };
+
+/** A quiet timer of `ms` (none when `ms` is undefined) that calls `onQuiet` once when `poke` has not been called for that long. */
+export function quietWatch(ms: number | undefined, onQuiet: () => void): QuietWatch {
+  let timer: NodeJS.Timeout | undefined;
+  let fired = false;
+  const arm = () => {
+    clearTimeout(timer);
+    timer = ms === undefined ? undefined : setTimeout(() => {
+      fired = true;
+      onQuiet();
+    }, ms);
+  };
+  arm();
+  return { poke: () => { if (!fired) arm(); }, clear: () => clearTimeout(timer), result: () => (fired && ms !== undefined ? { quiet: ms } : {}) };
+}
 
 /** What a program did: its exit status (or the signal that ended it), its output (stdout, then stderr), and why it could not start. */
 export type Exec = { status: number | null; signal: string | null; output: string; error?: string; timedOut?: number; quiet?: number };

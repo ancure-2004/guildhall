@@ -14,11 +14,11 @@ import { join } from "node:path";
 import { safeGitCommand, gitSync, trustedGitDir } from "./git-safe.ts";
 import { isSafeRefPart } from "./ref-names.ts";
 import { MAX_GIT_OUTPUT } from "./neutral-repo.ts";
-import { newHome, stepCaches, type StepHomes } from "./runner-home.ts";
-import { makeDeliveryFolder, removeRunnerPath, removeDeliveryLeftovers } from "./runner-state.ts";
+import { newHome, stepCaches, type StepHomes } from "./runner/home.ts";
+import { makeDeliveryFolder, removeRunnerPath, removeDeliveryLeftovers } from "./runner/state.ts";
 import { BWRAP_MISSING, boxedCommand, bwrapBinary, projectBinds } from "./sandbox.ts";
 import { tailOrWithheld } from "./private-words.ts";
-import { exec, gateStepTimeoutMs, gitIn, howItEnded, inheritedEnv, reasonTail } from "./runner-steps.ts";
+import { exec, gateStepTimeoutMs, gitIn, howItEnded, inheritedEnv, reasonTail } from "./runner/steps.ts";
 
 /** The last lines of a program's output for a Block reason, withheld when they name a private word. */
 export const safeTail = (output: string): string => tailOrWithheld(output, reasonTail(output));

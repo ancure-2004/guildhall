@@ -12,7 +12,7 @@ import { listItems, prOf } from "./backlog.ts";
 import { gitSync, trustedGitDir } from "./git-safe.ts";
 import { asObject, readJson } from "./json.ts";
 import { isSafeRefPart } from "./ref-names.ts";
-import { gitIn, howItEnded, reasonTail } from "./runner-steps.ts";
+import { gitIn, howItEnded, reasonTail } from "./runner/steps.ts";
 import { stateDir } from "./state.ts";
 import type { TicketHeader } from "./ticket.ts";
 

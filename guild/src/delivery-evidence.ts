@@ -9,9 +9,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { errorMessage } from "./errors.ts";
 import { asObject, readJson } from "./json.ts";
-import { exec, howItEnded } from "./runner-steps.ts";
+import { exec, howItEnded } from "./runner/steps.ts";
 import { safeTail } from "./delivery-git.ts";
-import { writeRunFile } from "./runner-state.ts";
+import { writeRunFile } from "./runner/state.ts";
 import { stateDir } from "./state.ts";
 
 /** How long one screenshot upload may take: 2 minutes. */

@@ -1,4 +1,4 @@
-/** Reading the outcome log (state/outcomes.jsonl), the counterpart of `appendOutcome` in runner-state.ts, which alone writes it. */
+/** Reading the outcome log (state/outcomes.jsonl), the counterpart of `appendOutcome` in runner/state.ts, which alone writes it. */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { asObject } from "./json.ts";

@@ -1,6 +1,6 @@
 /**
  * The process groups the Runner starts (day-3 tickets 08 and 09 follow-up). A Worker, and each Gate step
- * that runs Project code, runs detached in a group of its own (exec in runner-steps.ts), so stopping the
+ * that runs Project code, runs detached in a group of its own (exec in runner/steps.ts), so stopping the
  * group takes its children too. This module tracks the groups still running and stops them: stopGroup
  * (SIGTERM, then SIGKILL KILL_AFTER_MS later if anything of the group is still alive) serves the hard stop
  * and the Gate step timeout; stopAllGroups serves an interrupted `guild run`, after which interrupted() is

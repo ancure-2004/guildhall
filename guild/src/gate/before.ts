@@ -11,10 +11,10 @@
 import { existsSync } from "node:fs";
 import { join, basename, dirname } from "node:path";
 import { errorMessage } from "../errors.ts";
-import { newHome, stepCaches, type StepHomes } from "../runner-home.ts";
+import { newHome, stepCaches, type StepHomes } from "../runner/home.ts";
 import { boxedCommand, projectBinds } from "../sandbox.ts";
-import { appendLog, closeLog, openVerifyLog, removeRunnerPath, writeFresh } from "../runner-state.ts";
-import { addCopy, exec, gateStepTimeoutMs, howItEnded, inheritedEnv } from "../runner-steps.ts";
+import { appendLog, closeLog, openVerifyLog, removeRunnerPath, writeFresh } from "../runner/state.ts";
+import { addCopy, exec, gateStepTimeoutMs, howItEnded, inheritedEnv } from "../runner/steps.ts";
 import { runSetup } from "./setup.ts";
 import { BEFORE_FOLDER, journeyOf, screenshotsIn } from "../screenshots.ts";
 
@@ -90,7 +90,7 @@ async function baseRun(input: BeforeInput, journeys: string[]): Promise<string> 
   }
 }
 
-/** before.json in the Attempt's Evidence folder, written through runner-state.ts (a link or file already there is replaced). */
+/** before.json in the Attempt's Evidence folder, written through runner/state.ts (a link or file already there is replaced). */
 function writeIndex(evidence: string, index: BeforeIndex): void {
   writeFresh(join(evidence, "before.json"), `${JSON.stringify(index, null, 2)}\n`, evidence);
 }

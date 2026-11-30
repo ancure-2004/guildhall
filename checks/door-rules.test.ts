@@ -77,7 +77,7 @@ test("good: git-safe.ts may call git, and other programs are not git", async () 
 
 test("bad: gh called outside the delivery modules fails lint, naming them", async () => {
   for (const [name, code] of Object.entries(GH_BAD)) {
-    for (const path of [PLAIN, "guild/src/runner.ts", "adapters/agy/install.ts"]) {
+    for (const path of [PLAIN, "guild/src/runner/index.ts", "adapters/agy/install.ts"]) {
       const found = await findings("guild/gh-door", path, code);
       assert.equal(found.length, 1, `${path}: ${name}: ${JSON.stringify(found)}`);
       assert.match(found[0], /guild\/src\/delivery/);
@@ -98,13 +98,13 @@ test("bad: node:child_process outside the exec and Box modules fails lint, namin
     for (const path of [PLAIN, "guild/src/commands/today.ts", "adapters/agy/install.ts"]) {
       const found = await findings("guild/process-door", path, code);
       assert.equal(found.length, 1, `${path}: ${name}: ${JSON.stringify(found)}`);
-      assert.match(found[0], /guild\/src\/runner-steps\*\.ts/);
+      assert.match(found[0], /guild\/src\/runner\/steps\*\.ts/);
     }
   }
 });
 
 test("good: the exec and Box modules may start processes, and type-only imports are fine anywhere", async () => {
-  for (const path of ["guild/src/runner-steps.ts", "guild/src/git-safe.ts"]) {
+  for (const path of ["guild/src/runner/steps.ts", "guild/src/git-safe.ts"]) {
     assert.deepEqual(await findings("guild/process-door", path, PROCESS_BAD["named import"]), [], path);
     assert.deepEqual(await findings("guild/process-door", path, PROCESS_BAD["dynamic import"]), [], path);
   }

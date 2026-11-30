@@ -3,7 +3,7 @@
  * branches with their commits. Git runs only in the Master's copy, through gitIn and the trusted git folder.
  */
 import { trustedGitDir } from "../../guild/src/git-safe.ts";
-import { gitIn } from "../../guild/src/runner-steps.ts";
+import { gitIn } from "../../guild/src/runner/steps.ts";
 
 /** Parse owner/repo from an origin URL or file path. */
 export function repoOfOrigin(url: string): string | undefined {

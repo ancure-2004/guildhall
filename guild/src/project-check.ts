@@ -1,17 +1,17 @@
 /**
  * `guild project check <name>` (spec 0003 story 15, P1.11): proves a Project's environment before its first Ticket, at zero tokens.
- * A throwaway full clone of the Master's copy is made as a Ticket's copy is (runner-steps.ts `baseOf`, `addCopy`: at `origin/main`
+ * A throwaway full clone of the Master's copy is made as a Ticket's copy is (runner/steps.ts `baseOf`, `addCopy`: at `origin/main`
  * after a fetch, else `main`) in a folder of its own under `<state>/project-checks/`, never in the projects folder. In it the
  * Project's setup runs boxed as the Runner runs it (`runSetup`, with its one network retry), then its ./verify runs boxed as the
  * Gate runs it (`verify` in gate/run.ts, with VERIFY_BASE set to the base commit). The folder, clone and homes, is removed
- * whatever happened. This module starts no program and writes only that folder (removed through runner-state.ts).
+ * whatever happened. This module starts no program and writes only that folder (removed through runner/state.ts).
  */
 import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { projectsDir } from "./copies.ts";
 import { verify } from "./gate/run.ts";
-import { removeRunnerPath } from "./runner-state.ts";
-import { addCopy, baseOf, howItEnded, reasonTail } from "./runner-steps.ts";
+import { removeRunnerPath } from "./runner/state.ts";
+import { addCopy, baseOf, howItEnded, reasonTail } from "./runner/steps.ts";
 import { runSetup } from "./gate/setup.ts";
 import { projectBinds } from "./sandbox.ts";
 import { stateDir } from "./state.ts";

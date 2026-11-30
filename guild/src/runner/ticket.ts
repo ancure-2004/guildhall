@@ -1,50 +1,90 @@
 /**
- * One Ticket's run (day-3 tickets 03, 04, 07): its Issue rewritten when the Ticket file changed since (delivery-issue.ts), the Ticket's copy (a clone of the Master's copy, branch from origin/main or main; ticket 16), the
- * Project's setup (gate/setup.ts runSetup), the Worker hooks, then Attempts (up to config.attempts): a fresh Worker on the
- * same copy, then the Gate (gate/run.ts) and, once it passes, the Reviewer (runner-review.ts). A Ticket that passes both is delivered (delivery.ts: pushed, a PR opened, the copy deleted: Ready), or held when its Project has no origin; a failed
- * Attempt starts the next with the Gate report, a must-fix review starts one with the list; any other end is Blocked. Its outcome line and Backlog
- * hold are written at the end (recordEnd, runner-end.ts); each Attempt's environment comes from runner-attempt-env.ts. Several of these run at once (runner-pool.ts). A Worker's output
- * streams to its worker.log as it arrives, and the Runner stops a Worker that ignores the hard stop (runner-workers.ts).
- * A change to the Home's machinery or the agy plugin while a Worker runs Blocks its Ticket (runner-alarm.ts).
+ * One Ticket's run (day-3 tickets 03, 04, 07; day-4 ticket 10): its Issue rewritten when the Ticket file changed since (delivery-issue.ts),
+ * the Ticket's copy (a clone of the Master's copy, branch from origin/main or main; ticket 16), the Project's setup (gate/setup.ts runSetup),
+ * then Attempts (up to config.attempts): a fresh Worker on the same copy (runner/worker.ts), then the Gate (gate/run.ts) and, once it
+ * passes, the Reviewer (runner/review.ts). A Ticket that passes both is delivered (delivery.ts: pushed, a PR opened, the copy deleted: Ready),
+ * or held when its Project has no origin; a failed Attempt starts the next with the Gate report, a must-fix review starts one with the list;
+ * any other end is Blocked. Its outcome line and Backlog hold are written at the end (runner/lifecycle.ts).
  */
 import { existsSync, mkdirSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { removeAgyCopies } from "../../adapters/agy/agy-state.ts";
-import type { Item } from "./backlog.ts";
-import { HOME_ROOT } from "./home-root.ts";
-import { startTicket } from "./tickets.ts";
-import { failureLine, planningMiss, runGate, VERIFIER_STEP, type Failure } from "./gate/run.ts";
-import { ticketHomes } from "./runner-home.ts";
-import { markStarted } from "./runner-started.ts";
-import { appendLog, removeDeliveryLeftovers, attemptDir, closeLog, openWorkerLog, writeRunnerLive, type AttemptRecord, type RunnerLive } from "./runner-state.ts";
-import { trustedGitDir } from "./git-safe.ts";
-import { hideHooks, writeHooks } from "./runner-hooks.ts";
-import { runSetup } from "./gate/setup.ts";
-import { prepareCopy } from "./runner-prepare.ts";
-import { interrupted, STOPPED_REASON } from "./process-group.ts";
-import { runWorker } from "./runner-workers.ts";
-import { loginProblem } from "./runner-login.ts";
-import { baseLint, baseServers } from "./gate/base-config.ts";
-import { raiseAlarmIfChanged, type Alarm } from "./runner-alarm.ts";
-import { errorMessage } from "./errors.ts";
-import { readTicket, type TicketHeader } from "./ticket.ts";
-import { projectsDir } from "./copies.ts";
-import { readTurns } from "./turn-budget.ts";
-import { afterWorker, beginAttempt, beforeWorker, newStopPlan, stopOf, tooBigReason } from "./runner-hard-stop.ts";
-import { attemptEnv } from "./runner-attempt-env.ts";
-import { cloudBadges, cloudStopReason, CLOUD_STOP_EXITS } from "./runner-cloud.ts";
-import { pullCloudBranch } from "./runner-cloud-pull.ts";
-import { blocked, recordEnd, type Finish, type Seen } from "./runner-end.ts";
-import { fileFound, foundContext, tallyEnd, type FoundContext, type RunTally } from "./found.ts";
-import { handOver } from "./runner-deliver.ts";
-import { refreshIssue } from "./delivery-issue.ts";
-import { newReview, reviewAttempt, type ReviewState } from "./runner-review.ts";
+import type { Item } from "../backlog.ts";
+import { configFile } from "../config.ts";
+import { projectsDir } from "../copies.ts";
+import { deliver, type DeliveryInput } from "../delivery.ts";
+import { refreshIssue } from "../delivery-issue.ts";
+import { errorMessage } from "../errors.ts";
+import { fileFound, foundContext, tallyEnd, type FoundContext, type RunTally } from "../found.ts";
+import { baseLint, baseServers } from "../gate/base-config.ts";
+import { failureLine, gateReport, planningMiss, runGate, VERIFIER_STEP, type Failure } from "../gate/run.ts";
+import { runSetup } from "../gate/setup.ts";
+import { trustedGitDir } from "../git-safe.ts";
+import { HOME_ROOT } from "../home-root.ts";
+import { installStoreBinds } from "../installs.ts";
+import { interrupted, STOPPED_REASON } from "../process-group.ts";
+import { readTicket, type TicketHeader } from "../ticket.ts";
+import { startTicket } from "../tickets.ts";
+import { raiseAlarmIfChanged, type Alarm } from "./alarm.ts";
+import { cloudBadges, cloudStopReason, CLOUD_STOP_EXITS, pullCloudBranch } from "./cloud.ts";
+import { afterWorker, beforeWorker, beginAttempt, newStopPlan, stopOf, tooBigReason, turnEnv, type StopPlan } from "./hard-stop.ts";
+import { ticketHomes } from "./home.ts";
+import { blocked, markStarted, recordEnd, type Finish, type Seen } from "./lifecycle.ts";
+import { prepareCopy } from "./prepare.ts";
+import { newReview, reviewAttempt, writeMustFix, type ReviewState } from "./review.ts";
+import { attemptDir, removeDeliveryLeftovers, removeRunnerPath, writeGateReport, writeRunnerLive, type AttemptRecord, type RunnerLive } from "./state.ts";
+import { inheritedEnv } from "./steps.ts";
+import { hideHooks, loginDir, runBoxedWorker } from "./worker.ts";
 
 /** Added to a Blocked reason when every Attempt was a planning miss (red-on-base, or the Verifier after the Seam tests passed). */
 const PLANNING_FLAG = "; likely a planning mistake: check the Seam";
 
 /** What one Ticket's run needs from the Runner: the Adapter, the Attempts per Ticket, the live state the Verifier queue lists waiting Tickets in, the run's tally and its fingerprint alarm. */
 export type RunOptions = { adapter: string; cloudAdapter: string; cloudMinutes: number; attempts: number; reviewerModel: string; live: RunnerLive; tally: RunTally; alarm: Alarm };
+
+/** How a passed Ticket ended: Blocked (with the Attempt's end), held (no PR possible) or Ready (the PR's link). */
+type Handed = { kind: "blocked"; reason: string; end: string } | { kind: "held"; reason: string } | { kind: "ready"; pr: string };
+
+/** Deliver one passed Ticket; its copy is deleted only once its PR is open. */
+async function handOver(input: DeliveryInput, alarm: Alarm): Promise<Handed> {
+  const raised = raiseAlarmIfChanged(alarm, input.ticket, input.say, "before the PR was opened");
+  if (raised !== undefined) return { kind: "blocked", reason: raised, end: "alarm" };
+  const delivery = await deliver(input);
+  if (delivery.kind === "blocked") return { kind: "blocked", reason: delivery.reason, end: "delivery blocked" };
+  if (delivery.kind === "ready") removeRunnerPath(input.copy);
+  return delivery;
+}
+
+/** What an Attempt's environment is made from. */
+type AttemptInputs = { header: TicketHeader; id: string; base: string; copy: string; ticketFile: string; dir: string; attempt: number; plan: StopPlan; servers?: string; lint?: string; mustFix?: string[]; failure?: Failure };
+
+/** The Worker's environment for one Attempt; writes the must-fix list and Gate report it points at. */
+function attemptEnv(a: AttemptInputs): NodeJS.ProcessEnv {
+  const store = installStoreBinds(a.header.project, a.copy);
+  const env: NodeJS.ProcessEnv = {
+    ...inheritedEnv(),
+    ...(store?.env ?? {}),
+    GUILD_ROLE: a.header.role,
+    GUILD_PROJECT: a.header.project,
+    GUILD_TICKET: a.id,
+    GUILD_BASE: a.base,
+    GUILD_PROJECT_DIR: a.copy,
+    GUILD_TICKET_FILE: a.ticketFile,
+    GUILD_MODEL: a.header.model,
+    GUILD_PLAYBOOK: a.header.playbook,
+    GUILD_STATE: join(a.dir, "state"),
+    GUILD_RECORDS: a.dir,
+    GUILD_ATTEMPT: String(a.attempt),
+    GUILD_CONFIG: configFile(),
+    ...turnEnv(a.plan),
+    GUILD_LOGIN_DIR: loginDir(),
+    ...(store?.binds ? { GUILD_INSTALL_BINDS: JSON.stringify(store.binds) } : {}),
+  };
+  if (a.servers !== undefined) env.GUILD_SERVERS = a.servers;
+  if (a.lint !== undefined) env.GUILD_LINT = a.lint;
+  if (a.mustFix) env.GUILD_MUST_FIX = writeMustFix(a.id, a.attempt, a.mustFix);
+  if (a.failure) env.GUILD_GATE_REPORT = writeGateReport(a.id, a.attempt, gateReport(a.id, a.attempt - 1, a.failure));
+  return env;
+}
 
 /** How an Attempt ends when the Gate failed it: the step, or "Verifier exit n" for the Verifier. */
 function failureEnd(failure: Failure): string {
@@ -111,8 +151,6 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     const lint = await baseLint(projectDir, base);
     if (lint.error !== undefined) return blocked(lint.error, verifierExits, attempt - 1, turns, perAttempt);
     if (servers.error !== undefined) return blocked(servers.error, verifierExits, attempt - 1, turns, perAttempt);
-    const hooks = writeHooks(copy);
-    if (hooks !== undefined) return blocked(`worker hooks: ${hooks}`, verifierExits, attempt - 1, turns, perAttempt);
     const dir = attemptDir(id, attempt);
     const env = attemptEnv({ header, id, base, copy, ticketFile, dir, attempt, plan, servers: servers.env, lint: lint.env, mustFix, failure });
     const cloud = header.where === "cloud" ? cloudBadges(id, options.cloudMinutes, projectDir, header.project) : {};
@@ -125,23 +163,26 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     const started = Date.now();
     const stop = stopOf(plan);
     beforeWorker(plan, projectDir, copy, base);
-    const log = openWorkerLog(id, attempt);
-    const worker = await runWorker(header.where === "cloud" ? options.cloudAdapter : options.adapter, copy, env, join(dir, "state"), (text) => appendLog(log, text)).finally(() => closeLog(log));
-    removeAgyCopies(dir);
-    removeDeliveryLeftovers(dir);
-    const budget = readTurns(join(dir, "state"));
+    const res = await runBoxedWorker({
+      adapter: header.where === "cloud" ? options.cloudAdapter : options.adapter,
+      copy,
+      dir,
+      env,
+      ticket: id,
+      alarm: options.alarm,
+      alarmWhen: "while this Worker ran",
+      say,
+      afterCleanup: () => removeDeliveryLeftovers(dir),
+    });
+    const budget = res.budget;
     record.turns = budget.used;
     turns += budget.used;
-    found.lastLog = interrupted() ? undefined : join(dir, "worker.log");
-    const alarm = raiseAlarmIfChanged(options.alarm, id, say, "while this Worker ran");
-    if (alarm !== undefined) { closeAttempt(record, started, "alarm"); return blocked(alarm, verifierExits, attempt, turns, perAttempt); }
-    if (interrupted()) {
-      closeAttempt(record, started, "interrupted");
-      return blocked(STOPPED_REASON, verifierExits, attempt, turns, perAttempt);
+    found.lastLog = interrupted() ? undefined : res.logFile;
+    if (res.kind === "stopped") {
+      closeAttempt(record, started, res.end);
+      return blocked(res.reason, verifierExits, attempt, turns, perAttempt);
     }
-    if (worker.error !== undefined) { closeAttempt(record, started, "adapter could not start"); return blocked(`the Adapter could not start: ${worker.error}`, verifierExits, attempt, turns, perAttempt); }
-    const login = loginProblem(worker.status, join(dir, "worker.log"));
-    if (login !== undefined) { closeAttempt(record, started, "login"); return blocked(login, verifierExits, attempt, turns, perAttempt); }
+    const { worker } = res;
     say(`Worker ${worker.status !== null ? `exited ${worker.status}` : `ended by ${worker.signal}`}`);
     if (header.where === "cloud" && CLOUD_STOP_EXITS.has(worker.status)) { closeAttempt(record, started, "cloud stop"); return blocked(`cloud: ${cloudStopReason(dir, worker.status)}`, verifierExits, attempt, turns, perAttempt); }
     if (header.where === "cloud" && worker.status === 0) {

@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { findItem } from "./backlog.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { lastAttempt } from "./run-attempts.ts";
-import { attemptDir } from "./runner-state.ts";
+import { attemptDir } from "./runner/state.ts";
 import { readTicket } from "./ticket.ts";
 
 const POLL_MS = 2000;

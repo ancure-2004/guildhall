@@ -105,6 +105,10 @@
       "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
     },
     {
+      "glob": "guild/src/runner/**",
+      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
+    },
+    {
       "glob": "guild/src/fingerprint.ts",
       "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
     },

@@ -5,7 +5,7 @@ import type { Command } from "./cli.ts";
 import { BacklogError, findItem } from "./backlog.ts";
 import { lastAttempt } from "./run-attempts.ts";
 import { isCloudTicket, peekCloud } from "./peek-cloud.ts";
-import { attemptDir, liveRunner } from "./runner-state.ts";
+import { attemptDir, liveRunner } from "./runner/state.ts";
 
 const USAGE = "peek <ticket>";
 const POLL_MS = 300;

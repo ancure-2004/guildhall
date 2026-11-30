@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { errorMessage } from "./errors.ts";
 import { prOf, tasksAxi, type Item } from "./backlog.ts";
 import { asObject } from "./json.ts";
-import { appendOutcome } from "./runner-state.ts";
+import { appendOutcome } from "./runner/state.ts";
 
 /** How long one `gh pr view` may take: 15 seconds. */
 const VIEW_TIMEOUT_MS = 15_000;

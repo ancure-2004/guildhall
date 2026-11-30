@@ -2,7 +2,7 @@
  * The Project's setup in a Ticket's copy (Day 6 ticket C4.2; IB.3; spec 0003 story 14): its own ./setup or the private
  * setup command from state/projects, run inside the box (ADR 0008) with a single retry on a network error.
  * When a Project configures `installs`, its install store is built once per hash at a fixed build path.
- * Calls `exec` through runner-steps.ts without importing node:child_process.
+ * Calls `exec` through runner/steps.ts without importing node:child_process.
  */
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -12,10 +12,10 @@ import { asObject, readJson } from "../json.ts";
 import { isLiveGuild } from "../live-guild.ts";
 import { interrupted } from "../process-group.ts";
 import { reachableWithoutLinks } from "../regular-file.ts";
-import { newHome, stepCaches, ticketHomes, type StepHomes } from "../runner-home.ts";
-import { claimFileExclusive, moveInstallFolder, removeRunnerPath, writeFresh } from "../runner-state.ts";
-import { addCopy, baseOf, exec, gateStepTimeoutMs, howItEnded, inheritedEnv, reasonTail } from "../runner-steps.ts";
-import { setupQuietMs, SETUP_NETWORK_ENV } from "../runner-steps-quiet.ts";
+import { newHome, stepCaches, ticketHomes, type StepHomes } from "../runner/home.ts";
+import { claimFileExclusive, moveInstallFolder, removeRunnerPath, writeFresh } from "../runner/state.ts";
+import { addCopy, baseOf, exec, gateStepTimeoutMs, howItEnded, inheritedEnv, reasonTail } from "../runner/steps.ts";
+import { setupQuietMs, SETUP_NETWORK_ENV } from "../runner/steps.ts";
 import { bwrapBinary, BWRAP_MISSING, boxedCommand, projectBinds } from "../sandbox.ts";
 import { stateDir } from "../state.ts";
 

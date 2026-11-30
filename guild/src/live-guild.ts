@@ -1,4 +1,4 @@
-/** Whether a pid is a live guild process, the test for the holder of the Runner claim (runner.json) and of the Verifier queue lock (runner-state.ts). Reads only. */
+/** Whether a pid is a live guild process, the test for the holder of the Runner claim (runner.json) and of the Verifier queue lock (runner/state.ts). Reads only. */
 import { readFileSync } from "node:fs";
 
 /** Whether a process with this pid exists (a signal 0 probe; EPERM still means it exists). */

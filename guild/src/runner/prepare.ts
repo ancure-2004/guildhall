@@ -6,9 +6,9 @@
  * copy is cloned on the PARENT's branch `guild/<parent>`, at the tip the parent pushed (fetched from `origin`), which is its base.
  */
 import { existsSync } from "node:fs";
-import { dropParentTip, parentTip, pushedOf, readyParent, type FollowUp } from "./follow-up.ts";
-import { addCopy, baseOf, branchExists, remoteBranchExists } from "./runner-steps.ts";
-import type { TicketHeader } from "./ticket.ts";
+import { dropParentTip, parentTip, pushedOf, readyParent, type FollowUp } from "../follow-up.ts";
+import { addCopy, baseOf, branchExists, remoteBranchExists } from "./steps.ts";
+import type { TicketHeader } from "../ticket.ts";
 
 /** The Ticket's branch, its base commit, one line saying where the base came from, and (a follow-up) the parent and the PR to update; or why there is no copy. */
 export type Prepared = { branch: string; base: string; note: string; followUp?: FollowUp } | { error: string };

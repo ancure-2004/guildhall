@@ -1,1 +1,1 @@
-export { runCommand as default } from "../runner.ts";
+export { runCommand as default } from "../runner/index.ts";

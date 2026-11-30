@@ -1,19 +1,44 @@
 /**
- * The Runner's concurrency loop (day-3 ticket 07): it keeps up to `workers` local and `cloud.workers` cloud Tickets in flight (C4.3), each one a
- * runTicket promise. Whenever one ends, the queue is read again and the next queued Ticket starts, in
+ * The Runner's concurrency loop (day-3 ticket 07; spec 0003 story 9): it keeps up to `workers` local and `cloud.workers` cloud Tickets
+ * in flight (C4.3), each one a runTicket promise. Whenever one ends, the queue is read again and the next queued Ticket starts, in
  * Backlog order, so Tickets queued meanwhile are picked up. With `only` (a named Ticket), just that one runs.
- * A queued Ticket whose `touches:` share a path with one in flight (same Project) is skipped for now, once said (runner-touches.ts); the next
- * queued Ticket that does not overlap starts, and the skipped one starts when the other ends. It returns when no Ticket is in flight and none is left to start. Once the Home's machinery changed
- * (runner-alarm.ts), it starts no more; the Tickets in flight finish.
+ * A queued Ticket whose `touches:` share a path with one in flight (same Project) is skipped for now, once said; the next
+ * queued Ticket that does not overlap starts, and the skipped one starts when the other ends. It returns when no Ticket is in flight
+ * and none is left to start. Once the Home's machinery changed (runner/alarm.ts), it starts no more; the Tickets in flight finish.
  */
-import type { Item } from "./backlog.ts";
-import { errorMessage } from "./errors.ts";
-import { runTicket, type RunOptions } from "./runner-ticket.ts";
-import { newTicketsHalt } from "./runner-alarm.ts";
-import { interrupted } from "./process-group.ts";
-import { queuedTickets } from "./tickets.ts";
-import { blocker, footprintOf, type Footprint } from "./runner-touches.ts";
+import { resolve } from "node:path";
+import type { Item } from "../backlog.ts";
+import { errorMessage } from "../errors.ts";
+import { HOME_ROOT } from "../home-root.ts";
+import { interrupted } from "../process-group.ts";
+import { readTicket } from "../ticket.ts";
+import { queuedTickets } from "../tickets.ts";
+import { newTicketsHalt } from "./alarm.ts";
+import { runTicket, type RunOptions } from "./ticket.ts";
 
+/** What a Ticket will change: its Project and the files it lists, and where its Worker runs (C4.3: local and cloud slots are counted apart). */
+export type Footprint = { project: string; touches: string[]; where: "local" | "cloud" };
+
+/** The Footprint of a queued Ticket, from its file's header; undefined when the header cannot be read. */
+export function footprintOf(item: Item): Footprint | undefined {
+  const header = readTicket(resolve(HOME_ROOT, item.body));
+  return typeof header === "string" ? undefined : { project: header.project, touches: header.touches, where: header.where };
+}
+
+/** The first path two Footprints share, when they are of the same Project; undefined when they are apart. */
+export function sharedPath(a: Footprint, b: Footprint): string | undefined {
+  return a.project === b.project ? a.touches.find((path) => b.touches.includes(path)) : undefined;
+}
+
+/** The Ticket in flight that `next` must wait for, with the path they share; undefined when none. */
+export function blocker(next: Footprint | undefined, flying: Map<string, Footprint | undefined>): { id: string; path: string } | undefined {
+  if (next === undefined) return undefined;
+  for (const [id, other] of flying) {
+    const path = other === undefined ? undefined : sharedPath(next, other);
+    if (path !== undefined) return { id, path };
+  }
+  return undefined;
+}
 
 /** One Ticket's run, whose own errors are printed and never reach the loop. */
 async function runOne(item: Item, options: RunOptions): Promise<void> {

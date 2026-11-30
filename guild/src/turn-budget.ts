@@ -5,7 +5,7 @@
  * at turns.warn the next post-invocation tells the Worker once (turn-warned is the claim, made
  * exclusively, so the message is never delivered twice). This module is the one writer of those
  * files (ADR 0006). Settings come from readConfig(); a refused file falls back to the defaults. The Runner may set
- * GUILD_TURN_STOP per Attempt, which wins over turns.stop (runner-hard-stop.ts).
+ * GUILD_TURN_STOP per Attempt, which wins over turns.stop (runner/hard-stop.ts).
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

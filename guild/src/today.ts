@@ -7,7 +7,7 @@ import { issueNumber } from "./delivery-issue.ts";
 import { HOME_ROOT } from "./home-root.ts";
 import { landedPass } from "./landed.ts";
 import { cleanEvidence } from "./landed-evidence.ts";
-import { runnerLine, verifierLines } from "./runner-status.ts";
+import { runnerLine, verifierLines } from "./runner/status.ts";
 import { readTicket, type TicketHeader } from "./ticket.ts";
 
 /** Format one item's line and any reason or landed note lines. */

@@ -4,7 +4,7 @@ import { BacklogError } from "./backlog.ts";
 import { gatherBoard } from "./board-data.ts";
 import { redrawUntilStopped } from "./board-loop.ts";
 import { renderBoard } from "./board-render.ts";
-import { clock } from "./runner-status.ts";
+import { clock } from "./runner/status.ts";
 
 const USAGE = "board [--once] [--width <n>] [--height <n>] [--every <seconds>]";
 

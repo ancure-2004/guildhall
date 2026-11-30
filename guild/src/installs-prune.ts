@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { isInstallBuilt, projectInstallConfig } from "./installs.ts";
 import { isLiveGuild } from "./live-guild.ts";
-import { removeRunnerPath } from "./runner-state.ts";
+import { removeRunnerPath } from "./runner/state.ts";
 import { stateDir } from "./state.ts";
 
 /** What `pruneProjectInstalls` returns: output lines to print, or refusal. */

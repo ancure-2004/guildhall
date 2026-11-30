@@ -7,13 +7,13 @@
  * (gate/reinstall.ts: installed files cleared, setup run again). A Verifier that could not run (exit 2, any exit but 0 and 1,
  * or a signal) is re-run once with no new Worker. The result says whether the Attempt passed, failed (the
  * Runner starts a fresh Worker, unless it was the last) or Blocked the Ticket. This module writes no records:
- * the Verifier log and Verifier queue lock go through runner-state.ts.
+ * the Verifier log and Verifier queue lock go through runner/state.ts.
  */
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { judgeChangedFiles, type GateRequest } from "./gate.ts";
 import { changesBetween, copyChanges, type CopyChanges } from "../copy-changes.ts";
-import { newHome, stepCaches, type StepHomes } from "../runner-home.ts";
+import { newHome, stepCaches, type StepHomes } from "../runner/home.ts";
 import { findSwitchedOffChecks } from "./switched-off.ts";
 import { judgeSeams, RED_STEP, type SeamStep } from "./seams.ts";
 import { runBeforeRun } from "./before.ts";
@@ -30,8 +30,8 @@ import {
   writeRunnerLive,
   type RunnerLive,
   type VerifierLock,
-} from "../runner-state.ts";
-import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, reasonTail, type Exec } from "../runner-steps.ts";
+} from "../runner/state.ts";
+import { exec, gateStepTimeoutMs, howItEnded, inheritedEnv, reasonTail, type Exec } from "../runner/steps.ts";
 
 /** The step a scope or lint refusal fails an Attempt at. */
 export const SCOPE_STEP = "allowed files and lint";
@@ -60,7 +60,7 @@ export type GateInput = {
   project: string;
   /** The Project's Master copy, the only place git runs outside the box (git-safe.ts) and where the base tree is read. */
   projectDir: string;
-  /** Where the Ticket's boxed steps get a fresh HOME each, and their shared cache (runner-home.ts). */
+  /** Where the Ticket's boxed steps get a fresh HOME each, and their shared cache (runner/home.ts). */
   homes: StepHomes;
   /** The Project's lint command as the Runner read it at the base commit (gate/base-config.ts); undefined when the base has none. */
   lint: string[] | undefined;

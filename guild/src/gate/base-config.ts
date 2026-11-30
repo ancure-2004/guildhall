@@ -8,7 +8,7 @@ import { errorMessage } from "../errors.ts";
 import { trustedGitDir } from "../git-safe.ts";
 import { LINT_CONFIG, LINT_MAX_BYTES, parseLint } from "../hook/lint.ts";
 import { parseServers, SERVERS_CONFIG, SERVERS_MAX_BYTES } from "../hook/servers.ts";
-import { gitIn } from "../runner-steps.ts";
+import { gitIn } from "../runner/steps.ts";
 
 /** What the base commit holds at a path: its `text`, nothing (absent), or an `error` that Blocks the Ticket. */
 export type BaseFile = { text?: string; error?: string };

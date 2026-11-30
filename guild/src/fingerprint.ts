@@ -4,7 +4,7 @@
  * every file of the installed agy plugin folder. Machinery keys are relative to the machinery root
  * ("roles/builder.md"); plugin keys are relative to the user's home, so the Master reads the full path.
  * $GUILD_MACHINERY_ROOT moves the machinery root (tests only). Where agy discovers the plugin folder:
- * adapters/agy/FACTS.md. This module only reads; runner-alarm.ts decides what a change means.
+ * adapters/agy/FACTS.md. This module only reads; runner/alarm.ts decides what a change means.
  */
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync, type Stats } from "node:fs";

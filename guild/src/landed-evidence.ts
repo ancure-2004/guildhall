@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { asObject, readJson } from "./json.ts";
 import { readOutcomes } from "./outcomes-read.ts";
-import { writeRunFile } from "./runner-state.ts";
+import { writeRunFile } from "./runner/state.ts";
 import { stateDir } from "./state.ts";
 
 /** Evidence is kept this long after the Ticket landed: 30 days. */

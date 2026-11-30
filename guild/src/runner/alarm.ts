@@ -8,12 +8,12 @@
  * Whichever check first sees a change handles it. Workers already running finish normally. Where agy discovers
  * the plugin: adapters/agy/FACTS.md. fingerprint.ts only reads; this module does the writes.
  */
-import { installAgy } from "../../adapters/agy/install.ts";
-import { InstallLog } from "../../adapters/install-log.ts";
-import { changedPaths, takeFingerprint, userHome, type Snapshot } from "./fingerprint.ts";
-import { HOME_ROOT } from "./home-root.ts";
-import { errorMessage } from "./errors.ts";
-import { notify } from "./notify.ts";
+import { installAgy } from "../../../adapters/agy/install.ts";
+import { InstallLog } from "../../../adapters/install-log.ts";
+import { changedPaths, takeFingerprint, userHome, type Snapshot } from "../fingerprint.ts";
+import { HOME_ROOT } from "../home-root.ts";
+import { errorMessage } from "../errors.ts";
+import { notify } from "../notify.ts";
 
 /** How many changed paths a reason or a notification names before "and N more". */
 const NAMED_PATHS = 10;

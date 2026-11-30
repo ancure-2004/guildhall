@@ -10,7 +10,7 @@ import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { findItem, tasksAxi } from "./backlog.ts";
 import { projectsDir } from "./copies.ts";
-import { liveRunner, removeRunnerPath } from "./runner-state.ts";
+import { liveRunner, removeRunnerPath } from "./runner/state.ts";
 
 const USAGE = "usage: guild ticket close <id> --note <why>";
 

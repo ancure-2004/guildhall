@@ -1,6 +1,6 @@
 /**
  * The one place that builds a bwrap call (ADR 0008; day-3 ticket 11, day-4 ticket 14). A Worker (adapters/agy/worker.ts)
- * and each Gate step that runs Project code (gate/seams.ts, gate/run.ts, runner-steps.ts) start their program through
+ * and each Gate step that runs Project code (gate/seams.ts, gate/run.ts, runner/steps.ts) start their program through
  * here, so the rules cannot drift. The box has its own PID namespace; the root is read-only and /tmp a fresh tmpfs; then
  * the host's session and daemon sockets are hidden (/run/user/<uid>, the docker and system D-Bus sockets); then the private
  * paths (the user's ~/.ssh, ~/.gnupg, credentials, other agents' state and shell histories as empty tmpfs folders or

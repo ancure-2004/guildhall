@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { originUrl, safeTail } from "./delivery-git.ts";
 import { errorMessage } from "./errors.ts";
 import { issueFor, privateProblem } from "./issue-body.ts";
-import { exec, howItEnded } from "./runner-steps.ts";
+import { exec, howItEnded } from "./runner/steps.ts";
 import { stateDir } from "./state.ts";
 
 /** How long `gh issue create` or `gh issue edit` may take: 2 minutes. */

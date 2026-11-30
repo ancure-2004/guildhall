@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { copyChanges } from "../copy-changes.ts";
 import { judgeWrite } from "../hook/allowed-files.ts";
 import { installStoreBinds } from "../installs.ts";
-import { emptyCache, type StepHomes } from "../runner-home.ts";
+import { emptyCache, type StepHomes } from "../runner/home.ts";
 import { reachableWithoutLinks } from "../regular-file.ts";
 import { runBoxedSetupWithRetry, setupPlan } from "./setup.ts";
 

@@ -1,53 +1,34 @@
 /**
  * `guild run [<ticket-id>]` (ADR 0002, ADR 0007; docs/tickets/day-3 tickets 03, 04 and 07): the Runner.
  * One Runner runs on the machine at a time: it claims runner.json exclusively before anything else, and
- * refuses when a live one holds it. It keeps up to config.workers queued Tickets in flight (runner-pool.ts),
- * each in its own copy of the Project (a clone) on its own branch from origin/main or main (runner-ticket.ts): the setup command, the
+ * refuses when a live one holds it. It keeps up to config.workers queued Tickets in flight (runner/pool.ts),
+ * each in its own copy of the Project (a clone) on its own branch from origin/main or main (runner/ticket.ts): the setup command, the
  * Worker hooks, then Attempts, each a fresh Worker and the Gate (gate/run.ts). The Gate's Project-code
  * steps wait in the Verifier queue (gate/run.ts). Only after the claim, a Ticket left in flight by a
- * Runner that stopped is Blocked. The run's fingerprint alarm (runner-alarm.ts) takes one baseline after the claim;
+ * Runner that stopped is Blocked. The run's fingerprint alarm (runner/alarm.ts) takes one baseline after the claim;
  * a change to the Home's machinery or the agy plugin Blocks the Ticket that noticed it, notifies the Master, and
  * halts new Tickets for the machinery (a plugin change is reinstalled instead). Once the claim is made and stranded Tickets are Blocked, the run lands merged PRs as `guild today` does (landed.ts), before it picks Tickets. Each run ends with one notification
  * (found.ts): on every end, and on an interrupt, which also stops every running process group first
  * (process-group.ts) and starts nothing new.
  */
 import { join, resolve } from "node:path";
-import type { Command } from "./cli.ts";
-import { readConfig } from "./config.ts";
-import { errorMessage } from "./errors.ts";
-import { HOME_ROOT } from "./home-root.ts";
-import { interrupted, STOPPED_REASON, stopAllGroups } from "./process-group.ts";
-import { outcomeCounts, startedWith } from "./runner-started.ts";
-import { claimRunner, removeRunnerLive, type RunnerLive } from "./runner-state.ts";
-import { clock } from "./runner-status.ts";
-import { runPool } from "./runner-pool.ts";
-import { cloudAdapter } from "./runner-cloud.ts";
-import { newTicketsHalt, startAlarm } from "./runner-alarm.ts";
-import { endHold } from "./end-hold.ts";
-import { blocked, recordEnd, type Seen } from "./runner-end.ts";
-import { newTally, notifyRunEnd } from "./found.ts";
-import { inFlightTickets, queuedTickets, holdTicket } from "./tickets.ts";
-import { readOutcomes } from "./outcomes-read.ts";
-import { readTicket } from "./ticket.ts";
-import { listItems } from "./backlog.ts";
-import { landedPass } from "./landed.ts";
-
-/** The text a failed hold write adds to an outcome line's reason (runner-ticket.ts `recordEnd`). */
-const HOLD_FAILURE = "; recording the end failed:";
-
-/**
- * The hold to put back for a Ticket that already ended: the log has more lines for it than it had at its last start.
- * Undefined when it did not (no line after the start, no marker, or a last line that is not an end).
- */
-function endedHold(id: string, lines: Array<Record<string, unknown>>, counts: Map<string, number>) {
-  const started = startedWith(id);
-  if (started === undefined || (counts.get(id) ?? 0) <= started) return undefined;
-  const last = lines.filter((o) => o.ticket === id).pop();
-  const state = last?.state;
-  if (typeof last?.reason !== "string" || (state !== "held" && state !== "ready" && state !== "blocked")) return undefined;
-  const cut = last.reason.indexOf(HOLD_FAILURE);
-  return endHold({ state, reason: cut < 0 ? last.reason : last.reason.slice(0, cut), ...(typeof last.pr === "string" ? { pr: last.pr } : {}) });
-}
+import { listItems } from "../backlog.ts";
+import type { Command } from "../cli.ts";
+import { readConfig } from "../config.ts";
+import { errorMessage } from "../errors.ts";
+import { newTally, notifyRunEnd } from "../found.ts";
+import { HOME_ROOT } from "../home-root.ts";
+import { landedPass } from "../landed.ts";
+import { readOutcomes } from "../outcomes-read.ts";
+import { interrupted, STOPPED_REASON, stopAllGroups } from "../process-group.ts";
+import { readTicket } from "../ticket.ts";
+import { holdTicket, inFlightTickets, queuedTickets } from "../tickets.ts";
+import { newTicketsHalt, startAlarm } from "./alarm.ts";
+import { cloudAdapter } from "./cloud.ts";
+import { blocked, endedHold, outcomeCounts, recordEnd, type Seen } from "./lifecycle.ts";
+import { runPool } from "./pool.ts";
+import { claimRunner, removeRunnerLive, type RunnerLive } from "./state.ts";
+import { clock } from "./status.ts";
 
 /**
  * Block each Ticket left in flight by a Runner that stopped (called only after this Runner claimed runner.json).

@@ -29,7 +29,7 @@ export function fingerprint(root: string, path: string): string {
   return createHash("sha256").update(readFileSync(join(root, path))).digest("hex");
 }
 
-/** The baseline of `files` (paths in the copy) as the text of `baseline.json`; the Runner saves it (runner-state.ts owns the file). */
+/** The baseline of `files` (paths in the copy) as the text of `baseline.json`; the Runner saves it (runner/state.ts owns the file). */
 export function baselineText(root: string, files: string[]): string {
   const baseline: Baseline = Object.fromEntries(files.map((f) => [f, fingerprint(root, f)]));
   return JSON.stringify(baseline);

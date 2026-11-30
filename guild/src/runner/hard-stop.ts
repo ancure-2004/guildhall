@@ -1,14 +1,14 @@
 /**
  * The turn budget across one Ticket's Attempts (spec 0003 stories 11 and 12). A Worker that hits the hard stop is stopped, and
- * the Gate then judges what its copy holds (runner-ticket.ts); this module holds the rest: the stop count each Attempt gets
+ * the Gate then judges what its copy holds (runner/ticket.ts); this module holds the rest: the stop count each Attempt gets
  * (`turns.stop` may be a list: the next Attempt moves to the next entry, staying at the last, only after an Attempt that hit the
  * hard stop AND changed the copy's files) and the reason a last Attempt that hit the hard stop and failed the Gate is Blocked.
  * Progress is decided without the copy's git (ADR 0008): the content fingerprint of copy-changes.ts, read-only, before and after
  * the Worker. It is taken only while a later entry exists to move to.
  */
-import { stopCount, stopFor } from "./config.ts";
-import { changesBetween, copyChanges, type CopyChanges } from "./copy-changes.ts";
-import { turnBudget } from "./turn-budget.ts";
+import { stopCount, stopFor } from "../config.ts";
+import { changesBetween, copyChanges, type CopyChanges } from "../copy-changes.ts";
+import { turnBudget } from "../turn-budget.ts";
 
 /** One Ticket's turn budget: the stop entries, which one the next Attempt uses, and the copy's fingerprint before the running Worker. */
 export type StopPlan = { stop: number | number[]; index: number; before?: CopyChanges; next?: boolean; commit?: boolean };

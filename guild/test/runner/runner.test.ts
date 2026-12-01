@@ -27,7 +27,7 @@ test("a queued Ticket whose stub diff passes ends held with the note, its branch
   assert.equal(lines[0].ticket, "H-02");
   assert.equal(lines[0].project, "herald");
   assert.equal(lines[0].role, "builder");
-  assert.equal(lines[0].model, "gemini-3.8-flash-low");
+  assert.equal(lines[0].model, "gemini-4-hydrogen-low");
   assert.equal(lines[0].attempts, 1);
   assert.deepEqual(lines[0].verifierExits, [0]);
   assert.equal(lines[0].state, "held");

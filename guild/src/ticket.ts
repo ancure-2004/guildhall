@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { HOME_ROOT } from "./home-root.ts";
+import { isKnownModel } from "./models.ts";
 import { isSafeRefPart } from "./ref-names.ts";
 import type { Door } from "./review-output.ts";
 
@@ -181,6 +182,10 @@ export function readTicket(file: string): TicketHeader | string {
   if (playbook !== undefined && (!PLAYBOOK_NAME.test(playbook) || !existsSync(join(HOME_ROOT, "playbooks", `${playbook}.md`)))) {
     return `playbook: no playbooks/${playbook}.md in the Home`;
   }
+  const model = scalars.get("model");
+  if (model !== undefined && !isKnownModel(model)) {
+    return `model: unknown model '${model}' (run 'agy models' for valid slugs)`;
+  }
   const redOnBase = scalars.get("red-on-base");
   if (redOnBase !== undefined && redOnBase !== "yes" && redOnBase !== "no") {
     return `red-on-base: must be yes or no, not ${redOnBase}`;
@@ -210,7 +215,7 @@ export function readTicket(file: string): TicketHeader | string {
     ...(children === undefined ? {} : { children }),
     ...(role === undefined ? {} : { role: role as TicketRole }),
     ...(playbook === undefined ? {} : { playbook }),
-    ...(scalars.has("model") ? { model: scalars.get("model") } : {}),
+    ...(model === undefined ? {} : { model }),
     redOnBase: redOnBase === "yes",
     door,
     visual: visual === "yes",

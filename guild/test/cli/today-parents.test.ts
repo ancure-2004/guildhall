@@ -14,7 +14,7 @@ const WORKER_HEADER = [
   "project: herald",
   "role: builder",
   "playbook: bug-fix",
-  "model: gemini-3.8-flash-low",
+  "model: gemini-4-hydrogen-low",
   "door: two-way",
   "red-on-base: no",
 ];

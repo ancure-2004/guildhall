@@ -14,7 +14,7 @@ function setup(): { state: string; env: Record<string, string> } {
   return { state, env: { GUILD_STATE: state, GUILD_BACKLOG: backlog } };
 }
 
-const WORKER_HEADER = ["project: herald", "role: builder", "playbook: bug-fix", "model: gemini-3.8-flash-low", "door: two-way", "red-on-base: no"];
+const WORKER_HEADER = ["project: herald", "role: builder", "playbook: bug-fix", "model: gemini-4-hydrogen-low", "door: two-way", "red-on-base: no"];
 
 /** A Ticket file in the state folder's tickets/herald/ with the header lines given. */
 function writeTicket(state: string, name: string, header: string[]): string {

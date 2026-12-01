@@ -125,7 +125,7 @@ test("ticket close refuses a Ticket whose Project name contains --", async () =>
   const t = setup();
   const file = join(t.state, "tickets", "odd--proj", "H-07.md");
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, ["---", "project: odd--proj", "role: builder", "playbook: feature", "model: m", "door: two-way", "red-on-base: no", "---", "# H-07: x", ""].join("\n"));
+  writeFileSync(file, ["---", "project: odd--proj", "role: builder", "playbook: feature", "model: gemini-4-hydrogen-low", "door: two-way", "red-on-base: no", "---", "# H-07: x", ""].join("\n"));
   const add = await runGuild(["ticket", "add", file], { env: t.env });
   assert.equal(add.code, 0, add.stderr);
   const r = await runGuild(["ticket", "close", "H-07", "--note", "n"], { env: t.env });

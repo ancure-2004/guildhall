@@ -123,7 +123,7 @@ export async function queue(t: Run, id = "H-02", role = "builder", seams: SeamHe
     "project: herald",
     `role: ${role}`,
     "playbook: feature",
-    "model: gemini-3.8-flash-low",
+    "model: gemini-4-hydrogen-low",
     `door: ${seams.door ?? "two-way"}`,
     `red-on-base: ${seams.redOnBase ? "yes" : "no"}`,
   ];

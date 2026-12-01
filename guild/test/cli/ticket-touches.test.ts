@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { test, runGuild, tempDir } from "../harness.ts";
 
 /** A valid header with no `touches:`; the tests add it. */
-const HEADER = ["project: herald", "role: builder", "playbook: bug-fix", "model: gemini-3.8-flash-low", "door: two-way", "red-on-base: no"];
+const HEADER = ["project: herald", "role: builder", "playbook: bug-fix", "model: gemini-4-hydrogen-low", "door: two-way", "red-on-base: no"];
 
 /** Run `guild ticket add` on a Ticket file with this header (plus `extra` lines) in a fresh state folder. */
 async function add(extra: string[]) {

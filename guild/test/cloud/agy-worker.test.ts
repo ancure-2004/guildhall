@@ -26,7 +26,7 @@ test("the bwrap call binds the Ticket's copy, the state folder and a throwaway ~
   assert.deepEqual(args.slice(args.indexOf("--chdir"), args.indexOf("--chdir") + 2), ["--chdir", f.copy]);
   assert.ok(args.includes("--die-with-parent"));
   const prompt = agyArgs(f).at(-1) ?? "";
-  assert.deepEqual(agyArgs(f).slice(0, -1), ["agy", "--new-project", "--agent", "builder", "--model", "gemini-3.8-flash-low", "--dangerously-skip-permissions", "-p"]);
+  assert.deepEqual(agyArgs(f).slice(0, -1), ["agy", "--new-project", "--agent", "builder", "--model", "gemini-4-hydrogen-low", "--dangerously-skip-permissions", "-p"]);
   assert.ok(prompt.includes(PROMPT_TAIL), prompt);
   assert.ok(prompt.includes("# Playbook: feature"), "inlines the Home Playbook in the prompt");
 });
@@ -41,7 +41,7 @@ test("each GUILD_* badge reaches the fake agy, and so do the paths its hooks rea
   assert.equal(env.GUILD_BASE, "abc123");
   assert.equal(env.GUILD_PROJECT_DIR, f.copy);
   assert.equal(env.GUILD_TICKET_FILE, f.ticketFile);
-  assert.equal(env.GUILD_MODEL, "gemini-3.8-flash-low");
+  assert.equal(env.GUILD_MODEL, "gemini-4-hydrogen-low");
   assert.equal(env.GUILD_PLAYBOOK, "feature");
   assert.equal(env.GUILD_STATE, f.state);
   assert.equal(env.GUILD_ATTEMPT, "1");

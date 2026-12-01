@@ -9,7 +9,7 @@ const MINUTE = 60 * 1000;
 /** Add a Ticket entry whose Ticket file says `where: cloud`, put it in flight, and give its Attempt a progress file. */
 function addCloudTicket(f: BoardFixture, id: string, progress?: string): void {
   const file = join(tempDir("guild-board-cloud-"), `${id}.md`);
-  writeFileSync(file, `---\nproject: herald\nrole: builder\nplaybook: feature\nmodel: m\nkind: build\ndoor: two-way\nred-on-base: no\nwhere: cloud\n---\n# ${id}: a cloud Ticket\n`);
+  writeFileSync(file, `---\nproject: herald\nrole: builder\nplaybook: feature\nmodel: gemini-4-hydrogen-low\nkind: build\ndoor: two-way\nred-on-base: no\nwhere: cloud\n---\n# ${id}: a cloud Ticket\n`);
   const r = runSync(BACKLOG_TOOL_BIN, ["add", id, `${id}: a Ticket`, "--kind", "ticket", "--repo", "herald", "--body", file, "--file", f.t.env.GUILD_BACKLOG], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr + r.stdout);
   const dir = join(f.t.state, "runs", id, "attempt-1");

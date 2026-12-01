@@ -30,7 +30,7 @@ test("a last-Attempt Worker at the hard stop whose files pass the Gate goes on t
   assert.equal(list[0].turns, 7);
 });
 
-test("a hard-stopped Attempt with Attempts left is followed by a commit Attempt before the Gate; the Gate then judges once, and its failure gives the next Attempt the Gate report", async () => {
+test("a hard-stopped Attempt with Attempts left runs the Gate immediately, and its failure gives the next Attempt the Gate report", async () => {
   const t = setup();
   await queue(t);
   smallBudget(t.env);
@@ -41,19 +41,17 @@ test("a hard-stopped Attempt with Attempts left is followed by a commit Attempt 
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /H-02: Worker hit the 5-turn hard stop; a commit Attempt follows before the Gate/);
-  assert.match(r.stdout, /H-02: attempt 2 of 3 is a commit Attempt/);
-  assert.equal(r.stdout.match(/H-02: Verifier exit/g)?.length, 2, "one Gate run for the pair, then one for Attempt 3");
+  assert.match(r.stdout, /H-02: Worker hit the 5-turn hard stop; running the Gate on what it left/);
+  assert.equal(r.stdout.match(/H-02: Verifier exit/g)?.length, 2, "Gate runs for Attempt 1, then Attempt 2");
   assert.match(r.stdout, /H-02: held - /);
-  const report = join(t.env.STUB_ENV_DIR, "H-02.attempt-3.report.md");
-  assert.ok(existsSync(report), "Attempt 3 was given the Gate report");
+  const report = join(t.env.STUB_ENV_DIR, "H-02.attempt-2.report.md");
+  assert.ok(existsSync(report), "Attempt 2 was given the Gate report");
   assert.match(readFileSync(report, "utf8"), /Verifier/);
 
   const list = outcomes(t)[0].perAttempt as Entry[];
-  assert.equal(list[0].end, "hard stop");
+  assert.equal(list[0].end, "Verifier exit 1");
   assert.equal(list[0].hardStop, true);
-  assert.equal(list[1].end, "Verifier exit 1");
-  assert.equal(list[2].end, "held");
+  assert.equal(list[1].end, "held");
 });
 
 test("a last Attempt that hit the hard stop and failed the Gate is Blocked too big, naming the hard stop", async () => {
@@ -71,7 +69,7 @@ test("a last Attempt that hit the hard stop and failed the Gate is Blocked too b
   const lines = outcomes(t);
   assert.equal(lines[0].state, "blocked");
   assert.equal(lines[0].attempts, 3);
-  assert.deepEqual((lines[0].perAttempt as Entry[]).map((e) => e.hardStop), [true, undefined, true], "Attempt 2 is the commit Attempt: 7 turns, within its 15");
+  assert.deepEqual((lines[0].perAttempt as Entry[]).map((e) => e.hardStop), [true, true, true]);
 });
 
 test("a last-Attempt Gate failure without the hard stop keeps the ordinary reason", async () => {

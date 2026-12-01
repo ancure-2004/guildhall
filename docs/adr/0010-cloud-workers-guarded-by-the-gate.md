@@ -13,3 +13,5 @@ A Worker can now run on a vendor's cloud machine (agy `--remote-agent`) instead 
 **What the cloud cannot see.** The Role and Playbook text go into the prompt. A Project may keep its own `playbooks/<kind>.md`, which wins over the Home's and is read from the base commit; no Worker Role may edit Playbooks, Checks, `./verify` or `./setup`. Hooks a Worker meets on commit stay tight (lint of the staged files, seconds); everything heavy is the Gate's, once per Attempt.
 
 Rejected: a cloud-side Gate in GitHub Actions now (the laptop Gate is enough for 2-3 Cloud Workers; it moves when the Verifier queue is the bottleneck), and waiting for agy `--print` (the pseudo-terminal works today).
+
+Update (2026-12-01): Per-project Playbook overrides (`playbooks/<kind>.md` in a Project repo) were removed; both local and cloud Workers always receive the Home's centralized Playbook inlined into their prompt.

@@ -54,7 +54,7 @@ test("install creates one agy main agent per Role, named after it, with the Role
   assert.match(builder.front, /^description: "You are a Builder: a Worker that changes a Project's app code/m);
   assert.match(builder.front, /^mainAgent: true$/m);
   assert.match(builder.front, /^tools: \[.*\bwrite_file\b.*\]$/m);
-  assert.equal(builder.body, readFileSync(join(HOME_ROOT, "roles/builder.md"), "utf8"));
+  assert.equal(builder.body, readFileSync(join(HOME_ROOT, "roles/builder/builder.md"), "utf8"));
 
   /** The Reviewer may not write files, so it gets no file-writing tools. */
   const reviewer = parseAgent(readFileSync(join(agentsDir, "reviewer.md"), "utf8"));
@@ -63,7 +63,7 @@ test("install creates one agy main agent per Role, named after it, with the Role
   assert.doesNotMatch(reviewer.front, /edit_file|write_file/);
 });
 
-const HOME_SKILLS = ["create-verification-skill", "maintain-verification-skill", "swarm", "tdd"];
+const HOME_SKILLS = ["create-verification-skill", "maintain-verification-skill", "tdd"];
 /** The Home's own skills (not from pstack) are linked under their own name. */
 const OWN_SKILLS = ["guild-tickets"];
 
@@ -94,15 +94,15 @@ test("install merges into the Master's own config and never replaces what isn't 
   const globalHooks = JSON.stringify({ herdr: { PreInvocation: [{ type: "command", command: "herdr.sh" }] } });
   write(".gemini/config/hooks.json", globalHooks);
   write(".gemini/config/skills.json", JSON.stringify({ entries: [{ path: "~/my-skills" }] }));
-  write(".claude/skills/pstack-swarm/SKILL.md", "the Master's own swarm\n");
+  write(".claude/skills/pstack-tdd/SKILL.md", "the Master's own tdd\n");
   mkdirSync(join(home, ".claude/skills/no-mistakes"));
 
   const r = await runGuild(["adapter", "install", "agy"], { env: { HOME: home } });
 
   assert.equal(r.code, 1, "a conflict must not look like success");
-  assert.match(r.stdout, /^conflict .*pstack-swarm/m);
-  assert.equal(readFileSync(join(home, ".claude/skills/pstack-swarm/SKILL.md"), "utf8"), "the Master's own swarm\n");
-  assert.ok(lstatSync(join(home, ".claude/skills/pstack-tdd")).isSymbolicLink(), "the other skills are still linked");
+  assert.match(r.stdout, /^conflict .*pstack-tdd/m);
+  assert.equal(readFileSync(join(home, ".claude/skills/pstack-tdd/SKILL.md"), "utf8"), "the Master's own tdd\n");
+  assert.ok(lstatSync(join(home, ".claude/skills/pstack-create-verification-skill")).isSymbolicLink(), "the other skills are still linked");
   assert.ok(existsSync(join(home, ".claude/skills/no-mistakes")));
 
   assert.equal(readFileSync(join(home, ".gemini/config/hooks.json"), "utf8"), globalHooks);

@@ -13,11 +13,11 @@ import { makeDiff, test } from "../harness.ts";
 import { oneAttempt, runBounded } from "../runner-box-helpers.ts";
 import { passingChange, queue, setup, withOrigin, type Run } from "../runner-setup.ts";
 
-/** Set up Project settings for herald with given installs and lockfiles. */
-function configureProjectInstalls(t: Run, installs: string[], lockfiles: string[]): void {
+/** Set up Project settings for herald with given installs, lockfiles, and optional pythonPaths. */
+function configureProjectInstalls(t: Run, installs: string[], lockfiles: string[], pythonPaths?: string[]): void {
   const file = join(t.state, "projects", "herald.json");
   mkdirSync(join(t.state, "projects"), { recursive: true });
-  writeFileSync(file, JSON.stringify({ installs, lockfiles }));
+  writeFileSync(file, JSON.stringify({ installs, lockfiles, ...(pythonPaths ? { pythonPaths } : {}) }));
 }
 
 /** Commit an executable ./setup to the fixture's main branch and push to origin. */
@@ -145,7 +145,7 @@ test("editable install finder maps to build path but PYTHONPATH imports Ticket c
   t.fixture.git("commit", "-q", "-m", "init backend");
   t.fixture.git("push", "-q", "origin", "main");
 
-  configureProjectInstalls(t, ["backend/.venv"], ["pyproject.toml"]);
+  configureProjectInstalls(t, ["backend/.venv"], ["pyproject.toml"], ["backend"]);
 
   const setupScript = `#!/bin/sh
 mkdir -p backend/.venv/lib/python/site-packages

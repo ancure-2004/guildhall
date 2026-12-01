@@ -12,7 +12,7 @@ test("a Worker whose change Blocks it on the fingerprint alarm still has its FOU
   const t = setup();
   await queue(t);
   finalMessage(t, `FOUND (not fixed)\n- ${ITEM}\n`);
-  t.env.STUB_TOUCH = join(t.machinery, "roles/builder.md");
+  t.env.STUB_TOUCH = join(t.machinery, "roles/builder/builder.md");
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);

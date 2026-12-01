@@ -296,16 +296,60 @@ export function releaseVerifierLock(lock: VerifierLock): void {
   if (held?.pid === lock.pid && held.ticket === lock.ticket) rmSync(lockFile(), { force: true });
 }
 
-/** Move every attempt-<n> folder of `ticket` into a new previous-<timestamp> folder under it, for `guild ticket retry` (the old Evidence stays; a stale cloud-stop.txt is not read as the new try's); returns that folder, or undefined when there was none. */
+const RETRY_MUST_FIX = "retry-must-fix.json";
+
+/** Extract open must-fix findings from a failed `review.json`, or undefined when absent, unreadable, passed, or empty. */
+function openMustFixOf(reviewFile: string): string[] | undefined {
+  const text = readText(reviewFile);
+  if (text === undefined) return undefined;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+  const data = asObject(raw);
+  if (data?.passed !== false || !Array.isArray(data.rounds)) return undefined;
+  const last = asObject(data.rounds.at(-1));
+  const mustFix = last?.mustFix;
+  if (!Array.isArray(mustFix)) return undefined;
+  const findings = mustFix.filter((item): item is string => typeof item === "string" && item.trim() !== "");
+  return findings.length > 0 ? findings : undefined;
+}
+
+/**
+ * Move every attempt-<n>, review-<n> and review.json of `ticket` into a new previous-<timestamp> folder under it,
+ * for `guild ticket retry` (the old Evidence stays; stale cloud-stop.txt and review records are not read as the new try's).
+ * Before archiving, saves any open must-fix findings from a failed review.json to retry-must-fix.json.
+ * Returns that folder, or undefined when there was nothing to move.
+ */
 export function moveAttemptsAside(ticket: string, now: Date = new Date()): string | undefined {
   const runDir = join(stateDir(), "runs", ticket);
   if (!existsSync(runDir)) return undefined;
-  const attempts = readdirSync(runDir).filter((n) => /^attempt-\d+$/.test(n));
-  if (attempts.length === 0) return undefined;
+  const entries = readdirSync(runDir).filter((n) => /^attempt-\d+$/.test(n) || /^review-\d+$/.test(n) || n === "review.json");
+  if (entries.length === 0) return undefined;
+  const findings = openMustFixOf(join(runDir, "review.json"));
+  if (findings !== undefined) writeRunFile(ticket, RETRY_MUST_FIX, JSON.stringify(findings) + "\n");
   const dest = join(runDir, `previous-${now.toISOString().replace(/[:.]/g, "-")}`);
   mkdirSync(dest, { recursive: true });
-  for (const name of attempts) renameSync(join(runDir, name), join(dest, name));
+  for (const name of entries) renameSync(join(runDir, name), join(dest, name));
   return dest;
+}
+
+/** Read and delete `runs/<ticket>/retry-must-fix.json` when present; returns its string array, or undefined. */
+export function consumeRetryMustFix(ticket: string): string[] | undefined {
+  const file = join(stateDir(), "runs", ticket, RETRY_MUST_FIX);
+  const text = readText(file);
+  if (text === undefined) return undefined;
+  rmSync(file, { force: true });
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (!Array.isArray(parsed)) return undefined;
+    const findings = parsed.filter((item): item is string => typeof item === "string" && item.trim() !== "");
+    return findings.length > 0 ? findings : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

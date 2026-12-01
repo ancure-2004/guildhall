@@ -110,7 +110,6 @@ run();
 export type FixtureOptions = {
   attempt?: number;
   extra?: NodeJS.ProcessEnv;
-  projectPlaybook?: string;
   customAgyBody?: string;
 };
 
@@ -150,11 +149,6 @@ export function fixture(opts: FixtureOptions = {}): Fixture {
 
   const project = createFixtureProject({ files: { "src/a.ts": "export const a = 1;\n" } });
   project.git("remote", "add", "origin", origin);
-  if (opts.projectPlaybook !== undefined) {
-    project.write("playbooks/feature.md", opts.projectPlaybook);
-    project.git("add", "playbooks/feature.md");
-    project.git("commit", "-q", "-m", "project playbook");
-  }
   project.git("push", "-q", "-u", "origin", "main");
   const baseSha = project.git("rev-parse", "HEAD");
 

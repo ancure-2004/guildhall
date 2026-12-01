@@ -13,19 +13,53 @@ function configWith(text: string): Record<string, string> {
 test("no settings file means the defaults: 2 Workers, 3 Attempts, turns 40 and 80", async () => {
   const r = await runGuild(["config"], { env: { GUILD_CONFIG: join(tempDir("guild-config-"), "missing.json") } });
   assert.equal(r.code, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout.slice(r.stdout.indexOf("{"))), { workers: 2, attempts: 3, turns: { warn: 40, stop: 80 }, reviewer: { model: "gemini-4-hydrogen-medium" }, cloud: { workers: 2, minutes: 30 } });
+  assert.deepEqual(JSON.parse(r.stdout.slice(r.stdout.indexOf("{"))), {
+    workers: 2,
+    attempts: 3,
+    turns: { warn: 40, stop: 80 },
+    reviewer: { model: "gemini-4-hydrogen-medium", fastModel: "gemini-4-hydrogen-low" },
+    cloud: { workers: 2, minutes: 30 },
+  });
 });
 
 test("the Home's own guild.config.json holds the pilot's numbers", async () => {
   const r = await runGuild(["config"]);
   assert.equal(r.code, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout.slice(r.stdout.indexOf("{"))), { workers: 2, attempts: 3, turns: { warn: 40, stop: 80 }, reviewer: { model: "gemini-4-hydrogen-medium" }, cloud: { workers: 2, minutes: 30 } });
+  assert.deepEqual(JSON.parse(r.stdout.slice(r.stdout.indexOf("{"))), {
+    workers: 2,
+    attempts: 3,
+    turns: { warn: 40, stop: 80 },
+    reviewer: { model: "gemini-4-hydrogen-medium", fastModel: "gemini-4-hydrogen-low" },
+    cloud: { workers: 2, minutes: 30 },
+  });
 });
 
 test("a key left out takes its default; the others are kept", async () => {
   const r = await runGuild(["config"], { env: configWith('{"workers": 1, "turns": {"stop": 60}}') });
   assert.equal(r.code, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout.slice(r.stdout.indexOf("{"))), { workers: 1, attempts: 3, turns: { warn: 40, stop: 60 }, reviewer: { model: "gemini-4-hydrogen-medium" }, cloud: { workers: 2, minutes: 30 } });
+  assert.deepEqual(JSON.parse(r.stdout.slice(r.stdout.indexOf("{"))), {
+    workers: 1,
+    attempts: 3,
+    turns: { warn: 40, stop: 60 },
+    reviewer: { model: "gemini-4-hydrogen-medium", fastModel: "gemini-4-hydrogen-low" },
+    cloud: { workers: 2, minutes: 30 },
+  });
+});
+
+test("reviewer.fastModel defaults to reviewer.model when omitted, or keeps its configured value", async () => {
+  const omitted = await runGuild(["config"], { env: configWith('{"reviewer": {"model": "gemini-9-test"}}') });
+  assert.equal(omitted.code, 0, omitted.stderr);
+  assert.deepEqual((JSON.parse(omitted.stdout.slice(omitted.stdout.indexOf("{"))) as { reviewer: unknown }).reviewer, {
+    model: "gemini-9-test",
+    fastModel: "gemini-9-test",
+  });
+
+  const explicit = await runGuild(["config"], { env: configWith('{"reviewer": {"model": "gemini-9-test", "fastModel": "gemini-9-fast"}}') });
+  assert.equal(explicit.code, 0, explicit.stderr);
+  assert.deepEqual((JSON.parse(explicit.stdout.slice(explicit.stdout.indexOf("{"))) as { reviewer: unknown }).reviewer, {
+    model: "gemini-9-test",
+    fastModel: "gemini-9-fast",
+  });
 });
 
 test("a malformed settings file is refused with one line naming the problem", async () => {
@@ -39,6 +73,8 @@ test("a malformed settings file is refused with one line naming the problem", as
     ['{"turns": {"soft": 1}}', /unknown setting turns.soft/],
     ['{"reviewer": {"model": ""}}', /reviewer.model must be a model name/],
     ['{"reviewer": {"model": 3}}', /reviewer.model must be a model name/],
+    ['{"reviewer": {"fastModel": ""}}', /reviewer.fastModel must be a model name/],
+    ['{"reviewer": {"fastModel": 3}}', /reviewer.fastModel must be a model name/],
     ['{"reviewer": {"name": "x"}}', /unknown setting reviewer.name/],
     ['{"reviewer": 1}', /reviewer must be an object/],
   ];

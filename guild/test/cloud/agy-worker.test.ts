@@ -28,6 +28,7 @@ test("the bwrap call binds the Ticket's copy, the state folder and a throwaway ~
   const prompt = agyArgs(f).at(-1) ?? "";
   assert.deepEqual(agyArgs(f).slice(0, -1), ["agy", "--new-project", "--agent", "builder", "--model", "gemini-3.8-flash-low", "--dangerously-skip-permissions", "-p"]);
   assert.ok(prompt.includes(PROMPT_TAIL), prompt);
+  assert.ok(prompt.includes("# Playbook: feature"), "inlines the Home Playbook in the prompt");
 });
 
 test("each GUILD_* badge reaches the fake agy, and so do the paths its hooks read", () => {
@@ -64,16 +65,6 @@ test("Attempt 2's prompt names the Gate report, and Attempt 1's does not", () =>
   assert.equal(envOf(second, "agy").GUILD_GATE_REPORT, report);
 });
 
-test("a commit Attempt's prompt says only to commit the work and finish", () => {
-  const f = fixture(2, { GUILD_ATTEMPT: "2", GUILD_COMMIT_ATTEMPT: "1" });
-  const r = runWorker(f);
-  assert.equal(r.status, 0, r.stderr);
-  const prompt = agyArgs(f).at(-1) ?? "";
-  assert.ok(prompt.includes(PROMPT_TAIL), prompt);
-  assert.match(prompt, /Your previous Attempt hit the turn limit\. Your work is in this copy but may not be committed\. Run git status; commit everything that belongs to the Ticket with a clear message \(git add -A && git commit -m "\.\.\."\); run the Ticket's Seam test once; then finish\. Do not start new work\./);
-  assert.doesNotMatch(prompt, /FOUND/);
-});
-
 test("the throwaway copy is deleted afterwards, and the real ~/.gemini is untouched", () => {
   const f = fixture();
   const before = readFileSync(join(f.home, ".gemini/config/projects/keep.json"), "utf8");
@@ -84,10 +75,20 @@ test("the throwaway copy is deleted afterwards, and the real ~/.gemini is untouc
   assert.deepEqual(readFileSync(join(f.home, ".gemini/antigravity-cli/conversations.db"), "utf8"), "old conversations stay out\n");
 });
 
-test("the copy holds only config, bin, settings.json, installation_id and jetski_state.pbtxt (the welcome already done, FACTS [PR]) while agy runs", () => {
+test("the copy holds only config, bin, settings.json, installation_id and jetski_state.pbtxt (the welcome already done, FACTS [PR]) while agy runs, and strips non-guildhall skills and plugins", () => {
   const f = fixture();
+  const configDir = join(f.home, ".gemini/config");
+  writeFileSync(join(configDir, "skills.json"), JSON.stringify({ entries: [{ path: "/global/skills" }] }) + "\n");
+  mkdirSync(join(configDir, "skills/extra-skill"), { recursive: true });
+  writeFileSync(join(configDir, "skills/extra-skill/SKILL.md"), "# extra\n");
+  mkdirSync(join(configDir, "plugins/guildhall"), { recursive: true });
+  writeFileSync(join(configDir, "plugins/guildhall/plugin.json"), '{"name":"guildhall"}\n');
+  mkdirSync(join(configDir, "plugins/other-plugin"), { recursive: true });
+  writeFileSync(join(configDir, "plugins/other-plugin/plugin.json"), '{"name":"other"}\n');
+
   const seen = join(f.record, "copy-listing.txt");
-  fakeProgram(f.bin, "agy", `cd "$FAKE_GEMINI_SRC" && find . -type f | sort > "${seen}"\necho done`);
+  const skillsCopy = join(f.record, "copy-skills.json");
+  fakeProgram(f.bin, "agy", `cd "$FAKE_GEMINI_SRC" && find . -type f | sort > "${seen}"\ncp "$FAKE_GEMINI_SRC/config/skills.json" "${skillsCopy}"\necho done`);
   const r = runWorker(f);
   assert.equal(r.status, 0, r.stderr);
   const listing = readFileSync(seen, "utf8").trim().split("\n").sort();
@@ -96,8 +97,13 @@ test("the copy holds only config, bin, settings.json, installation_id and jetski
     "./antigravity-cli/installation_id",
     "./antigravity-cli/jetski_state.pbtxt",
     "./antigravity-cli/settings.json",
+    "./config/plugins/guildhall/plugin.json",
     "./config/projects/keep.json",
+    "./config/skills.json",
   ]);
+  assert.deepEqual(JSON.parse(readFileSync(skillsCopy, "utf8")), { entries: [] });
+  assert.equal(existsSync(join(configDir, "skills/extra-skill/SKILL.md")), true, "real ~/.gemini/config/skills is untouched");
+  assert.equal(existsSync(join(configDir, "plugins/other-plugin/plugin.json")), true, "real ~/.gemini/config/plugins is untouched");
 });
 
 test("worker.ts exits with agy's exit code and streams agy's output", () => {

@@ -1,6 +1,6 @@
 /** The agy Adapter as the Reviewer's (day-4 ticket 09): the Ticket's copy bound read-only, the review folder read-only, and a prompt naming the diff. */
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "../harness.ts";
 import { agyArgs, bindAt, bwrapArgs, binds, fixture, runWorker } from "../agy-worker-fixture.ts";
@@ -25,6 +25,7 @@ test("a Reviewer's Ticket copy is bound read-only, and the Worker is started wit
   const prompt = agy.at(-1) ?? "";
   assert.ok(prompt.includes(join(reviewDir, "diff.patch")), prompt);
   assert.ok(prompt.includes("standards/base.md"), prompt);
+  assert.ok(prompt.includes("# Playbook: review"), "inlines playbooks/review.md in the Reviewer prompt");
 });
 
 test("a Reviewer without GUILD_REVIEW_DIR refuses in one line and starts nothing", () => {
@@ -77,4 +78,18 @@ test("the Reviewer's prompt carries the output template and says to end with it 
   for (const heading of ["MUST-FIX", "SUGGESTIONS", "MERGE DANGER", "CHECK IDEAS", "door:", "blast radius:", "could break:", "safe because:"]) assert.ok(prompt.includes(heading), heading);
   assert.match(prompt, /end your final message with this template, filled in, as plain text outside any code block/);
   assert.ok(prompt.includes(join(reviewDir, "template.md")), prompt);
+});
+
+test("on Round 2, when reviewDir/must-fix.md exists, the Reviewer prompt includes Round 1's must-fix list", () => {
+  const f = fixture(1, { GUILD_ROLE: "reviewer" });
+  const reviewDir = join(f.root, "runs", "H-02", "review-2");
+  mkdirSync(join(reviewDir, "state"), { recursive: true });
+  writeFileSync(join(reviewDir, "must-fix.md"), "# Round 1 must-fix list\n\n- [standards] src/a.ts:1 | bug | fix it\n");
+  f.env.GUILD_REVIEW_DIR = reviewDir;
+  delete f.env.GUILD_PLAYBOOK;
+  assert.equal(runWorker(f).status, 0);
+  const prompt = agyArgs(f).at(-1) ?? "";
+  assert.match(prompt, /This is Round 2/);
+  assert.ok(prompt.includes(join(reviewDir, "must-fix.md")), prompt);
+  assert.ok(prompt.includes("[standards] src/a.ts:1 | bug | fix it"), prompt);
 });

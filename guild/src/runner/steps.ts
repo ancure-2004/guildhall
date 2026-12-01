@@ -12,6 +12,8 @@ import { join } from "node:path";
 import { errorMessage } from "../errors.ts";
 import { safeGitCommand, trustedGitDir } from "../git-safe.ts";
 import { interrupted, stopGroup, trackGroup, untrackGroup } from "../process-group.ts";
+import { BWRAP_MISSING, boxedCommand, bwrapBinary, projectBinds } from "../sandbox.ts";
+import { newHome, stepCaches, type StepHomes } from "./home.ts";
 
 export const SETUP_QUIET_MS = 5 * 60_000;
 
@@ -263,4 +265,24 @@ export async function addCopy(projectDir: string, branch: string | undefined, ba
     if (!ok(r)) return failed(`git ${args[0]}`, r);
   }
   return undefined;
+}
+
+/**
+ * Commit any uncommitted changes left in `copy` inside the Box (ADR 0008, after a hard stop when the Gate passes).
+ * Never runs host git in `copy`; returns the failure reason, or undefined when clean or committed.
+ */
+export async function commitCopyBoxed(copy: string, attempt: number, homes: StepHomes): Promise<string | undefined> {
+  if (bwrapBinary() === undefined) return BWRAP_MISSING;
+  const script =
+    'if [ -n "$(git status --porcelain)" ]; then git -c core.hooksPath=/dev/null -c user.name=Guildhall -c user.email=guild@local add -A && { git diff --cached --quiet || git -c core.hooksPath=/dev/null -c user.name=Guildhall -c user.email=guild@local commit -m "$1"; }; fi';
+  const boxed = boxedCommand(
+    ["sh", "-c", script, "_", `Commit changes from attempt ${attempt}`],
+    projectBinds(copy),
+    copy,
+    inheritedEnv(),
+    { home: newHome(homes), ...stepCaches(homes) },
+  );
+  const res = await exec(boxed.file, boxed.args, copy, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs(), stopGroupOnExit: true });
+  if (res.status === 0 && res.error === undefined) return undefined;
+  return `could not commit changes from attempt ${attempt} in the Box (${howItEnded(res)}): ${reasonTail(res.output)}`;
 }

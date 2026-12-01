@@ -38,7 +38,7 @@ export function plainTitle(heading: string, id: string): string {
   return rest.charAt(0).toUpperCase() + rest.slice(1);
 }
 
-/** Format the Files section from the Role's allowed and denied files in roles/<role>.json. */
+/** Format the Files section from the Role's allowed and denied files in roles/<role>/<role>.json. */
 function filesContent(roleName: string): string {
   const role = loadRole(roleName);
   const allow = role?.allow.join(", ") ?? "";

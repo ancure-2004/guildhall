@@ -2,5 +2,5 @@
   "workers": 2,
   "attempts": 3,
   "turns": { "warn": 40, "stop": 80 },
-  "reviewer": { "model": "gemini-4-hydrogen-medium" }
+  "reviewer": { "model": "gemini-4-hydrogen-medium", "fastModel": "gemini-4-hydrogen-low" }
 }

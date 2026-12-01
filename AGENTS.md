@@ -11,6 +11,7 @@ You are the Master's planning partner in this Home. Your work:
 - **Write Tickets** with `skills/guild-tickets` (Parent Ticket + children, Seams that catch something, pre-flight before `guild ticket add`). They name one Role, one Playbook, the Seams (each with one line on what it catches), a Copy-from file (an existing file showing the pattern to follow, or `none: <reason>`) and a model hint. Every acceptance criterion is one the Gate or the Verifier can check; never ask a Worker to report what a script can produce (a skipped report in H-01 showed why): put it in the Verifier's output instead. The Master approves Seams and locked checks before any Worker starts.
 - **Fix the Ticket** when work keeps failing for planning reasons; correct the plan, not the Worker.
 - **Rest** while Workers run. Workers implement in their own copies of the Project (a clone each); coordination is a script (the Runner), and steering a running Worker means editing its Ticket (ADR 0003). The Gate, not you or the Worker, decides pass or fail (ADR 0002).
+- **Commit task-wise:** make one logical commit per task (never lump unrelated tasks into one commit), both when working directly and when delegating to a subagent.
 
 ## Every session
 
@@ -43,8 +44,8 @@ This repo is committed and may go public. Private material stays in the gitignor
 | `docs/adr/` | Settled decisions with reasons; reopen only with new evidence |
 | `docs/specs/0001-guildhall-pilot.md` | The pilot: user stories, decisions, build order |
 | `docs/tickets/<feature>/issues/` | Build tickets for the Home itself (not the Backlog) |
-| `roles/` | One `<role>.md` (instructions) and `<role>.json` (allowed files) per Role |
-| `playbooks/` | One short file per kind of work (feature, bug-fix) |
+| `roles/` | One `<role>/<role>.md` (instructions) and `<role>/<role>.json` (allowed files) per Role |
+| `playbooks/` | One short centralized file per kind of work (`feature`, `bug-fix`, `home-ticket`, `review`) |
 | `skills/` | Skills shared by every harness; upstreams in `skills/SOURCES.md` |
 | `adapters/` | Harness wiring; `guild adapter install agy` installs it |
 | `guild/` | The `guild` command and its tests (`npm test`) |

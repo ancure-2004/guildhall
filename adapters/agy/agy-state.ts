@@ -6,19 +6,31 @@
  * out. The Guild login files (login.ts) are copied the same way into the Worker's own login copy. This module is the one
  * writer of those copies (eslint.config.js FILE_OWNERS).
  */
-import { cpSync, existsSync, lstatSync, mkdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { LOGIN_SCOPE, LOGIN_TOKEN } from "./login.ts";
 
 /** What agy needs from ~/.gemini: the config folder and these antigravity-cli entries. */
 const CONFIG = "config";
+const PLUGIN_DIR = "guildhall";
 const CLI_ENTRIES = ["bin", "settings.json", "installation_id", "jetski_state.pbtxt"];
 
-/** Copy what agy needs from the user's ~/.gemini into `dir` (laid out as ~/.gemini); a missing source is skipped. */
+/** Copy what agy needs from the user's ~/.gemini into `dir` (laid out as ~/.gemini), stripping non-guildhall skills and plugins; a missing source is skipped. */
 export function makeAgyState(userGemini: string, dir: string): void {
   mkdirSync(dir, { recursive: true });
   const config = join(userGemini, CONFIG);
-  if (existsSync(config)) cpSync(config, join(dir, CONFIG), { recursive: true });
+  const destConfig = join(dir, CONFIG);
+  if (existsSync(config)) cpSync(config, destConfig, { recursive: true });
+  if (existsSync(destConfig)) {
+    writeFileSync(join(destConfig, "skills.json"), '{"entries":[]}\n');
+    rmSync(join(destConfig, "skills"), { recursive: true, force: true });
+    const plugins = join(destConfig, "plugins");
+    if (existsSync(plugins)) {
+      for (const entry of readdirSync(plugins)) {
+        if (entry !== PLUGIN_DIR) rmSync(join(plugins, entry), { recursive: true, force: true });
+      }
+    }
+  }
   for (const entry of CLI_ENTRIES) {
     const source = join(userGemini, "antigravity-cli", entry);
     if (!existsSync(source)) continue;

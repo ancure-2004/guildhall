@@ -83,7 +83,7 @@ test("the Backlog is denied even when the Worker works in the Home itself", asyn
 });
 
 test("every Role is denied the Home's own machinery, even when working in the Home", async () => {
-  const machinery = ["roles/builder.json", "playbooks/feature.md", "guild/src/cli.ts", "adapters/agy/install.ts", "skills/tdd/SKILL.md"];
+  const machinery = ["roles/builder/builder.json", "playbooks/feature.md", "guild/src/cli.ts", "adapters/agy/install.ts", "skills/tdd/SKILL.md"];
   for (const role of ROLES) {
     for (const file of machinery) {
       assertDenied(await edit(role, join(HOME_ROOT, file)), /Home's machinery/);

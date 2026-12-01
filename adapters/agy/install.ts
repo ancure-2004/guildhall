@@ -122,12 +122,12 @@ export function writeAgyHomeHooks(ctx: WorkerHooksContext, homeDir: string, log:
   });
 }
 
-/** The Roles: every `roles/<role>.md` that has its allowed-files `roles/<role>.json`. */
+/** The Roles: every `roles/<role>/<role>.md` that has its allowed-files `roles/<role>/<role>.json`. */
 function roles(ctx: InstallContext): string[] {
   const dir = join(ctx.homeRoot, "roles");
-  return readdirSync(dir)
-    .filter((f) => f.endsWith(".md") && existsSync(join(dir, f.replace(/\.md$/, ".json"))))
-    .map((f) => f.replace(/\.md$/, ""))
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && existsSync(join(dir, e.name, `${e.name}.md`)) && existsSync(join(dir, e.name, `${e.name}.json`)))
+    .map((e) => e.name)
     .sort();
 }
 
@@ -143,7 +143,7 @@ function describe(instructions: string): string {
  * itself, so the Role stays the one copy.
  */
 function agentFile(ctx: InstallContext, role: string): string {
-  const instructions = readFileSync(join(ctx.homeRoot, "roles", `${role}.md`), "utf8");
+  const instructions = readFileSync(join(ctx.homeRoot, "roles", role, `${role}.md`), "utf8");
   const readOnly = isReadOnly(role);
   const tools = AGY_TOOLS.all.filter((t) => !(readOnly && AGY_TOOLS.fileWrite.has(t)));
   return [

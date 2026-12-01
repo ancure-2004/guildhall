@@ -11,8 +11,9 @@
  * the diff and the Builder's PR summary) read-only, and a prompt naming the Ticket, the standards, the diff and the PR summary.
  */
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { errorMessage } from "../../guild/src/errors.ts";
 import { HOME_ROOT } from "../../guild/src/home-root.ts";
 import { REVIEW_TEMPLATE } from "../../guild/src/review-output.ts";
 import { boxedCommand, bwrapBinary, BWRAP_MISSING, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox.ts";
@@ -57,18 +58,12 @@ function badge(name: string): string | undefined {
   return value;
 }
 
-/** What a commit Attempt's Worker is told, and nothing more (the Runner sets GUILD_COMMIT_ATTEMPT after a hard stop). */
-const COMMIT_PROMPT = `Your previous Attempt hit the turn limit. Your work is in this copy but may not be committed. Run git status; commit everything that belongs to the Ticket with a clear message (git add -A && git commit -m "..."); run the Ticket's Seam test once; then finish. Do not start new work. In your final message, name files by their path from the repo root, never as file:// links or absolute paths.`;
-
-/** The prompt: the Ticket, its Playbook, the Ticket's copy, and on a later Attempt the Gate report to read first. */
-function promptFor(role: string, ticket: string, ticketFile: string, playbook: string, copy: string, attempt: number): string {
+/** The prompt: the Ticket, its inlined Playbook, the Ticket's copy, and on a later Attempt the Gate report to read first. */
+function promptFor(role: string, ticket: string, ticketFile: string, playbookText: string, copy: string, attempt: number): string {
   const lines = [
-    `you are the ${role} Worker for Ticket ${ticket}; read the Ticket at ${ticketFile} and follow the Playbook at ${join(HOME_ROOT, "playbooks", `${playbook}.md`)}.`,
+    `you are the ${role} Worker for Ticket ${ticket}; read the Ticket at ${ticketFile} and follow the Playbook below.`,
     `You work only in ${copy} and commit your work there. When done, end with your FOUND (not fixed) section.`,
   ];
-  if (process.env.GUILD_COMMIT_ATTEMPT === "1") {
-    return `you are the ${role} Worker for Ticket ${ticket}; the Ticket is at ${ticketFile}. You work only in ${copy}. ${COMMIT_PROMPT}`;
-  }
   if (attempt > 1 && process.env.GUILD_GATE_REPORT) {
     lines.push(`This is Attempt ${attempt}. The Gate refused the last Attempt; read its Gate report first: ${process.env.GUILD_GATE_REPORT}`);
   }
@@ -76,19 +71,25 @@ function promptFor(role: string, ticket: string, ticketFile: string, playbook: s
     const open = process.env.GUILD_GATE_REPORT ? "The Reviewer's must-fix changes are still open too" : "The Gate passed the last Attempt, but the Reviewer asked for changes";
     lines.push(`${open}; read its must-fix list first and fix every item: ${process.env.GUILD_MUST_FIX}`);
   }
-  return lines.join(" ");
+  return `${lines.join(" ")}\n\n${playbookText.trim()}`;
 }
 
-/** The Reviewer's prompt: the Ticket, the base and Project standards, the diff and the PR summary, and the read-only rule. */
-function reviewPrompt(ticket: string, ticketFile: string, copy: string, reviewDir: string): string {
+/** The Reviewer's prompt: the Ticket, the base and Project standards, the diff, the PR summary, Round 1's must-fix list on Round 2, the inlined review Playbook, and the read-only rule. */
+function reviewPrompt(ticket: string, ticketFile: string, copy: string, reviewDir: string, playbookText: string): string {
   const project = join(copy, "CODING_STANDARDS.md");
-  return [
+  const mustFixFile = join(reviewDir, "must-fix.md");
+  const header = [
     `you are the reviewer Worker for Ticket ${ticket}; read the Ticket at ${ticketFile}, the Home's base standards at ${join(HOME_ROOT, "standards", "base.md")},`,
     existsSync(project) ? `the Project's coding standards at ${project}, ` : "",
     `the Project's AGENTS.md and GLOSSARY.md in ${copy}, the diff from the base at ${join(reviewDir, "diff.patch")} and the Builder's PR summary at ${join(reviewDir, "pr-summary.md")}.`,
     `You are read-only: change nothing, and run no commands (a Rail denies them); read files only. When you have read enough, end your final message with this template, filled in, as plain text outside any code block, with all four headings (MUST-FIX, SUGGESTIONS, MERGE DANGER, CHECK IDEAS) and no other layout (a copy is at ${join(reviewDir, "template.md")}):`,
     `\n${REVIEW_TEMPLATE}`,
   ].join(" ");
+  const sections = [header, playbookText.trim()];
+  if (existsSync(mustFixFile)) {
+    sections.push(`This is Round 2. Verify Round 1's must-fix list (also at ${mustFixFile}) first:\n\n${readFileSync(mustFixFile, "utf8").trim()}`);
+  }
+  return sections.join("\n\n");
 }
 
 /** Run a program with `env` and resolve with its exit code (1 when it was ended by a signal or could not start). */
@@ -142,6 +143,14 @@ async function main(): Promise<number> {
     console.error(`agy worker: ${installBinds}`);
     return 1;
   }
+  let playbookText: string;
+  const pbName = reviewing ? "review" : playbook ?? "";
+  try {
+    playbookText = readFileSync(join(HOME_ROOT, "playbooks", `${pbName}.md`), "utf8");
+  } catch (err) {
+    console.error(`agy worker: could not read playbook file: ${errorMessage(err)}`);
+    return 1;
+  }
   const copy = join(records ?? "", "gemini");
   const loginCopy = join(records ?? "", "agy-login");
   try {
@@ -158,7 +167,7 @@ async function main(): Promise<number> {
     ];
     if (process.env.GUILD_GATE_REPORT) binds.push({ source: process.env.GUILD_GATE_REPORT, readOnly: true });
     if (process.env.GUILD_MUST_FIX) binds.push({ source: process.env.GUILD_MUST_FIX, readOnly: true });
-    const prompt = reviewing ? reviewPrompt(ticket ?? "", ticketFile ?? "", ticketCopy ?? "", reviewDir ?? "") : promptFor(role ?? "", ticket ?? "", ticketFile ?? "", playbook ?? "", ticketCopy ?? "", attempt);
+    const prompt = reviewing ? reviewPrompt(ticket ?? "", ticketFile ?? "", ticketCopy ?? "", reviewDir ?? "", playbookText) : promptFor(role ?? "", ticket ?? "", ticketFile ?? "", playbookText, ticketCopy ?? "", attempt);
     const agy = ["agy", "--new-project", "--agent", role ?? "", "--model", model ?? "", "--dangerously-skip-permissions", "-p", prompt];
     const boxed = boxedCommand(agy, binds, ticketCopy ?? "", { ...process.env, GUILD_IN_BOX: "1", AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" });
     return await run(boxed.file, boxed.args, boxed.env);

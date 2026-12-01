@@ -68,7 +68,7 @@ export function judgeWrite(role: string | undefined, file: string, projectDir: s
   if (rule) return { allowed: false, reason: `${rel}: ${rule.reason}` };
   if (files.allow.length === 0) return { allowed: false, reason: `${rel}: the ${role} Role is read-only; it may not edit files` };
   if (!files.allow.some((g) => globMatch(g, rel))) {
-    return { allowed: false, reason: `${rel} is outside the ${role} Role's allowed files (roles/${role}.json)` };
+    return { allowed: false, reason: `${rel} is outside the ${role} Role's allowed files (roles/${role}/${role}.json)` };
   }
   return { allowed: true };
 }

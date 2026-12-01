@@ -58,7 +58,7 @@ test("a commit staging only docs/ and top-level Markdown runs the privacy check 
 });
 
 test("Markdown that the code reads (roles, playbooks, skills) and nested Markdown is not docs: the quick set runs", () => {
-  for (const path of ["roles/chief.md", "playbooks/feature.md", "skills/notes.md", "checks/notes.md"]) {
+  for (const path of ["roles/chief/chief.md", "playbooks/feature.md", "skills/notes.md", "checks/notes.md"]) {
     const { project, ran } = hookFixture();
     const r = commit(project, { [path]: "text\n" });
     assert.equal(r.code, 0, `${path}: ${r.stderr}`);

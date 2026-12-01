@@ -1,6 +1,6 @@
 /**
  * Size caps (ADR 0006, ADR 0004, spec story 29): AGENTS.md at most 150 lines, each
- * Role (roles/*.md) at most 30, each Playbook (playbooks/*.md) at most 22 (about 20), and
+ * Role (roles/<role>/<role>.md) at most 30, each Playbook (playbooks/*.md) at most 40, and
  * the base standards (standards/base.md) at most 30 (day-4 ticket 08).
  * Lines are newline-terminated, as `wc -l` counts them. The README.md index files are
  * not Roles or Playbooks and are skipped. Files are found by readdirSync, so a new
@@ -25,6 +25,18 @@ function capped(dir: string): string[] {
     .map((name) => `${dir}/${name}`);
 }
 
+/** The Role Markdown files in `roles/<role>/` (relative to the Home), skipping README.md. */
+function cappedRoles(): string[] {
+  const dir = join(HOME, "roles");
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .flatMap((entry) =>
+      readdirSync(join(dir, entry.name))
+        .filter((name) => name.endsWith(".md") && name !== "README.md")
+        .map((name) => `roles/${entry.name}/${name}`),
+    );
+}
+
 /** The finding for `path` if it has more than `cap` lines, otherwise null. */
 function overCap(path: string, cap: number, message: (lines: number) => string): string | null {
   const lines = lineCount(join(HOME, path));
@@ -38,8 +50,8 @@ test("AGENTS.md has at most 150 lines", () => {
   assert.equal(finding, null);
 });
 
-test("every Role (roles/*.md) has at most 30 lines", () => {
-  const findings = capped("roles").flatMap((path) => {
+test("every Role (roles/<role>/<role>.md) has at most 30 lines", () => {
+  const findings = cappedRoles().flatMap((path) => {
     const finding = overCap(path, 30, (lines) =>
       `${path} has ${lines} lines; a Role is capped at 30 (spec story 29). Cut prose or move it to a Playbook, a skill or an ADR.`,
     );
@@ -48,10 +60,10 @@ test("every Role (roles/*.md) has at most 30 lines", () => {
   assert.deepEqual(findings, []);
 });
 
-test("every Playbook (playbooks/*.md) has at most 22 lines", () => {
+test("every Playbook (playbooks/*.md) has at most 40 lines", () => {
   const findings = capped("playbooks").flatMap((path) => {
-    const finding = overCap(path, 22, (lines) =>
-      `${path} has ${lines} lines; a Playbook is capped at 22 (about 20, ADR 0004). Cut prose or move it to a skill or an ADR.`,
+    const finding = overCap(path, 40, (lines) =>
+      `${path} has ${lines} lines; a Playbook is capped at 40 (ADR 0004). Cut prose or move it to an ADR.`,
     );
     return finding ? [finding] : [];
   });

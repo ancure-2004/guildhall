@@ -1,5 +1,5 @@
 /**
- * The Roles' allowed files: roles/<role>.json and the Home-wide roles/home.json.
+ * The Roles' allowed files: roles/<role>/<role>.json and the Home-wide roles/home.json.
  * Format and rules: roles/README.md.
  */
 import { existsSync } from "node:fs";
@@ -27,10 +27,10 @@ function denyRules(value: unknown): DenyRule[] {
 /** The shared deny files in roles/, which are not Roles. */
 const NOT_ROLES = new Set(["home", "project"]);
 
-/** Known Roles are the `roles/*.json` files other than home.json and project.json. */
+/** Known Roles are the `roles/<role>/<role>.json` files (home.json and project.json at roles/ root are not Roles). */
 export function loadRole(role: string): RoleFiles | undefined {
   if (!/^[a-z][a-z-]*$/.test(role) || NOT_ROLES.has(role)) return undefined;
-  const path = join(ROLES_DIR, `${role}.json`);
+  const path = join(ROLES_DIR, role, `${role}.json`);
   if (!existsSync(path)) return undefined;
   const data = asObject(readJson(path)) ?? {};
   return { role, allow: strings(data.allow), deny: denyRules(data.deny) };

@@ -29,7 +29,7 @@ async function edit(file: string, projectDir: string): Promise<Decision> {
 }
 
 const GUARDED: Array<[string, RegExp]> = [
-  ["roles/builder.json", /Roles are/],
+  ["roles/builder/builder.json", /Roles are/],
   ["playbooks/feature.md", /Playbooks are/],
   ["eslint.config.js", /lint/],
   [".githooks/pre-commit", /commit hooks/],

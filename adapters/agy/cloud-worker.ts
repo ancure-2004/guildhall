@@ -9,7 +9,6 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { errorMessage } from "../../guild/src/errors.ts";
-import { readBaseFile } from "../../guild/src/gate/base-config.ts";
 import { trustedGitDir } from "../../guild/src/git-safe.ts";
 import { HOME_ROOT } from "../../guild/src/home-root.ts";
 import { startInteractive } from "../../guild/src/runner/steps-interactive.ts";
@@ -147,25 +146,18 @@ async function main(): Promise<number> {
 
   let roleText: string;
   try {
-    roleText = readFileSync(join(HOME_ROOT, "roles", `${role}.md`), "utf8");
+    roleText = readFileSync(join(HOME_ROOT, "roles", role ?? "", `${role}.md`), "utf8");
   } catch (err) {
     console.error(`agy cloud worker: could not read role file: ${errorMessage(err)}`);
     return 1;
   }
 
-  const pb = await readBaseFile(projectDir ?? "", base ?? "", `playbooks/${playbook}.md`, 64 * 1024);
-  if (pb.error !== undefined) {
-    console.error(`agy cloud worker: ${pb.error}`);
+  let playbookText: string;
+  try {
+    playbookText = readFileSync(join(HOME_ROOT, "playbooks", `${playbook}.md`), "utf8");
+  } catch (err) {
+    console.error(`agy cloud worker: could not read playbook file: ${errorMessage(err)}`);
     return 1;
-  }
-  let playbookText = pb.text;
-  if (playbookText === undefined) {
-    try {
-      playbookText = readFileSync(join(HOME_ROOT, "playbooks", `${playbook}.md`), "utf8");
-    } catch (err) {
-      console.error(`agy cloud worker: could not read playbook file: ${errorMessage(err)}`);
-      return 1;
-    }
   }
 
   let reportText: string | undefined;

@@ -147,7 +147,7 @@ function complete(segment: string[]): boolean {
 }
 
 /**
- * The Reviewer's review in a Worker's worker.log (day-4 ticket 09; the format is roles/reviewer.md), or the reason it is unreadable.
+ * The Reviewer's review in a Worker's worker.log (day-4 ticket 09; the format is roles/reviewer/reviewer.md), or the reason it is unreadable.
  * Only lines outside code fences are looked at. The log must hold exactly one complete review block (MUST-FIX through MERGE DANGER): none, or
  * more than one, is unreadable, and none is ever picked. In that block the four headings come in order, any case, with leading `#` or `**` and a
  * trailing colon, and `must fix` also matches. A list section has at least one item (`- `, `* `, `+ `, `1.`, `1)`; an indented line under

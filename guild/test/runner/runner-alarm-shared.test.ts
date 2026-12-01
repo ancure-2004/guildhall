@@ -50,10 +50,10 @@ test("two Workers at once, the plugin changed: the one that changed it is Blocke
 
 test("two Workers at once, a Role file changed: the one that changed it is Blocked, the innocent one that started first is held", async () => {
   const t = setup();
-  const r = await twoWorkers(t, join(t.machinery, "roles/builder.md"));
+  const r = await twoWorkers(t, join(t.machinery, "roles/builder/builder.md"));
   assert.ok(r.raised, "the alarm was raised for H-03");
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /H-03: blocked - the Home's machinery changed while this Worker ran: roles\/builder\.md/);
+  assert.match(r.stdout, /H-03: blocked - the Home's machinery changed while this Worker ran: roles\/builder\/builder\.md/);
   assert.match(r.stdout, /H-02: held - Reviewed/, "H-02 is not blamed for H-03's change");
   assert.doesNotMatch(r.stdout, /H-02: blocked/);
   assert.equal(notified(t).filter((n) => n.startsWith("Guildhall: the Home's machinery changed|")).length, 1);

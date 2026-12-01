@@ -30,11 +30,11 @@ test("a Worker that changes a Role file Blocks its Ticket, names the file to the
   await queue(t, "H-02");
   await queue(t, "H-03");
   workerChanges(t, passingChange, "H-03");
-  t.env.STUB_TOUCH = join(t.machinery, "roles/builder.md");
+  t.env.STUB_TOUCH = join(t.machinery, "roles/builder/builder.md");
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /H-02: blocked - the Home's machinery changed while this Worker ran: roles\/builder\.md/);
+  assert.match(r.stdout, /H-02: blocked - the Home's machinery changed while this Worker ran: roles\/builder\/builder\.md/);
   assert.match(r.stdout, /the Home's machinery changed; no new Tickets this run: check git status in the Home/);
   assert.doesNotMatch(r.stdout, /H-03:/);
 
@@ -42,7 +42,7 @@ test("a Worker that changes a Role file Blocks its Ticket, names the file to the
   assert.equal(sent.length, 1, sent.join("\n"));
   assert.match(sent[0], /^Guildhall: the Home's machinery changed\|/);
   assert.match(sent[0], /H-02/);
-  assert.match(sent[0], /roles\/builder\.md/);
+  assert.match(sent[0], /roles\/builder\/builder\.md/);
 
   assert.deepEqual(outcomes(t).map((o) => o.ticket), ["H-02"]);
   const board = await today(t.env, "herald");

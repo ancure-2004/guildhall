@@ -16,6 +16,7 @@ export type InstallsResult = { line: string } | { refused: string };
 export type ProjectSettings = {
   installs?: unknown;
   lockfiles?: unknown;
+  pythonPaths?: unknown;
 };
 
 /** A plain Project name without directory traversal. */
@@ -29,8 +30,8 @@ function isSafeRelative(path: unknown): path is string {
   return !parts.includes("..");
 }
 
-/** Validate `installs` and `lockfiles` in Project settings. */
-export function validateList(list: unknown, keyName: "installs" | "lockfiles"): string[] | string {
+/** Validate `installs`, `lockfiles`, and `pythonPaths` in Project settings. */
+export function validateList(list: unknown, keyName: "installs" | "lockfiles" | "pythonPaths"): string[] | string {
   if (!Array.isArray(list)) return `bad ${keyName} in Project settings: expected a list of relative paths`;
   for (const item of list) {
     if (!isSafeRelative(item)) return `bad ${keyName} in Project settings: '${String(item)}' is not a relative path`;
@@ -96,7 +97,7 @@ export function computeInstallHash(projectDir: string, lockfiles: string[], ref 
  * Returns install binds and environment when the Ticket's branch lockfiles match a built store.
  * - Each folder in `installs` is bound read-only into `copy` at its relative path.
  * - If `<hash>/build-path` exists, each folder is also bound read-only at that original build path.
- * - Sets PYTHONPATH to copy/backend and copy (if present) so editable installs import current code.
+ * - Sets PYTHONPATH to each configured `pythonPaths` entry under `copy` (when present) and `copy` so editable installs import current code.
  * - Sets PYTHONDONTWRITEBYTECODE=1.
  */
 export function installStoreBinds(project: string, copy: string): { binds: Array<{ source: string; target?: string; readOnly?: boolean }>; env: NodeJS.ProcessEnv; hash: string } | undefined {
@@ -137,9 +138,13 @@ export function installStoreBinds(project: string, copy: string): { binds: Array
     }
   }
 
-  const backend = join(copy, "backend");
+  const configuredPaths = settings.pythonPaths === undefined ? [] : validateList(settings.pythonPaths, "pythonPaths");
+  if (typeof configuredPaths === "string") return undefined;
   const pythonPaths: string[] = [];
-  if (existsSync(backend)) pythonPaths.push(backend);
+  for (const rel of configuredPaths) {
+    const abs = join(copy, rel);
+    if (existsSync(abs)) pythonPaths.push(abs);
+  }
   pythonPaths.push(copy);
 
   const env: NodeJS.ProcessEnv = {

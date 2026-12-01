@@ -49,3 +49,40 @@ backend/.venv/bin/tool || exit 1
   assert.match(r.stdout, /H-02: pushed guild\/H-02/, r.stdout);
   assert.doesNotMatch(r.stdout, /exit 12[67]|bad interpreter/);
 });
+
+test("PYTHONPATH uses configured pythonPaths from Project settings rather than a hard-coded backend folder", async () => {
+  const t = setup();
+  oneAttempt(t);
+  withOrigin(t);
+  commitFile(t, ".gitignore", "api/.venv/\n");
+  commitFile(t, "api/requirements.lock", "tool==1\n");
+  commitFile(t, "api/app.py", "VALUE = 1\n");
+  commitFile(t, "backend/unused.py", "VALUE = 0\n");
+  commitFile(t, "setup", `#!/bin/sh
+set -e
+mkdir -p api/.venv/bin
+`, true);
+  commitFile(t, "verify", `#!/bin/sh
+case ":$PYTHONPATH:" in
+  *:"$PWD/api":*) ;;
+  *) echo "missing api in PYTHONPATH=$PYTHONPATH"; exit 1 ;;
+esac
+case ":$PYTHONPATH:" in
+  *:"$PWD/backend":*) echo "unexpected backend in PYTHONPATH=$PYTHONPATH"; exit 1 ;;
+esac
+`, true);
+  t.fixture.baseSha = t.fixture.git("rev-parse", "HEAD");
+
+  mkdirSync(join(t.state, "projects"), { recursive: true });
+  writeFileSync(
+    join(t.state, "projects", "herald.json"),
+    JSON.stringify({ installs: ["api/.venv"], lockfiles: ["api/requirements.lock"], pythonPaths: ["api"] }),
+  );
+
+  await queue(t, "H-03", "builder");
+  writeFileSync(join(t.diffs, "H-03.attempt-1.diff"), makeDiff(t.fixture, passingChange));
+
+  const r = await runBounded(t);
+  assert.ok(r !== undefined, "guild run finished");
+  assert.match(r.stdout, /H-03: pushed guild\/H-03/, r.stdout);
+});

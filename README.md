@@ -6,7 +6,7 @@ Guildhall is one repo you open every day to plan and run agent work across all y
 
 It is built for a solo developer on a consumer AI subscription and an ordinary laptop: quota and RAM are the hard limits, and every design choice respects them.
 
-> **Status: designed, not built yet.** The design is settled and the pilot build is starting. See [the spec](docs/specs/0001-guildhall-pilot.md).
+> **Status: built and running.** Local Workers, Cloud Workers, Gate, Reviewer, Delivery, and shared install stores are built and proven end to end. See [what is built](docs/built.md) and [the spec](docs/specs/0001-guildhall-pilot.md).
 
 ## Why
 

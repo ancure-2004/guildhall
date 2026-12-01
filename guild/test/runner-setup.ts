@@ -20,8 +20,8 @@ export type Run = {
 /** A few files in each machinery folder: the fingerprint's test Home (their content does not matter). */
 const MACHINERY_FILES = [
   "guild/src/a.ts",
-  "roles/builder.md",
-  "roles/builder.json",
+  "roles/builder/builder.md",
+  "roles/builder/builder.json",
   "adapters/agy/install.ts",
   "playbooks/feature.md",
   "skills/tdd/SKILL.md",
@@ -45,6 +45,7 @@ export function setup(): Run {
   mkdirSync(projects, { recursive: true });
   mkdirSync(diffs, { recursive: true });
   const fixture = createFixtureProject({ files: { "src/a.ts": "export const a = 1;\n" } });
+  fixture.git("update-ref", "refs/remotes/origin/main", "HEAD");
   symlinkSync(fixture.dir, join(projects, "herald"));
   fixture.watchCopies(projects);
   const machinery = join(root, "machinery");

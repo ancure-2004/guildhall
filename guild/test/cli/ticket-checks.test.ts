@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test, runGuild } from "../harness.ts";
-import { setup } from "../runner-setup.ts";
+import { setup, type Run } from "../runner-setup.ts";
 
 const WORKER_HEADER = [
   "project: herald",
@@ -12,6 +12,13 @@ const WORKER_HEADER = [
   "door: two-way",
   "red-on-base: no",
 ];
+
+/** Commit fixture working-tree changes and point `origin/main` at the new commit. */
+function commitToOriginMain(t: Run): void {
+  t.fixture.git("add", "-A");
+  t.fixture.git("commit", "-q", "-m", "fixture update");
+  t.fixture.git("update-ref", "refs/remotes/origin/main", "HEAD");
+}
 
 function writeTicket(state: string, project: string, name: string, header: string[], body = ""): string {
   const path = join(state, "tickets", project, name);
@@ -39,6 +46,7 @@ test("catches a file at the 420-line limit", async () => {
   const bigFile = join(t.projects, "herald", "src", "big.ts");
   mkdirSync(dirname(bigFile), { recursive: true });
   writeFileSync(bigFile, Array.from({ length: 420 }, (_, i) => `export const x${i} = ${i};\n`).join(""));
+  commitToOriginMain(t);
   const file = writeTicket(t.state, "herald", "H-02.md", [
     ...WORKER_HEADER,
     "touches:",
@@ -84,6 +92,7 @@ test("catches an existing Seam file with red-on-base: yes", async () => {
   const existingTest = join(t.projects, "herald", "tests", "test_existing.py");
   mkdirSync(dirname(existingTest), { recursive: true });
   writeFileSync(existingTest, "def test_foo(): pass\n");
+  commitToOriginMain(t);
   const file = writeTicket(t.state, "herald", "H-05.md", [
     "project: herald",
     "role: builder",
@@ -107,6 +116,7 @@ test("existing Seam file is allowed when red-on-base is no", async () => {
   const existingTest = join(t.projects, "herald", "tests", "test_existing.py");
   mkdirSync(dirname(existingTest), { recursive: true });
   writeFileSync(existingTest, "def test_foo(): pass\n");
+  commitToOriginMain(t);
   const file = writeTicket(t.state, "herald", "H-05b.md", [
     ...WORKER_HEADER,
     "seam-tests:",

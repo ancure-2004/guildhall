@@ -81,6 +81,7 @@ test("each missing or invalid header field is refused with exit 1 and one line n
     ["role missing", (l) => l.filter((x) => !x.startsWith("role:")), /missing field: role/],
     ["role unknown", (l) => l.map((x) => (x.startsWith("role:") ? "role: reviewer" : x)), /role: must be builder/],
     ["playbook unknown", (l) => l.map((x) => (x.startsWith("playbook:") ? "playbook: nope" : x)), /playbook: no playbooks\/nope\.md/],
+    ["playbook review reserved", (l) => l.map((x) => (x.startsWith("playbook:") ? "playbook: review" : x)), /playbook: review is reserved/],
     ["model empty", (l) => l.map((x) => (x.startsWith("model:") ? "model:" : x)), /model: must not be empty/],
     ["model missing", (l) => l.filter((x) => !x.startsWith("model:")), /missing field: model/],
     ["red-on-base invalid", (l) => l.map((x) => (x.startsWith("red-on-base:") ? "red-on-base: maybe" : x)), /red-on-base: must be yes or no/],

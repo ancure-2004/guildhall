@@ -19,7 +19,7 @@ Every step below exists for one of these three. Do not skip the pre-flight (step
 
 - Read the Request (`guild today`), the spec or plan it points to, and the ADRs in the area.
 - Read the Project's card (`cards/<name>.md`), its `AGENTS.md` and `GLOSSARY.md`. Use the Project's terms inside the Project and the Home's terms in the Home.
-- Pull the Master's copy to `origin/main` first: `git -C projects/<name> pull --ff-only`. The add-time checks read that working tree.
+- Pull the Master's copy to `origin/main` first (`git -C ~/guild-work/projects/<name> pull --ff-only`, or `git fetch origin`) so the local `origin/main` ref that add-time checks read is up to date.
 - If the Project has never had a Ticket, run `guild project check <name>` (boxed `./setup` and `./verify`) before writing any.
 
 ## 2. Explore the code
@@ -47,6 +47,7 @@ Rough turn guide: reading the area ~15 turns, writing the test ~15, code ~25, fi
 - it changes the Runner (`guild/src/runner/*.ts`, Runner steps). The Box cannot start inside the Gate's Box, so a Worker can never pass the Gate on it;
 - it touches a file the Role denies (Roles, Playbooks, hooks, checks, lint config);
 - it touches a lint door file or adds a call that only a door may make (see step 5);
+- it changes the Gate (`guild/src/gate/*.ts`);
 - it is delivery work (`guild/src/delivery/*.ts`) or needs live credentials or a real outside service.
 
 List the Chief's children in the Parent Ticket too, so the whole piece of work is visible.
@@ -57,7 +58,7 @@ A Seam is the test the Gate runs to decide pass or fail. It is written by the Ch
 
 For each Seam, write down:
 
-1. **The test file** (new; it must not exist on `main`) and the command in `seam-tests:`.
+1. **The test file** (new; it must not exist on `main`) and the command in `seam-tests:`. In the Home, place tests in `guild/test/<domain>/` (`cli`, `cloud`, `rails`, `gate`, `delivery`, `runner`).
 2. **The behaviour, in concrete inputs and outputs**: the exact command, input, file or screen text, and the exact exit code, output line or file content expected. Not "handles errors": "a fake that exits 4 with `x` makes `guild run` end the Ticket Blocked with `cloud: x`".
 3. **At least one negative case**: the input that must *not* trigger the behaviour (the busy Worker that must not be stopped, the valid Ticket that must not be refused).
 4. **One line: what it catches**, meaning the real failure this test would see in production. If you cannot name one, the Seam is not worth having.
@@ -78,10 +79,10 @@ The Master approves the Seams and locked checks before any Worker starts.
 
 | Check | How | If it fails |
 |---|---|---|
-| Role allows it | `roles/<role>.json` `deny` globs (Home: `home-builder.json`; Projects: `builder.json`) | Move that change into a `who: chief` child |
+| Role allows it | `roles/<role>/<role>.json` `deny` globs (Home: `home-builder/home-builder.json`; Projects: `builder/builder.json`) | Move that change into a `who: chief` child |
 | Not a lint door file, and no door call added | `eslint-doors.js` `DOORS`: `git` runs only through the git door, `gh` only from `delivery/*.ts`, child processes only through the process door, durable writes only through their owner. Each door's `allowed` list is capped | `who: chief`, or call the door module that already owns the step |
-| Under 420 lines on `main` | `git -C projects/<name> show origin/main:<file> \| wc -l` | Prefactor child first (split the file), or `who: chief` |
-| Seam test file absent on `main` | `git -C projects/<name> cat-file -e origin/main:<file>` must fail | Pick a new file name |
+| Under 420 lines on `main` | `git -C ~/guild-work/projects/<name> show origin/main:<file> \| wc -l` (`wc -l` counts blanks and comments while ESLint's 450-line cap skips them, so `wc -l` is a conservative upper bound) | Prefactor child first (split the file), or `who: chief` |
+| Seam test file absent on `main` | `git -C ~/guild-work/projects/<name> cat-file -e origin/main:<file>` must fail | Pick a new file name |
 | Copy-from file exists | same, must succeed | Pick a real file, or write `none: <reason>` |
 | No overlap with a running or queued child | compare `touches:` | Add a **blocked by** link; the Runner also keeps them apart |
 | Every file the work will need is in `touches:` | include the README, the test, and the module that wires it in | Add it, or recut the child |
@@ -99,11 +100,11 @@ Iterate until the Master approves.
 
 ## 7. Write and add
 
-Files go in `state/tickets/<project>/` (private). Parent first, then children in dependency order:
+Files go in `~/guild-work/state/tickets/<project>/` (private). Parent first, then children in dependency order:
 
 ```
-guild ticket add state/tickets/<project>/<P>.md      # parent Issue, never run
-guild ticket add state/tickets/<project>/<P>.1.md    # sub-issue, queued
+guild ticket add ~/guild-work/state/tickets/<project>/<P>.md      # parent Issue, never run
+guild ticket add ~/guild-work/state/tickets/<project>/<P>.1.md    # sub-issue, queued
 ```
 
 Do not queue a child until the children it is blocked by are done. A Blocked child is retried with `guild ticket retry <id>` (same id, same Issue). If it failed for a planning reason, fix the Ticket first (correct the plan, not the Worker). If a Blocked Attempt left good code, the Chief copies it in and fixes it rather than retrying, because a retry deletes the copy.
@@ -114,7 +115,7 @@ Signs: the Runner says `this Ticket is too big and will be split`; an Attempt hi
 
 1. Read what happened: `guild board`, the Blocked reason in `guild today`, and the Ticket's records in `~/guild-work/state/runs/<id>/` (`attempt-<n>/worker.log`, `gate-report.md`, `review.json` for the Reviewer's must-fix list). The Worker's code stays in `~/guild-work/projects/<project>--<id>/` until a retry or close deletes it.
 2. **Discuss it with the Master** before changing anything: what part was finished, what was too much, and whether to improve or split.
-3. **Improve** (the scope was right, the Ticket was unclear): add the missing facts, every must-fix item as a criterion or a "do not" line (a retry does not see the old list), then `guild ticket retry <id>`.
+3. **Improve** (the scope was right, the Ticket was unclear): add the missing facts, update criteria as needed, then `guild ticket retry <id>` (which automatically carries forward the previous Reviewer's open must-fix list into Attempt 1).
 4. **Split** (the scope was too big): write new children with this skill (steps 3 to 7), each within the limits in step 3; close the old one with `guild ticket close <id> --note "split into <ids>"`. Keep finished code: copy the files out of the copy first, and start the first new child from them.
 5. Merge what the Ticket depends on first, then queue.
 

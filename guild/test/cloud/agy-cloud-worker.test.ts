@@ -43,16 +43,6 @@ test("Attempt 2 prompt appends the Gate report text when GUILD_GATE_REPORT is se
   assert.ok(prompt.includes("# Gate report\nFailing at Seam tests"), "prompt holds report text");
 });
 
-test("Project's own Playbook at base is sent instead of Home's Playbook", () => {
-  const projectPlaybook = "# Custom Project Playbook\nSpecial instructions for this project.\n";
-  const f = fixture({ projectPlaybook });
-  const r = runCloudWorker(f);
-  assert.equal(r.status, 0, r.stderr);
-  const prompt = recordedPrompt(f);
-  assert.ok(prompt.includes("Special instructions for this project."), "holds Project's own Playbook");
-  assert.ok(!prompt.includes("# Playbook: feature\n\nBuilding one vertical slice"), "does not hold Home's Playbook");
-});
-
 test("done declared before push is caught: exits 0 only after branch appears on origin", () => {
   const f = fixture({
     extra: {

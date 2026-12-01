@@ -175,6 +175,9 @@ export function readTicket(file: string): TicketHeader | string {
     return `role: must be ${TICKET_ROLES.join(", ")}, not ${role}`;
   }
   const playbook = scalars.get("playbook");
+  if (playbook === "review") {
+    return "playbook: review is reserved for the Reviewer step, not Worker Tickets";
+  }
   if (playbook !== undefined && (!PLAYBOOK_NAME.test(playbook) || !existsSync(join(HOME_ROOT, "playbooks", `${playbook}.md`)))) {
     return `playbook: no playbooks/${playbook}.md in the Home`;
   }

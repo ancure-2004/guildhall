@@ -5,7 +5,7 @@
  * `pr merge` and any other `pr` or `repo` subcommand besides create fail, and `merge` is also recorded under "merge" so a test can
  * assert it never happened. `pr view <url> --json state,mergedAt` reports the PR as $STUB_GH_PR_STATE says (open, merged, closed, or unreachable:
  * exit 1; default open; a merged one's time is $STUB_GH_MERGED_AT, default now), `pr comment` succeeds, and `api` with `--jq` (the file's sha
- * lookup) prints "stub-sha". `issue create` prints an Issue link (#7); `issue edit <n>` prints that Issue's link, and fails when STUB_GH_FAIL=issue-edit. `api repos/<o>/<r>/issues/<n> --jq .id` prints 1000+n; a POST to `.../issues/<n>/sub_issues` prints "{}", and fails when STUB_GH_FAIL=sub-issue. STUB_GH_FAIL=<pr-create|api|all|issue-create> makes that call (all: pr create and api, not the Issue) exit 1 with a message. Every runner test puts this stub on PATH failing (setup in runner-setup.ts), so no test can reach the real gh.
+ * lookup) prints "stub-sha". `issue create` prints an Issue link (#7); `issue edit <n>` prints that Issue's link, and fails when STUB_GH_FAIL=issue-edit; `issue close <n>` prints that Issue's link, and fails when STUB_GH_FAIL=issue-close (or `issue-close-already` for an already-closed message). `api repos/<o>/<r>/issues/<n> --jq .id` prints 1000+n; a POST to `.../issues/<n>/sub_issues` prints "{}", and fails when STUB_GH_FAIL=sub-issue. STUB_GH_FAIL=<pr-create|api|all|issue-create> makes that call (all: pr create and api, not the Issue) exit 1 with a message. Every runner test puts this stub on PATH failing (setup in runner-setup.ts), so no test can reach the real gh.
  */
 import { appendFileSync, readFileSync, readSync } from "node:fs";
 
@@ -56,6 +56,16 @@ if (group === "pr" && verb === "view") {
 } else if (group === "issue" && verb === "edit") {
   if (fail === "issue-edit") {
     console.error("stub gh: issue edit refused");
+    process.exit(1);
+  }
+  console.log(`https://github.com/stub-owner/stub-repo/issues/${argv[2]}`);
+} else if (group === "issue" && verb === "close") {
+  if (fail === "issue-close") {
+    console.error("stub gh: issue close refused");
+    process.exit(1);
+  }
+  if (fail === "issue-close-already") {
+    console.error(`Issue #${argv[2]} is already closed`);
     process.exit(1);
   }
   console.log(`https://github.com/stub-owner/stub-repo/issues/${argv[2]}`);

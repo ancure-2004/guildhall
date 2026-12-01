@@ -106,16 +106,23 @@ export function findItem(id: string, kind: "request" | "ticket", hint = ""): { i
   return { item };
 }
 
-export function guarded(run: (args: string[]) => number): (args: string[]) => number {
+export function guarded(run: (args: string[]) => number): (args: string[]) => number;
+export function guarded(run: (args: string[]) => Promise<number>): (args: string[]) => Promise<number>;
+/** Run a command handler, catching `BacklogError` (sync or async) and exiting 1 with a one-line message. */
+export function guarded(run: (args: string[]) => Promise<number> | number): (args: string[]) => Promise<number> | number {
   return (args) => {
-    try {
-      return run(args);
-    } catch (e) {
+    const handle = (e: unknown): number => {
       if (e instanceof BacklogError) {
         console.error(`guild: ${e.message}`);
         return 1;
       }
       throw e;
+    };
+    try {
+      const result = run(args);
+      return result instanceof Promise ? result.catch(handle) : result;
+    } catch (e) {
+      return handle(e);
     }
   };
 }

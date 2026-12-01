@@ -3,13 +3,14 @@
  * Every `gh` call for Issues lives here (lint lets only `delivery/*.ts` call `gh`), and this module alone writes
  * `<state>/runs/<ticket>/issue.json`, the Issue's number and link, which `guild today` shows and delivery closes with `Closes #N`, and the
  * sha256 of the Ticket file it was written from, so the Runner can rewrite an Issue whose Ticket changed since (refreshIssue, C5.2).
- * The Gate never reads an Issue.
+ * `closeIssue` closes a Parent Ticket's Issue when all its child Tickets have landed. The Gate never reads an Issue.
  */
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { errorMessage } from "../errors.ts";
+import { trustedGitDir } from "../git-safe.ts";
 import { issueFor, privateProblem } from "../issue-body.ts";
 import { exec, howItEnded } from "../runner/steps.ts";
 import { stateDir } from "../state.ts";
@@ -18,9 +19,29 @@ import { originUrl, repoOf, safeTail } from "./git.ts";
 /** How long `gh issue create` or `gh issue edit` may take: 2 minutes. */
 const GH_ISSUE_TIMEOUT_MS = 2 * 60 * 1000;
 
+/** How long `gh issue close` may take: 15 seconds (matching `viewPr` in landed.ts). */
+const CLOSE_ISSUE_TIMEOUT_MS = 15_000;
+
+type IssueRecord = { number?: unknown; url?: unknown; repo?: unknown; hash?: unknown };
+
 /** The record of a Ticket's Issue. */
 function issueFile(ticket: string): string {
   return join(stateDir(), "runs", ticket, "issue.json");
+}
+
+/** Read the Ticket's Issue record, or undefined when absent or unreadable. */
+function readIssueRecord(ticket: string): IssueRecord | undefined {
+  try {
+    return JSON.parse(readFileSync(issueFile(ticket), "utf8")) as IssueRecord;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Positive whole Issue number from a parsed record, or undefined. */
+function issueNumberFrom(record: IssueRecord | undefined): number | undefined {
+  const n = record?.number;
+  return typeof n === "number" && Number.isInteger(n) && n > 0 ? n : undefined;
 }
 
 /** The sha256 (hex) of a Ticket file's text. */
@@ -36,12 +57,7 @@ function writeRecord(ticket: string, record: { number: number; url: string; hash
 
 /** The number of the Ticket's Issue, or undefined when it has none (or the record is not a positive whole number). */
 export function issueNumber(ticket: string): number | undefined {
-  try {
-    const data = JSON.parse(readFileSync(issueFile(ticket), "utf8")) as { number?: unknown };
-    return typeof data.number === "number" && Number.isInteger(data.number) && data.number > 0 ? data.number : undefined;
-  } catch {
-    return undefined;
-  }
+  return issueNumberFrom(readIssueRecord(ticket));
 }
 
 /** What writing the Issue came to: its number, none because the Project's `origin` is missing or not on GitHub (nor a local stand-in), or why it failed. */
@@ -73,14 +89,9 @@ export async function createIssue(projectDir: string, ticket: string, issue: { t
  * the new hash. No Issue, or a record with no hash (written before C5.2), or an unchanged file: nothing. Returns why it failed, or undefined.
  */
 export async function refreshIssue(ticket: string, ticketFile: string, projectDir: string): Promise<string | undefined> {
-  let record: { number?: unknown; url?: unknown; hash?: unknown };
-  try {
-    record = JSON.parse(readFileSync(issueFile(ticket), "utf8")) as typeof record;
-  } catch {
-    return undefined;
-  }
-  const number = issueNumber(ticket);
-  if (number === undefined || typeof record.hash !== "string" || typeof record.url !== "string") return undefined;
+  const record = readIssueRecord(ticket);
+  const number = issueNumberFrom(record);
+  if (record === undefined || number === undefined || typeof record.hash !== "string" || typeof record.url !== "string") return undefined;
   const hash = fileHash(ticketFile);
   if (hash === record.hash) return undefined;
   let issue: { title: string; body: string };
@@ -112,4 +123,31 @@ export async function linkSubIssue(projectDir: string, parent: number, child: nu
   if (found.status !== 0 || found.error !== undefined || !/^\d+$/.test(id)) return `could not read the Issue's id: ${safeTail(found.output || howItEnded(found))}`;
   const r = await exec("gh", ["api", "--method", "POST", `repos/${repo}/issues/${parent}/sub_issues`, "-F", `sub_issue_id=${id}`], tmpdir(), env, opts);
   return r.status !== 0 || r.error !== undefined ? safeTail(r.output || howItEnded(r)) : undefined;
+}
+
+/** Resolve the `owner/repo` (or local bare repo stand-in) for a Ticket's Issue record. */
+function issueRepo(projectDir: string, record: IssueRecord): string | undefined {
+  if (typeof record.repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(record.repo)) return record.repo;
+  if (trustedGitDir(projectDir) !== undefined) {
+    const origin = originUrl(projectDir);
+    const repo = origin === undefined ? undefined : repoOf(origin);
+    if (repo !== undefined) return repo;
+  }
+  const match = typeof record.url === "string" ? /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/\d+$/.exec(record.url) : null;
+  return match?.[1];
+}
+
+/** What closing a Ticket's Issue came to: closed (or already closed), none when the Ticket has no Issue, or why it failed. */
+export type CloseIssueResult = { closed: true; number: number } | { none: true } | { error: string };
+
+/** Close the Ticket's GitHub Issue when it has one (`runs/<ticket>/issue.json`). An already-closed Issue counts as closed. */
+export async function closeIssue(projectDir: string, ticket: string): Promise<CloseIssueResult> {
+  const record = readIssueRecord(ticket);
+  const number = issueNumberFrom(record);
+  if (record === undefined || number === undefined) return { none: true };
+  const repo = issueRepo(projectDir, record);
+  if (repo === undefined) return { error: `could not find the GitHub repo for Issue #${number}` };
+  const r = await exec("gh", ["issue", "close", String(number), "--repo", repo, "--comment", "All child Tickets landed."], tmpdir(), { ...process.env, GH_PROMPT_DISABLED: "1" }, { timeoutMs: CLOSE_ISSUE_TIMEOUT_MS });
+  if ((r.status === 0 || /already closed/i.test(r.output)) && r.error === undefined) return { closed: true, number };
+  return { error: `gh issue close #${number} failed: ${safeTail(r.output || howItEnded(r))}` };
 }

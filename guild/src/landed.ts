@@ -5,13 +5,21 @@
  * `{state: "landed", pr, mergedAt}` is appended to state/outcomes.jsonl, which is also where the Evidence clean-up
  * (landed-evidence.ts) finds the day it landed. Closed without merging: shown under the Ticket, nothing changed. GitHub
  * unreachable or failing: nothing changed, the first failure stops the asking, and one line says so. Nothing here merges anything.
+ * After checking Ready Tickets, any active Parent Ticket whose children are all done (and not missing/unadded) has its GitHub
+ * Issue closed (delivery/issue.ts) and is marked done in the Backlog; if closing the Issue fails, it stays open to retry next time.
  */
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { errorMessage } from "./errors.ts";
+import { join, resolve } from "node:path";
 import { prOf, tasksAxi, type Item } from "./backlog.ts";
+import { projectsDir } from "./copies.ts";
+import { closeIssue } from "./delivery/issue.ts";
+import { errorMessage } from "./errors.ts";
+import { HOME_ROOT } from "./home-root.ts";
 import { asObject } from "./json.ts";
+import { readOutcomes } from "./outcomes-read.ts";
 import { appendOutcome } from "./runner/state.ts";
+import { readTicket } from "./ticket.ts";
 
 /** How long one `gh pr view` may take: 15 seconds. */
 const VIEW_TIMEOUT_MS = 15_000;
@@ -53,9 +61,41 @@ function land(item: Item, pr: string, mergedAt: string): string | undefined {
   return undefined;
 }
 
-/** The Landed pass over the Backlog's items: see the file's header. With no Ready Ticket there is no gh call. */
-export function landedPass(items: Item[]): LandedReport {
+/**
+ * Auto-close any active Parent Ticket whose listed children are all done (not active and present either as done in `items`,
+ * landed in this pass, or landed in state/outcomes.jsonl). Closes its GitHub Issue first when it has one; if that fails,
+ * leaves the Parent Ticket open so the next pass retries.
+ */
+async function closeFinishedParents(items: Item[], landedIds: Set<string>, report: LandedReport): Promise<void> {
+  const activeIds = new Set(items.filter((it) => it.kind === "ticket" && it.state !== "done" && !landedIds.has(it.id)).map((it) => it.id));
+  const doneIds = new Set(items.filter((it) => it.kind === "ticket" && (it.state === "done" || landedIds.has(it.id))).map((it) => it.id));
+  for (const o of readOutcomes()) {
+    if (o.state === "landed" && typeof o.ticket === "string") doneIds.add(o.ticket);
+  }
+  for (const it of items) {
+    if (it.kind !== "ticket" || it.state !== "held" || it.body.trim() === "") continue;
+    const header = readTicket(resolve(HOME_ROOT, it.body));
+    if (typeof header === "string" || header.kind !== "parent" || !header.children || header.children.length === 0) continue;
+    if (!header.children.every((cid) => !activeIds.has(cid) && doneIds.has(cid))) continue;
+    const closed = await closeIssue(join(projectsDir(), it.project), it.id);
+    if ("error" in closed) {
+      report.lines.push(`could not close Parent Ticket ${it.id} Issue: ${closed.error}`);
+      continue;
+    }
+    try {
+      tasksAxi(["done", it.id, "--note", "All child Tickets landed"]);
+      report.changed = true;
+      report.lines.push(`${it.id}: Parent Ticket closed (all ${header.children.length} children landed)`);
+    } catch (err) {
+      report.lines.push(`could not close Parent Ticket ${it.id}: ${errorMessage(err)}`);
+    }
+  }
+}
+
+/** The Landed pass over the Backlog's items: see the file's header. With no Ready Ticket there is no gh pr view call. */
+export async function landedPass(items: Item[]): Promise<LandedReport> {
   const report: LandedReport = { lines: [], notes: new Map(), changed: false };
+  const landedIds = new Set<string>();
   const ready = items.filter((it) => it.kind === "ticket" && it.state === "ready").map((it) => ({ it, pr: prOf(it) })).filter((r): r is { it: Item; pr: string } => r.pr !== undefined);
   for (const pr of new Set(ready.map((r) => r.pr))) {
     const seen = viewPr(pr);
@@ -67,9 +107,14 @@ export function landedPass(items: Item[]): LandedReport {
       if (seen.state === "closed") report.notes.set(it.id, "PR closed without merging");
       if (seen.state !== "merged") continue;
       const failed = land(it, pr, seen.mergedAt);
-      if (failed === undefined) report.changed = true;
-      else report.lines.push(`could not mark ${it.id} Landed: ${failed}`);
+      if (failed === undefined) {
+        report.changed = true;
+        landedIds.add(it.id);
+      } else {
+        report.lines.push(`could not mark ${it.id} Landed: ${failed}`);
+      }
     }
   }
+  await closeFinishedParents(items, landedIds, report);
   return report;
 }

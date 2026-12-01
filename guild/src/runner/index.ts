@@ -81,7 +81,7 @@ async function runClaimed(live: RunnerLive, options: { adapter: string; attempts
   process.once("SIGTERM", onSignal);
   try {
     recoverStranded();
-    for (const line of landedPass(listItems()).lines) console.log(line);
+    for (const line of (await landedPass(listItems())).lines) console.log(line);
     if (queuedTickets().length === 0) {
       console.log("Nothing queued.");
       return 0;

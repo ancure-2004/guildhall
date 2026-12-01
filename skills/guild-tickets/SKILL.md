@@ -100,11 +100,11 @@ Iterate until the Master approves.
 
 ## 7. Write and add
 
-Files go in `~/guild-work/state/tickets/<project>/` (private). Parent first, then children in dependency order:
+Files go in `~/guild-work/state/tickets/<project>/` (private). Use short, readable lowercase word-based Ticket IDs (e.g., `auth-fix`, `auth-fix.1`, `auth-fix.2` or `cloud-checkpoints.1`) instead of cryptic letter codes like `C3.1` or `H-24` (`guild` accepts `[A-Za-z0-9.-]`, no `..`). Add the Parent first, then children in dependency order:
 
 ```
-guild ticket add ~/guild-work/state/tickets/<project>/<P>.md      # parent Issue, never run
-guild ticket add ~/guild-work/state/tickets/<project>/<P>.1.md    # sub-issue, queued
+guild ticket add ~/guild-work/state/tickets/<project>/<slug>.md      # parent Issue, never run
+guild ticket add ~/guild-work/state/tickets/<project>/<slug>.1.md    # sub-issue, queued
 ```
 
 Do not queue a child until the children it is blocked by are done. A Blocked child is retried with `guild ticket retry <id>` (same id, same Issue). If it failed for a planning reason, fix the Ticket first (correct the plan, not the Worker). If a Blocked Attempt left good code, the Chief copies it in and fixes it rather than retrying, because a retry deletes the copy.
@@ -127,10 +127,10 @@ project: <name>
 kind: parent
 door: two-way              # required: one-way if any child is
 children:
-  - <P>.1
-  - <P>.2
+  - <slug>.1
+  - <slug>.2
 ---
-# <P>: <the whole bug or feature>
+# <slug>: <the whole bug or feature>
 
 ## Why
 <the problem, from the Request or spec, in the Master's terms>
@@ -141,8 +141,8 @@ children:
 ## Children
 | Id | What | Who | Blocked by | Touches |
 |---|---|---|---|---|
-| <P>.1 | ... | worker | none | ... |
-| <P>.2 | ... | chief | <P>.1 | ... |
+| <slug>.1 | ... | worker | none | ... |
+| <slug>.2 | ... | chief | <slug>.1 | ... |
 ```
 
 ## Child Ticket template
@@ -155,7 +155,7 @@ role: <home-builder | builder | ...>
 playbook: <home-ticket | feature | bug-fix | ...>
 model: <model hint>
 kind: build                # build | tests | docs | refactor
-parent: <P>
+parent: <slug>
 where: local               # or cloud
 door: two-way              # one-way when it is hard to undo
 red-on-base: yes
@@ -164,13 +164,13 @@ seam-tests:
 touches:
   - <every file it changes or creates, the Seam test included>
 ---
-# <P>.<n>: <what it makes work>
+# <slug>.<n>: <what it makes work>
 
 ## What to build
 <the behaviour, end to end, from the user's side>
 
 ## Why
-Part of Parent Ticket <P> (<spec story / ADR>). <facts to read first>
+Part of Parent Ticket <slug> (<spec story / ADR>). <facts to read first>
 
 ## Blocked by
 <ids, or none>

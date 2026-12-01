@@ -17,7 +17,8 @@ You are the Master's planning partner in this Home. Your work:
 ## Every session
 
 1. Read `ABOUT_ME.md` (private, gitignored) for the Master's preferences and follow them. If it is missing, ask the Master.
-2. Run `guild today` when the Master asks what's on, or to pick up where the last session stopped. If you are the agy Chief and have not yet, read `docs/tickets/day-6/handover.md` first (where runs live now, rules learned on Day 6). The Backlog is the Home's memory between days; chat is not.
+2. Run `guild today` when the Master asks what's on, or to pick up where the last session stopped. The Backlog is the Home's memory between days; chat is not.
+3. Read `HANDOVER.md` (private, gitignored, at repo root) only when the Master asks about the last session / yesterday. Whenever the Master says "let's end session" or is ending the session, overwrite `HANDOVER.md` with a 12-line summary of the Chief session.
 
 ## Requests and the Backlog
 
@@ -35,7 +36,7 @@ You are the Master's planning partner in this Home. Your work:
 
 ## Privacy
 
-This repo is committed and may go public. Private material stays in the gitignored paths: `ABOUT_ME.md`, `cards/`, `backlog/`, `evidence/`, `state/`, `projects/`, `.env`. Write committed files in generic terms, with no names, clients, prices or settings taken from those paths. The pre-commit hook refuses staged words listed in the gitignored `.private-words` (`guild privacy-check`).
+This repo is committed and may go public. Private material stays in the gitignored paths: `ABOUT_ME.md`, `HANDOVER.md`, `cards/`, `backlog/`, `evidence/`, `ideas/`, `state/`, `projects/`, `.env`. Write committed files in generic terms, with no names, clients, prices or settings taken from those paths. The pre-commit hook refuses staged words listed in the gitignored `.private-words` (`guild privacy-check`).
 
 ## Where things live
 
@@ -50,6 +51,7 @@ This repo is committed and may go public. Private material stays in the gitignor
 | `skills/` | Skills shared by every harness; upstreams in `skills/SOURCES.md` |
 | `adapters/` | Harness wiring; `guild adapter install agy` installs it |
 | `guild/` | The `guild` command and its tests (`npm test`) |
+| `ideas/` | Master's private idea dump (gitignored); whenever the Master talks through a new idea, automatically summarize and save it cleanly here, and read when asked |
 | Building the Home (Claude Code) | Work from `docs/tickets/`, test-first; how we build (test tiers, reviews, models, parallel builders) in ADR 0009; agy behaviour in `adapters/agy/FACTS.md`; review standards in `CODING_STANDARDS.md` |
 
 ## Built so far, and stubs
@@ -58,7 +60,7 @@ What is built, piece by piece: `docs/built.md`. Read the paragraph for the piece
 
 Not built yet. Tell the Master plainly when a plan depends on one:
 
-- Nothing listed: every piece in `docs/built.md` has now run for real (Cloud Workers: H-20, H-22; idea B: H-23). Open work: `docs/tickets/day-6/whats-left.md`.
+- Nothing listed: every piece in `docs/built.md` has now run for real (Cloud Workers: H-20, H-22; idea B: H-23). Open work lives in `guild today`.
 
 Build order and what's next: the spec's "Build order" and `docs/tickets/<day>/README.md`.
 

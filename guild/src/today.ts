@@ -23,10 +23,10 @@ function formatItem(it: Item, indent: string, extraTag: string, landedNotes: Map
   return lines;
 }
 
-function today(): number {
+async function today(): Promise<number> {
   /** Active = everything not done: in flight, queued, blocked and held. */
   const all = listItems();
-  const landed = landedPass(all);
+  const landed = await landedPass(all);
   const items = (landed.changed ? listItems() : all).filter((it) => it.state !== "done");
   const order = ["in_flight", "queued", "blocked", "ready", "held"];
   const lines = [runnerLine(), ...verifierLines(), copiesLine(), ...landed.lines, ...cleanEvidence(), ""];

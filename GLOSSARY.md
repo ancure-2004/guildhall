@@ -26,6 +26,10 @@ _Avoid_: captain, user, owner
 The main agent the Master talks to in the Home; it knows the Master's preferences and the Projects, plans work, and writes Tickets.
 _Avoid_: Lead (clashes with sales leads in herald), first mate, supervisor, orchestrator
 
+**Chief's Worker**:
+A subagent (`chiefs-worker`) started directly by the Chief during a session for Chief-side tasks (such as Home guard edits, small cleanups, or research), distinct from a Worker launched by the Runner in its own Ticket's copy and Box.
+_Avoid_: Worker (when meaning the Chief's subagent), helper
+
 **Worker**:
 An agent that works one Attempt at one Ticket without supervision, in that Ticket's copy or, as a Cloud Worker, in a cloud machine's clone of the Project; it stops when it says it is done, and the Gate judges what it left behind.
 _Avoid_: crewmate, subagent, ship

@@ -70,7 +70,7 @@ test("a follow-up of a Ticket that is not Ready or not in the Backlog is refused
   await queue(t, "H-02");
   const file = join(t.state, "tickets", "herald", "H-03.md");
   mkdirSync(join(t.state, "tickets", "herald"), { recursive: true });
-  writeFileSync(file, ["---", "project: herald", "role: builder", "playbook: feature", "model: gemini-3.8-flash-low", "door: two-way", "red-on-base: no", "continues: H-02", "---", "# H-03: More", ""].join("\n"));
+  writeFileSync(file, ["---", "project: herald", "role: builder", "playbook: feature", "model: gemini-4-hydrogen-low", "door: two-way", "red-on-base: no", "continues: H-02", "---", "# H-03: More", ""].join("\n"));
   const add = await runGuild(["ticket", "add", file], { env: t.env });
   assert.equal(add.code, 1);
   assert.match(add.stderr, /continues: H-02 is not Ready \(it is queued\), so there is no open PR to update\n?$/);

@@ -12,7 +12,7 @@ const WORKER_HEADER = [
   "project: herald",
   "role: builder",
   "playbook: bug-fix",
-  "model: gemini-3.8-flash-low",
+  "model: gemini-4-hydrogen-low",
   "door: two-way",
   "red-on-base: no",
 ];
@@ -101,7 +101,7 @@ test("refuses a Seam test file present at origin/main even when deleted in the w
     "project: herald",
     "role: builder",
     "playbook: bug-fix",
-    "model: gemini-3.8-flash-low",
+    "model: gemini-4-hydrogen-low",
     "door: two-way",
     "red-on-base: yes",
     "seam-tests:",

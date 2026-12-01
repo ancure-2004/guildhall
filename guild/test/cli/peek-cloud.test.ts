@@ -9,7 +9,7 @@ function home(id: string, where: "local" | "cloud"): { state: string; env: Recor
   const state = join(root, "state");
   const items = join(root, "backlog.md");
   const file = join(root, `${id}.md`);
-  writeFileSync(file, `---\nproject: herald\nrole: builder\nplaybook: feature\nmodel: m\nkind: build\ndoor: two-way\nred-on-base: no\nwhere: ${where}\n---\n# ${id}: a Ticket\n`);
+  writeFileSync(file, `---\nproject: herald\nrole: builder\nplaybook: feature\nmodel: gemini-4-hydrogen-low\nkind: build\ndoor: two-way\nred-on-base: no\nwhere: ${where}\n---\n# ${id}: a Ticket\n`);
   const r = runSync(BACKLOG_TOOL_BIN, ["add", id, `${id}: a Ticket`, "--kind", "ticket", "--repo", "herald", "--body", file, "--file", items], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr + r.stdout);
   return { state, env: { GUILD_STATE: state, GUILD_BACKLOG: items } };

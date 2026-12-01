@@ -176,7 +176,7 @@ export function fixture(opts: FixtureOptions = {}): Fixture {
     GUILD_BASE: baseSha,
     GUILD_PROJECT_DIR: copy,
     GUILD_TICKET_FILE: ticketFile,
-    GUILD_MODEL: "gemini-3.8-flash-low",
+    GUILD_MODEL: "gemini-4-hydrogen-low",
     GUILD_PLAYBOOK: "feature",
     GUILD_STATE: state,
     GUILD_RECORDS: attemptDir,

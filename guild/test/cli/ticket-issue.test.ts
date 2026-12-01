@@ -14,7 +14,7 @@ import { setup, today, withOrigin, type Run } from "../runner-setup.ts";
 function ticketFile(t: Run, id: string, extra = ""): string {
   const file = join(t.state, "tickets", "herald", `${id}.md`);
   mkdirSync(dirname(file), { recursive: true });
-  const header = ["---", "project: herald", "role: builder", "playbook: feature", "model: gemini-3.8-flash-low", "door: two-way", "red-on-base: no", "---"];
+  const header = ["---", "project: herald", "role: builder", "playbook: feature", "model: gemini-4-hydrogen-low", "door: two-way", "red-on-base: no", "---"];
   writeFileSync(file, [...header, `# ${id}: Add a constant`, "", "## What to build", `A constant.${extra}`, "", "## Out of scope", "Anything else.", ""].join("\n"));
   return file;
 }

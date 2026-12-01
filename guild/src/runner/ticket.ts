@@ -31,15 +31,15 @@ import { ticketHomes } from "./home.ts";
 import { blocked, markStarted, recordEnd, type Finish, type Seen } from "./lifecycle.ts";
 import { prepareCopy } from "./prepare.ts";
 import { newReview, reviewAttempt, writeMustFix, type ReviewState } from "./review.ts";
-import { attemptDir, removeDeliveryLeftovers, removeRunnerPath, writeGateReport, writeRunnerLive, type AttemptRecord, type RunnerLive } from "./state.ts";
-import { inheritedEnv } from "./steps.ts";
+import { attemptDir, consumeRetryMustFix, removeDeliveryLeftovers, removeRunnerPath, writeGateReport, writeRunnerLive, type AttemptRecord, type RunnerLive } from "./state.ts";
+import { commitCopyBoxed, inheritedEnv } from "./steps.ts";
 import { hideHooks, loginDir, runBoxedWorker, writeHooks } from "./worker.ts";
 
 /** Added to a Blocked reason when every Attempt was a planning miss (red-on-base, or the Verifier after the Seam tests passed). */
 const PLANNING_FLAG = "; likely a planning mistake: check the Seam";
 
 /** What one Ticket's run needs from the Runner: the Adapter, the Attempts per Ticket, the live state the Verifier queue lists waiting Tickets in, the run's tally and its fingerprint alarm. */
-export type RunOptions = { adapter: string; cloudAdapter: string; cloudMinutes: number; attempts: number; reviewerModel: string; live: RunnerLive; tally: RunTally; alarm: Alarm };
+export type RunOptions = { adapter: string; cloudAdapter: string; cloudMinutes: number; attempts: number; reviewerModel: string; reviewerFastModel: string; live: RunnerLive; tally: RunTally; alarm: Alarm };
 
 /** How a passed Ticket ended: Blocked (with the Attempt's end), held (no PR possible) or Ready (the PR's link). */
 type Handed = { kind: "blocked"; reason: string; end: string } | { kind: "held"; reason: string } | { kind: "ready"; pr: string };
@@ -111,7 +111,7 @@ function evidenceDir(): string {
 /** One Ticket from start to finish: its Attempts and reviews, then the FOUND items of its last Attempt are filed (found.ts). */
 async function work(item: Item, header: TicketHeader, options: RunOptions, say: (line: string) => void): Promise<Finish> {
   const found = foundContext(item.id, header.project, options.tally);
-  const review = newReview(item.id, options.reviewerModel, header.door);
+  const review = newReview(item.id, options.reviewerModel, options.reviewerFastModel, header.door);
   const finish = await workTicket(item, header, options, say, found, review);
   fileFound(found, say);
   return { ...finish, review: review.log };
@@ -141,12 +141,12 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
   const verifierExits: number[] = [];
   let failure: Failure | undefined;
   const planningMisses: boolean[] = [];
-  let mustFix: string[] | undefined;
+  let mustFix: string[] | undefined = consumeRetryMustFix(id);
   let turns = 0;
   const perAttempt: AttemptRecord[] = [];
   const plan = newStopPlan();
   for (let attempt = 1; ; attempt++) {
-    say(beginAttempt(plan, attempt, options.attempts));
+    say(beginAttempt(attempt, options.attempts));
     const servers = await baseServers(projectDir, base);
     const lint = await baseLint(projectDir, base);
     if (lint.error !== undefined) return blocked(lint.error, verifierExits, attempt - 1, turns, perAttempt);
@@ -196,9 +196,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     afterWorker(plan, budget.hardStopped, projectDir, copy, base);
     if (budget.hardStopped) {
       record.hardStop = true;
-      const commitNext = plan.next === true && attempt < options.attempts;
-      say(`Worker hit the ${stop}-turn hard stop; ${commitNext ? "a commit Attempt follows before the Gate" : "running the Gate on what it left"}`);
-      if (commitNext) { closeAttempt(record, started, "hard stop"); continue; }
+      say(`Worker hit the ${stop}-turn hard stop; running the Gate on what it left`);
     }
 
     const evidence = join(evidenceDir(), id, `attempt-${attempt}`);
@@ -210,6 +208,13 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     );
     if (interrupted()) { closeAttempt(record, started, "interrupted"); return blocked(STOPPED_REASON, verifierExits, attempt, turns, perAttempt); }
     if (gate.kind === "passed") {
+      if (budget.hardStopped && header.where !== "cloud") {
+        const committed = await commitCopyBoxed(copy, attempt, homes);
+        if (committed !== undefined) {
+          closeAttempt(record, started, "commit failed");
+          return blocked(committed, verifierExits, attempt, turns, perAttempt);
+        }
+      }
       const verdict = await reviewAttempt(review, { adapter: options.adapter, ticket: id, ticketFile, projectDir, copy, base, attempt, builderLog: found.lastLog, alarm: options.alarm, say });
       if (verdict.kind === "passed") {
         const handed = await handOver({ ticket: id, header, ticketFile, projectDir, copy, base, ...(followUp === undefined ? {} : { followUp }), ...(record.checkedCommit === undefined ? {} : { cloudCommit: record.checkedCommit }), attempt, checked: gate.changes, verifierExit: verifierExits[verifierExits.length - 1], review: review.records, evidence, records: dir, homes, say }, options.alarm);

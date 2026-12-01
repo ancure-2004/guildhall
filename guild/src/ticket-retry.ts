@@ -2,8 +2,8 @@
  * `guild ticket retry <id>`: put a Blocked Ticket back in the queue under the same id, with the same Issue.
  * Only a Blocked Ticket can be retried; queued, in flight, held, Ready, done, an unknown id, a Request, or a Ticket the
  * Runner is working right now are refused in one line naming the state, with exit 1.
- * The Ticket's copy (`<project>--<ticket>` in the projects folder) is deleted first, then its old Attempt folders are moved aside
- * to `runs/<ticket>/previous-<timestamp>/` (runner/state.ts moveAttemptsAside), then the Backlog hold is released and the item reopened
+ * The Ticket's copy (`<project>--<ticket>` in the projects folder) is deleted first, then its old Attempt and review records are moved aside
+ * to `runs/<ticket>/previous-<timestamp>/` (runner/state.ts moveAttemptsAside, carrying open must-fix findings forward), then the Backlog hold is released and the item reopened
  * (unhold alone puts a Ticket the Runner had started back in flight, which `guild run` refuses)
  * with `tasks-axi unhold <id>`. If the copy cannot be removed, the Ticket is left as it was.
  * Prints `Ticket <id> is queued again (try <n>)`, where <n> is 1 plus the lines for that Ticket in state/outcomes.jsonl.

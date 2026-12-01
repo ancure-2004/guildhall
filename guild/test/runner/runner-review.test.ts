@@ -45,7 +45,7 @@ test("a Gate-passed Ticket gets one Reviewer run, on the configured model, with 
   const env = reviewEnv(envDir, 1);
   assert.ok(env, "the Reviewer started");
   assert.equal(env.GUILD_ROLE, "reviewer");
-  assert.equal(env.GUILD_MODEL, "gemini-4-hydrogen-medium");
+  assert.equal(env.GUILD_MODEL, "gemini-4-hydrogen-low");
   assert.equal(reviewEnv(envDir, 2), undefined, "exactly one review");
   assert.match(readFileSync(join(envDir, "H-02.review-1.diff"), "utf8"), /^\+export const n = 2;$/m);
   assert.match(readFileSync(join(envDir, "H-02.review-1.diff"), "utf8"), /src\/new\.ts/);
@@ -118,12 +118,15 @@ test("must-fix: a fresh Builder gets the must-fix list, the whole Gate runs agai
   assert.match(list, /\[standards\] src\/new\.ts:1 \| magic number \| fix it/);
   assert.ok(reviewEnv(envDir, 1) && reviewEnv(envDir, 2), "two reviews");
   assert.equal(reviewEnv(envDir, 3), undefined, "never a third");
+  assert.equal(existsSync(join(t.state, "runs", "H-02", "review-1", "must-fix.md")), false, "Round 1 has no prior must-fix.md");
+  const r2MustFix = readFileSync(join(t.state, "runs", "H-02", "review-2", "must-fix.md"), "utf8");
+  assert.match(r2MustFix, /\[standards\] src\/new\.ts:1 \| magic number \| fix it/, "Round 2 gets Round 1's must-fix.md");
   const line = outcomes(t)[0];
   assert.equal(line.state, "held");
   assert.equal(line.attempts, 2);
   assert.deepEqual(line.verifierExits, [0, 0], "the Gate ran again before the second review");
   assert.deepEqual(line.reviewMustFix, [1, 0]);
-  assert.equal(line.reviewer, "gemini-4-hydrogen-medium");
+  assert.equal(line.reviewer, "gemini-4-hydrogen-low");
   assert.equal((line.perAttempt as Array<{ end: string }>)[0].end, "must-fix");
 });
 
@@ -181,7 +184,7 @@ test("output the Runner cannot read, or a Reviewer that fails to run, Blocks wit
     assert.equal(line.state, "blocked", mode);
     assert.match(String(line.reason), /^the Reviewer could not run/, mode);
     assert.deepEqual(line.reviewMustFix, [], mode);
-    assert.equal(line.reviewer, "gemini-4-hydrogen-medium", mode);
+    assert.equal(line.reviewer, "gemini-4-hydrogen-low", mode);
   }
 });
 
@@ -195,7 +198,7 @@ test("the Ticket's records hold the suggestions, Merge Danger, check ideas and t
   assert.equal(r.code, 0, r.stderr);
   const saved = records(t);
   assert.equal(saved.ticket, "H-02");
-  assert.equal(saved.model, "gemini-4-hydrogen-medium");
+  assert.equal(saved.model, "gemini-4-hydrogen-low");
   assert.equal(saved.passed, true);
   assert.equal(saved.door, "two-way");
   assert.match(String(saved.prSummary), /src\/new\.ts/);
@@ -213,7 +216,7 @@ test("the Ticket's records hold the suggestions, Merge Danger, check ideas and t
 
 test("the Builder Role and both Playbooks ask for the PR summary, within their line caps", () => {
   const home = join(import.meta.dirname, "../../..");
-  const role = readFileSync(join(home, "roles/builder.md"), "utf8");
+  const role = readFileSync(join(home, "roles/builder/builder.md"), "utf8");
   assert.match(role, /PR summary/);
   assert.ok(role.trimEnd().split("\n").length <= 30, "Role cap");
   for (const playbook of ["feature", "bug-fix"]) {
@@ -248,4 +251,24 @@ test("when the Attempt after a must-fix fails the Gate, the next Builder gets th
   const list = readFileSync(join(envDir, "H-02.attempt-3.mustfix.md"), "utf8");
   assert.match(list, /magic number/);
   assert.doesNotMatch(list, /Gate passed the last Attempt/);
+});
+
+test("door routing: two-way Round 1 uses fastModel; one-way Round 1 uses model and Round 2 uses fastModel", async () => {
+  const t = setup();
+  await queue(t, "H-02", "builder", { door: "one-way" });
+  attemptChanges(t, 1);
+  attemptChanges(t, 2);
+  t.env.STUB_REVIEW = "fix-then-pass";
+  const envDir = tempDir("guild-envs-");
+  t.env.STUB_ENV_DIR = envDir;
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(reviewEnv(envDir, 1)?.GUILD_MODEL, "gemini-4-hydrogen-medium");
+  assert.equal(reviewEnv(envDir, 2)?.GUILD_MODEL, "gemini-4-hydrogen-low");
+  const saved = records(t);
+  assert.equal(saved.model, "gemini-4-hydrogen-low");
+  const rounds = saved.rounds as Array<{ model: string }>;
+  assert.deepEqual(rounds.map((rd) => rd.model), ["gemini-4-hydrogen-medium", "gemini-4-hydrogen-low"]);
+  assert.equal(outcomes(t)[0].reviewer, "gemini-4-hydrogen-low");
 });

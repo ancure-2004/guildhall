@@ -16,13 +16,19 @@ export type Config = {
   attempts: number;
   /** A Worker's turn budget: a warning at `warn`, a hard stop at `stop`: one number, or a list the Attempts move along (see stopFor). */
   turns: { warn: number; stop: number | number[] };
-  /** The Reviewer Worker (day-4 ticket 09): the model it runs on. */
-  reviewer: { model: string };
+  /** The Reviewer Worker (day-4 ticket 09): the model for one-way Round 1 reviews, and fastModel for two-way or Round 2 reviews. */
+  reviewer: { model: string; fastModel: string };
   /** Cloud Workers (Day 6 ticket C4.1, ADR 0010): how many at once, apart from the local `workers`, and each one's time limit in minutes. */
   cloud: { workers: number; minutes: number };
 };
 
-export const DEFAULT_CONFIG: Config = { workers: 2, attempts: 3, turns: { warn: 40, stop: 80 }, reviewer: { model: "gemini-4-hydrogen-medium" }, cloud: { workers: 2, minutes: 30 } };
+export const DEFAULT_CONFIG: Config = {
+  workers: 2,
+  attempts: 3,
+  turns: { warn: 40, stop: 80 },
+  reviewer: { model: "gemini-4-hydrogen-medium", fastModel: "gemini-4-hydrogen-low" },
+  cloud: { workers: 2, minutes: 30 },
+};
 
 /** The hard stop of Attempt number `index` (0 is the first), counting along `stop` and staying at its last entry. */
 export function stopFor(stop: number | number[], index: number): number {
@@ -102,13 +108,18 @@ export function readConfig(): Config | string {
 
   const reviewerObj = obj.reviewer === undefined ? {} : asObject(obj.reviewer);
   if (!reviewerObj) return `${file}: reviewer must be an object with model`;
-  const extraReviewer = unknownKey(reviewerObj, ["model"]);
+  const extraReviewer = unknownKey(reviewerObj, ["model", "fastModel"]);
   if (extraReviewer !== undefined) return `${file}: unknown setting reviewer.${extraReviewer}`;
   const model = reviewerObj.model === undefined ? DEFAULT_CONFIG.reviewer.model : reviewerObj.model;
   if (typeof model !== "string" || model.trim() === "") return `${file}: reviewer.model must be a model name`;
+  const fastModel =
+    reviewerObj.fastModel === undefined
+      ? (reviewerObj.model === undefined ? DEFAULT_CONFIG.reviewer.fastModel : model.trim())
+      : reviewerObj.fastModel;
+  if (typeof fastModel !== "string" || fastModel.trim() === "") return `${file}: reviewer.fastModel must be a model name`;
 
   const cloud = cloudSettings(obj.cloud);
   if (typeof cloud === "string") return `${file}: ${cloud}`;
 
-  return { workers, attempts, turns: { warn, stop }, reviewer: { model: model.trim() }, cloud };
+  return { workers, attempts, turns: { warn, stop }, reviewer: { model: model.trim(), fastModel: fastModel.trim() }, cloud };
 }

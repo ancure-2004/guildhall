@@ -1,6 +1,7 @@
 /**
- * The Reviewer step (day-4 ticket 09; roles/reviewer.md): after the Gate passes an Attempt, one Reviewer Worker runs in the Ticket's copy,
- * read-only inside the Box (adapters/agy/worker.ts binds the copy read-only; the Rail denies the Role every write), on config.reviewer.model.
+ * The Reviewer step (day-4 ticket 09; roles/reviewer/reviewer.md): after the Gate passes an Attempt, one Reviewer Worker runs in the Ticket's copy,
+ * read-only inside the Box (adapters/agy/worker.ts binds the copy read-only; the Rail denies the Role every write), on config.reviewer.model
+ * for Round 1 of a one-way door and config.reviewer.fastModel otherwise.
  * It does not take the Verifier queue. It is given the Ticket, the base standards, the Project's coding standards, the diff from the base
  * (review-diff.ts, built from the Gate's trusted changed-files list) and the Builder's PR summary, in a folder under
  * `state/runs/<ticket>/review-<round>/` with its worker.log. Its fixed output is read by review-output.ts.
@@ -25,13 +26,13 @@ export const COULD_NOT_RUN = "the Reviewer could not run";
 export type ReviewLog = { model: string; mustFix: number[] };
 
 /** One round in the Ticket's records. */
-type Round = { round: number; attempt: number; mustFix: string[]; suggestions: string[]; mergeDanger: MergeDanger; checkIdeas: string[]; turns: number };
+type Round = { round: number; attempt: number; model: string; mustFix: string[]; suggestions: string[]; mergeDanger: MergeDanger; checkIdeas: string[]; turns: number };
 
-/** The Ticket's records for the delivery step (review.json): the Reviewer's model, whether the last round passed, the door (never looser than the Ticket's), the Builder's PR summary, and every round. */
+/** The Ticket's records for the delivery step (review.json): the Reviewer's latest model, whether the last round passed, the door (never looser than the Ticket's), the Builder's PR summary, and every round. */
 export type Records = { ticket: string; model: string; passed: boolean; door: Door; prSummary: string; rounds: Round[] };
 
-/** One Ticket's review so far: the round count, the outcome line's part, and the records. */
-export type ReviewState = { round: number; log: ReviewLog; ticketDoor: Door; records: Records };
+/** One Ticket's review so far: the round count, both configured models, the outcome line's part, and the records. */
+export type ReviewState = { round: number; model: string; fastModel: string; log: ReviewLog; ticketDoor: Door; records: Records };
 
 /** What one Gate-passed Attempt's review decided; `end` is how the Attempt's record ends. */
 export type Verdict = { kind: "passed" } | { kind: "must-fix"; findings: string[] } | { kind: "blocked"; reason: string; end: string };
@@ -51,9 +52,9 @@ export type ReviewInput = {
   say: (line: string) => void;
 };
 
-/** A new review state for one Ticket, on `model`; `door` is the Ticket's own (its header), which the Reviewer may tighten, never loosen. */
-export function newReview(ticket: string, model: string, door: Door): ReviewState {
-  return { round: 0, log: { model: "", mustFix: [] }, ticketDoor: door, records: { ticket, model, passed: false, door, prSummary: "", rounds: [] } };
+/** A new review state for one Ticket, on `model` / `fastModel`; `door` is the Ticket's own (its header), which the Reviewer may tighten, never loosen. */
+export function newReview(ticket: string, model: string, fastModel: string, door: Door): ReviewState {
+  return { round: 0, model, fastModel, log: { model: "", mustFix: [] }, ticketDoor: door, records: { ticket, model, passed: false, door, prSummary: "", rounds: [] } };
 }
 
 /** The folder one round keeps its inputs, state and log in. */
@@ -87,8 +88,8 @@ function reviewEnv(input: ReviewInput, model: string, round: number, dir: string
   };
 }
 
-/** Write the Reviewer's inputs (the diff and the PR summary) into its folder; the reason it could not, or undefined. */
-function writeInputs(input: ReviewInput, round: number, prSummary: string): string | undefined {
+/** Write the Reviewer's inputs (the diff, the PR summary, and on Round 2 Round 1's must-fix list) into its folder; the reason it could not, or undefined. */
+function writeInputs(input: ReviewInput, round: number, prSummary: string, prevMustFix?: string[]): string | undefined {
   const changes = copyChanges(input.projectDir, input.copy, input.base);
   const diff = changes === undefined ? undefined : reviewDiff(changes);
   if (diff === undefined) return "the diff from the base could not be listed";
@@ -96,6 +97,9 @@ function writeInputs(input: ReviewInput, round: number, prSummary: string): stri
   writeRunFile(input.ticket, `review-${round}/template.md`, REVIEW_TEMPLATE);
   writeRunFile(input.ticket, `review-${round}/diff.patch`, diff === "" ? "(no file changed)\n" : diff);
   writeRunFile(input.ticket, `review-${round}/pr-summary.md`, prSummary === "" ? "(the Builder wrote no PR summary)\n" : `${prSummary}\n`);
+  if (prevMustFix !== undefined && prevMustFix.length > 0) {
+    writeRunFile(input.ticket, `review-${round}/must-fix.md`, ["# Round 1 must-fix list", "", ...prevMustFix.map((f) => `- ${f}`), ""].join("\n"));
+  }
   return undefined;
 }
 
@@ -145,21 +149,23 @@ function prSummaryOf(log: string | undefined): string {
  */
 export async function reviewAttempt(state: ReviewState, input: ReviewInput): Promise<Verdict> {
   state.round += 1;
-  state.log.model = state.records.model;
+  const roundModel = state.ticketDoor === "one-way" && state.round === 1 ? state.model : state.fastModel;
+  state.log.model = roundModel;
+  state.records.model = roundModel;
   const dir = reviewDir(input.ticket, state.round);
   makeRunDir(join(dir, "state"));
   state.records.prSummary = prSummaryOf(input.builderLog) || state.records.prSummary;
   const couldNot = (why: string): Verdict => ({ kind: "blocked", reason: `${COULD_NOT_RUN}: ${why}`, end: "reviewer could not run" });
-  const missing = writeInputs(input, state.round, state.records.prSummary);
+  const missing = writeInputs(input, state.round, state.records.prSummary, state.records.rounds.at(-1)?.mustFix);
   if (missing !== undefined) return couldNot(missing);
-  input.say(`Reviewer round ${state.round} on ${state.records.model}`);
+  input.say(`Reviewer round ${state.round} on ${roundModel}`);
   const ran = await runReviewer(input, state, dir);
   if (ran.kind === "stop") return ran.verdict;
   if (ran.kind === "failed") return couldNot(ran.why);
   const review = parseReview(ran.text);
   if (typeof review === "string") return couldNot(review);
   state.log.mustFix.push(review.mustFix.length);
-  save(state, { round: state.round, attempt: input.attempt, ...review, turns: ran.turns }, stricterDoor(state.ticketDoor, review.mergeDanger.door), review.mustFix.length === 0);
+  save(state, { round: state.round, attempt: input.attempt, model: roundModel, ...review, turns: ran.turns }, stricterDoor(state.ticketDoor, review.mergeDanger.door), review.mustFix.length === 0);
   if (review.mustFix.length === 0) return { kind: "passed" };
   if (state.round >= 2) return { kind: "blocked", reason: `the Reviewer still asks for changes after its second review: ${review.mustFix.join("; ")}`, end: "must-fix" };
   return { kind: "must-fix", findings: review.mustFix };

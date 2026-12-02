@@ -69,6 +69,12 @@ if (group === "pr" && verb === "view") {
     process.exit(1);
   }
   console.log(`https://github.com/stub-owner/stub-repo/issues/${argv[2]}`);
+} else if (group === "issue" && verb === "comment") {
+  if (fail === "issue-comment") {
+    console.error("stub gh: issue comment refused");
+    process.exit(1);
+  }
+  console.log(`https://github.com/stub-owner/stub-repo/issues/${argv[2]}#issuecomment-1`);
 } else if (group === "pr" && verb === "create") {
   if (fail === "pr-create" || fail === "all") {
     console.error("stub gh: pr create refused");

@@ -112,7 +112,12 @@ function evidenceDir(): string {
 async function work(item: Item, header: TicketHeader, options: RunOptions, say: (line: string) => void): Promise<Finish> {
   const found = foundContext(item.id, header.project, options.tally);
   const review = newReview(item.id, options.reviewerModel, options.reviewerFastModel, header.door);
-  const finish = await workTicket(item, header, options, say, found, review);
+  let finish: Omit<Finish, "review">;
+  try {
+    finish = await workTicket(item, header, options, say, found, review);
+  } finally {
+    removeRunnerPath(join(attemptDir(item.id, 1), "..", "cloud-gemini"));
+  }
   fileFound(found, say);
   return { ...finish, review: review.log };
 }

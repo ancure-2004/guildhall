@@ -3,8 +3,8 @@
  * cloud-progress.json and cloud-done.json in the Attempt's folder GUILD_RECORDS. This module is
  * the one writer of those files (eslint.config.js FILE_OWNERS).
  */
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { CloudProgress } from "./cloud-checks.ts";
 import { cleanScreenLines } from "./cloud-screen.ts";
 
@@ -49,4 +49,31 @@ export type CloudDone = {
 export function writeDoneRecord(recordsDir: string, done: CloudDone): void {
   mkdirSync(recordsDir, { recursive: true });
   writeFileSync(join(recordsDir, "cloud-done.json"), JSON.stringify(done, null, 2) + "\n");
+}
+
+/** Read the saved Cloud Worker conversation ID for this Ticket, if any. */
+export function readConversationId(records: string): string | undefined {
+  try {
+    const id = readFileSync(join(dirname(records), "cloud-conversation.txt"), "utf8").trim();
+    return id || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Find the newest conversation ID in `<cloudGemini>/antigravity-cli/conversations/*.db` and save it for Attempt 2+. */
+export function saveConversationId(records: string, cloudGemini: string): void {
+  const convDir = join(cloudGemini, "antigravity-cli", "conversations");
+  if (!existsSync(convDir)) return;
+  try {
+    const dbs = readdirSync(convDir)
+      .filter((f) => f.endsWith(".db"))
+      .map((f) => ({ id: f.slice(0, -3), mtime: statSync(join(convDir, f)).mtimeMs }))
+      .sort((a, b) => b.mtime - a.mtime);
+    if (dbs.length > 0 && dbs[0].id) {
+      writeFileSync(join(dirname(records), "cloud-conversation.txt"), `${dbs[0].id}\n`);
+    }
+  } catch {
+    return;
+  }
 }

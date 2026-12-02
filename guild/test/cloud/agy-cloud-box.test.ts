@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test, runSync } from "../harness.ts";
 import { fixture, runCloudWorker, type Fixture } from "../agy-cloud-fixture.ts";
 import { bindAt, binds, bwrapArgs, envOf, fakeProgram, FAKE_BWRAP_BODY, TOKEN_PATH } from "../agy-worker-fixture.ts";
@@ -44,7 +44,7 @@ test("cloud worker starts agy inside bwrap with throwaway gemini, login token, c
   assert.equal(r.status, 0, r.stderr);
 
   const b = binds(f);
-  const copy = join(f.attemptDir, "gemini");
+  const copy = join(dirname(f.attemptDir), "cloud-gemini");
   const cloudCwd = join(f.attemptDir, "cloud-cwd");
   assert.ok(b.some(([src, dst]) => src === copy && dst === join(f.home, ".gemini")), "throwaway copy is bound at ~/.gemini");
   assert.ok(b.some(([src, dst]) => src === cloudCwd && dst === cloudCwd), "cloud-cwd is bound writable");

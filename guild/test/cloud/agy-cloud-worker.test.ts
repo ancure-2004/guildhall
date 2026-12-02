@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test, tempDir } from "../harness.ts";
 import { fixture, recordedPrompt, runCloudWorker } from "../agy-cloud-fixture.ts";
 
@@ -101,4 +101,23 @@ test("after GUILD-DONE the Worker's final message is written to worker.log in th
   const log = readFileSync(logPath, "utf8");
   assert.match(log, /## PR summary\nAdds the cloud records\./, "worker.log holds the PR summary section");
   assert.doesNotMatch(log, /GUILD-DONE/, "the GUILD-DONE line itself is not part of the message");
+});
+
+test("Attempt 2 resumes the saved conversation with --conversation and sends only the Gate report", () => {
+  const reportDir = tempDir("cloud-resume-report-");
+  const reportFile = join(reportDir, "gate-report.md");
+  writeFileSync(reportFile, "# Gate report\nFailing at Seam tests\n");
+  const f = fixture({
+    attempt: 2,
+    extra: { GUILD_GATE_REPORT: reportFile },
+  });
+  writeFileSync(join(dirname(f.attemptDir), "cloud-conversation.txt"), "conv-1234-5678\n");
+  const r = runCloudWorker(f);
+  assert.equal(r.status, 0, r.stderr);
+  const args = readFileSync(join(f.record, "agy.args"), "utf8").split("\0").filter(Boolean);
+  const convIdx = args.indexOf("--conversation");
+  assert.notEqual(convIdx, -1, "passes --conversation on Attempt 2");
+  assert.equal(args[convIdx + 1], "conv-1234-5678", "passes saved conversation ID");
+  const prompt = recordedPrompt(f);
+  assert.equal(prompt, "# Gate report\nFailing at Seam tests\n\nEnd with your FOUND section, then the line GUILD-DONE.", "sends only the Gate report, not a fresh Role/Playbook prompt");
 });

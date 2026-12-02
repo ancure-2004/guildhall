@@ -7,7 +7,7 @@
  * and writes records via cloud-records.ts.
  */
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { errorMessage } from "../../guild/src/errors.ts";
 import { trustedGitDir } from "../../guild/src/git-safe.ts";
 import { HOME_ROOT } from "../../guild/src/home-root.ts";
@@ -16,7 +16,7 @@ import { gitIn } from "../../guild/src/runner/steps.ts";
 import { boxedCommand, bwrapBinary, BWRAP_MISSING, type Bind } from "../../guild/src/sandbox.ts";
 import { makeAgyState, makeLoginState, removeAgyCopies } from "./agy-state.ts";
 import { afterPoll, cloudCheckMs, cloudLimitMs, cloudPollMs, idle, looping, noProgress, otherBranch, startProgress } from "./cloud-checks.ts";
-import { writeDoneRecord, writeFinalMessage, writeProgressRecord, writeScreenRecord, writeStopRecord } from "./cloud-records.ts";
+import { readConversationId, saveConversationId, writeDoneRecord, writeFinalMessage, writeProgressRecord, writeScreenRecord, writeStopRecord } from "./cloud-records.ts";
 import { cancelThenStop, commandLines, createScreenDriver, finalMessage, lastNonEmptyLines, waitingForInput } from "./cloud-screen.ts";
 import { LOGIN_MISSING_EXIT, LOGIN_SCOPE, LOGIN_TOKEN, loginLine, tokenProblem } from "./login.ts";
 
@@ -79,13 +79,13 @@ function shellQuote(arg: string): string {
 }
 
 /** Build the binds and boxed command for starting agy inside bwrap in cloud-cwd. */
-function cloudBoxedCommand(records: string, login: string, model: string, prompt: string, cloudProject: string) {
+function cloudBoxedCommand(records: string, login: string, model: string, prompt: string, cloudProject: string, conversationId?: string) {
   const home = process.env.HOME ?? "";
   const cloudCwd = join(records, "cloud-cwd");
   mkdirSync(cloudCwd, { recursive: true });
-  const copy = join(records, "gemini");
+  const copy = join(dirname(records), "cloud-gemini");
   const loginCopy = join(records, "agy-login");
-  makeAgyState(join(home, ".gemini"), copy);
+  if (!existsSync(copy)) makeAgyState(join(home, ".gemini"), copy);
   makeLoginState(login, loginCopy);
   const scopeSource = join(loginCopy, LOGIN_SCOPE);
   const scopeBinds: Bind[] = existsSync(scopeSource) && existsSync(join(home, ".config", "antigravity"))
@@ -97,9 +97,10 @@ function cloudBoxedCommand(records: string, login: string, model: string, prompt
     ...scopeBinds,
     { source: cloudCwd },
   ];
-  const innerCmd = ["agy", "--remote-agent", "--project", cloudProject, "--mode", "auto", "--model", model, "--prompt-interactive", prompt]
-    .map(shellQuote)
-    .join(" ");
+  const agyArgs = ["agy", "--remote-agent", "--project", cloudProject, "--mode", "auto", "--model", model];
+  if (conversationId) agyArgs.push("--conversation", conversationId);
+  agyArgs.push("--prompt-interactive", prompt);
+  const innerCmd = agyArgs.map(shellQuote).join(" ");
   const boxed = boxedCommand(["script", "-qfc", innerCmd, "/dev/null"], binds, cloudCwd, { ...process.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" });
   return { file: boxed.file, args: boxed.args, env: { ...boxed.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" }, cwd: cloudCwd };
 }
@@ -161,6 +162,7 @@ async function main(): Promise<number> {
   }
 
   let reportText: string | undefined;
+  let mustFixText: string | undefined;
   const attempt = Number(process.env.GUILD_ATTEMPT ?? "1");
   if (attempt > 1 && process.env.GUILD_GATE_REPORT) {
     try {
@@ -170,8 +172,21 @@ async function main(): Promise<number> {
       return 1;
     }
   }
+  if (attempt > 1 && process.env.GUILD_MUST_FIX) {
+    try {
+      mustFixText = readFileSync(process.env.GUILD_MUST_FIX, "utf8");
+    } catch (err) {
+      console.error(`agy cloud worker: could not read must-fix list: ${errorMessage(err)}`);
+      return 1;
+    }
+  }
 
-  const prompt = buildPrompt(roleText, playbookText, issue ?? "", repo, ticket ?? "", reportText);
+  const savedConversation = attempt > 1 ? readConversationId(records ?? "") : undefined;
+  const followUp = [reportText?.trim(), mustFixText?.trim()].filter(Boolean).join("\n\n");
+  const resumeConversation = savedConversation && followUp ? savedConversation : undefined;
+  const prompt = resumeConversation
+    ? `${followUp}\n\nEnd with your FOUND section, then the line GUILD-DONE.`
+    : buildPrompt(roleText, playbookText, issue ?? "", repo, ticket ?? "", followUp || undefined);
   const limitMs = cloudLimitMs();
   const pollMs = cloudPollMs();
   const checkMs = cloudCheckMs();
@@ -206,7 +221,7 @@ async function main(): Promise<number> {
   }
 
   try {
-    const boxed = cloudBoxedCommand(records ?? "", login ?? "", model ?? "", prompt, cloudProject ?? "");
+    const boxed = cloudBoxedCommand(records ?? "", login ?? "", model ?? "", prompt, cloudProject ?? "", resumeConversation);
     let writePty: (keys: string) => void = () => {};
     const screen = createScreenDriver(
       (keys) => {
@@ -319,6 +334,7 @@ async function main(): Promise<number> {
     return 1;
   } finally {
     clearAllTimers();
+    saveConversationId(records ?? "", join(dirname(records ?? ""), "cloud-gemini"));
     removeAgyCopies(records ?? "");
   }
 }

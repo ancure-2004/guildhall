@@ -107,8 +107,14 @@ test("without node_modules, or without a base, it could not run: exit 2 saying w
   assert.match(r.out, /run \.\/setup/);
 });
 
-test("./verify and ./setup are committed executable, so a fresh clone can run them", () => {
-  for (const file of ["verify", "setup"]) {
+test("repo entrypoints and scripts are committed executable, so a fresh clone can run them", () => {
+  for (const file of [
+    "verify",
+    "setup",
+    "adapters/agy/worker.ts",
+    "adapters/agy/cloud-worker.ts",
+    "guild/bin/guild.ts",
+  ]) {
     assert.match(git(HOME_ROOT, "ls-files", "-s", file), /^100755 /, file);
   }
 });

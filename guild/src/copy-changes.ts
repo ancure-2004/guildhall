@@ -14,7 +14,7 @@
  * Added lines for the "no switching checks off" step come from a no-index diff of the base's blob against the copy's file, in the
  * same kind of throwaway repo. Every git call has a time limit. Nothing here writes outside a throwaway folder.
  */
-import { spawnSync } from "node:child_process";
+import { runSync } from "./runner/steps.ts";
 import { lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { join } from "node:path";
 import { gitSync, safeGitCommand, trustedGitDir } from "./git-safe.ts";
@@ -124,7 +124,7 @@ function copyEntries(copy: string): Map<string, CopyEntry> | undefined {
 function hashRun(master: string, args: string[], input: string | Buffer): string[] | undefined {
   const command = safeGitCommand(master, trustedGitDir(master), args);
   if ("refused" in command) return undefined;
-  const r = spawnSync(command.file, command.args, { cwd: master, env: command.env, input, encoding: "utf8", maxBuffer: MAX_GIT_OUTPUT, timeout: HASH_TIMEOUT_MS, killSignal: "SIGKILL" });
+  const r = runSync(command.file, command.args, { cwd: master, env: command.env, input, encoding: "utf8", maxBuffer: MAX_GIT_OUTPUT, timeout: HASH_TIMEOUT_MS, killSignal: "SIGKILL" });
   return r.status === 0 ? (r.stdout ?? "").split("\n").filter(Boolean) : undefined;
 }
 

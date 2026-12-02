@@ -10,7 +10,7 @@
  * A Reviewer (GUILD_ROLE=reviewer, day-4 ticket 09) gets the Ticket's copy read-only (readOnlyBinds) and the Runner's review folder (GUILD_REVIEW_DIR:
  * the diff and the Builder's PR summary) read-only, and a prompt naming the Ticket, the standards, the diff and the PR summary.
  */
-import { spawn } from "node:child_process";
+import { spawnInherit } from "../../guild/src/runner/steps.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { errorMessage } from "../../guild/src/errors.ts";
@@ -93,16 +93,14 @@ function reviewPrompt(ticket: string, ticketFile: string, copy: string, reviewDi
 }
 
 /** Run a program with `env` and resolve with its exit code (1 when it was ended by a signal or could not start). */
-function run(file: string, args: string[], env: NodeJS.ProcessEnv): Promise<number> {
-  return new Promise((done) => {
-    for (const signal of HELD_SIGNALS) process.on(signal, () => undefined);
-    const child = spawn(file, args, { stdio: "inherit", env });
-    child.on("error", (err) => {
-      console.error(`agy worker: ${err.message}`);
-      done(1);
-    });
-    child.on("exit", (code) => done(code ?? 1));
-  });
+async function run(file: string, args: string[], env: NodeJS.ProcessEnv): Promise<number> {
+  for (const signal of HELD_SIGNALS) process.on(signal, () => undefined);
+  const r = await spawnInherit(file, args, env);
+  if (r.error !== undefined) {
+    console.error(`agy worker: ${r.error.message}`);
+    return 1;
+  }
+  return r.status ?? 1;
 }
 
 /** The Adapter: check the tools and the badges, make the throwaway agy state, run agy in bwrap, remove the state, exit with agy's code. */

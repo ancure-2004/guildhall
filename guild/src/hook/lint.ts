@@ -16,7 +16,7 @@
  * the Worker's box ("inside"), and any other caller gets a box of its own.
  */
 import { existsSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { runSync } from "../runner/steps.ts";
 import { join, sep } from "node:path";
 import { errorMessage } from "../errors.ts";
 import { bwrapBinary, BWRAP_MISSING, boxedCommand, type Bind } from "../sandbox.ts";
@@ -75,7 +75,7 @@ export function lintFile(command: string[], root: string, file: string, box?: Li
   const inBox = box === "inside";
   if (!inBox && bwrapBinary() === undefined) return [`${file}: lint could not run (${BWRAP_MISSING})`];
   const run = inBox ? { file: argv[0] ?? "", args: argv.slice(1), env: process.env } : boxedCommand(argv, box?.binds ?? [{ source: root }], root, process.env, box === undefined ? { emptyHome: true } : { home: box.home, cache: box.cache });
-  const r = spawnSync(run.file, run.args, { cwd: root, env: run.env, encoding: "utf8", timeout: LINT_TIMEOUT_MS });
+  const r = runSync(run.file, run.args, { cwd: root, env: run.env, encoding: "utf8", timeout: LINT_TIMEOUT_MS });
   if (r.error) return [`${file}: lint could not run (${command[0]}: ${r.error.message})`];
   if (!inBox && r.status !== 0 && /^bwrap: execvp /m.test(r.stderr)) return [`${file}: lint could not run (${command[0]}: ${r.stderr.trim().split("\n")[0]})`];
   if (r.status === 0) return [];

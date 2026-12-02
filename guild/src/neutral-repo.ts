@@ -4,7 +4,7 @@
  * files to diff, so git can answer about them without ever reading a Ticket's copy's config or attributes. Nothing is kept: `done`
  * removes the folder.
  */
-import { spawnSync } from "node:child_process";
+import { runSync } from "./runner/steps.ts";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -27,7 +27,7 @@ export function neutralRepo(): NeutralRepo {
   const run: NeutralRepo["run"] = (args, input) => {
     const command = safeGitCommand(dir, undefined, args);
     if ("refused" in command) return { status: 1, stdout: "" };
-    const r = spawnSync(command.file, command.args, { cwd: dir, env: command.env, input, encoding: "utf8", maxBuffer: MAX_GIT_OUTPUT, timeout: 60_000, killSignal: "SIGKILL" });
+    const r = runSync(command.file, command.args, { cwd: dir, env: command.env, input, encoding: "utf8", maxBuffer: MAX_GIT_OUTPUT, timeout: 60_000, killSignal: "SIGKILL" });
     return { status: r.status, stdout: r.stdout ?? "" };
   };
   run(["init", "-q", "--template="]);

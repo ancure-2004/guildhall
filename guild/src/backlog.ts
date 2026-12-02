@@ -4,7 +4,7 @@
  * built on it live in requests.ts (Requests), tickets.ts (Tickets and the Runner's
  * Ticket states) and today.ts (`guild today`).
  */
-import { spawnSync } from "node:child_process";
+import { runSync } from "./runner/steps.ts";
 import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { HOME_ROOT } from "./home-root.ts";
@@ -36,7 +36,7 @@ export function prOf(item: Item): string | undefined {
 export function tasksAxi(args: string[]): string {
   const file = backlogFile();
   mkdirSync(dirname(file), { recursive: true });
-  const r = spawnSync(process.env.GUILD_TASKS_AXI || "tasks-axi", [...args, "--file", file], {
+  const r = runSync(process.env.GUILD_TASKS_AXI || "tasks-axi", [...args, "--file", file], {
     encoding: "utf8",
   });
   if (r.error) throw new BacklogError(`cannot run tasks-axi: ${r.error.message}`);

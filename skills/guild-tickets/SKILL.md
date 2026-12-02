@@ -19,7 +19,7 @@ Every step below exists for one of these three. Do not skip the pre-flight (step
 
 - Read the Request (`guild today`), the spec or plan it points to, and the ADRs in the area.
 - Read the Project's card (`cards/<name>.md`), its `AGENTS.md` and `GLOSSARY.md`. Use the Project's terms inside the Project and the Home's terms in the Home.
-- Pull the Master's copy to `origin/main` first (`git -C ~/guild-work/projects/<name> pull --ff-only`, or `git fetch origin`) so the local `origin/main` ref that add-time checks read is up to date.
+- Pull the Master's copy to `origin/main` first (`git -C ~/guild-work/projects/<name> pull --ff-only`) so the code you read is up to date (when adding a Worker Ticket, `guild ticket add` also fetches `origin` before checking `origin/main`).
 - If the Project has never had a Ticket, run `guild project check <name>` (boxed `./setup` and `./verify`) before writing any.
 
 ## 2. Explore the code

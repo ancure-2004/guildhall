@@ -14,6 +14,7 @@ import { readyParent } from "./follow-up.ts";
 import { issueFor, privateProblem } from "./issue-body.ts";
 import { checkTicketFile, readTicket } from "./ticket.ts";
 import { checkWorkerTicket } from "./ticket-checks.ts";
+import { fetchOrigin } from "./runner/steps.ts";
 import { closeTicket } from "./ticket-close.ts";
 import { retryTicket } from "./ticket-retry.ts";
 import { createIssue, issueNumber, linkSubIssue } from "./delivery/issue.ts";
@@ -114,6 +115,8 @@ async function addTicket(args: string[]): Promise<number> {
   if (header.who === "worker" && header.kind !== "parent") {
     const text = readFileSync(path, "utf8");
     const masterDir = join(projectsDir(), header.project);
+    const fetched = await fetchOrigin(masterDir);
+    if (fetched.error !== undefined) return refuse(fetched.error);
     const checks = checkWorkerTicket(header, text, masterDir);
     if (checks.refusals.length > 0) {
       for (const r of checks.refusals) {

@@ -8,7 +8,6 @@
  * - entriesBetween, blobBytes, commitObjects: what the checks in delivery/scan.ts read, all from the Master's copy;
  * - pushTip: the Master's copy pushes the tip to the `origin` URL it holds, with the login from the Home (`gh auth git-credential`).
  */
-import { spawnSync } from "node:child_process";
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { safeGitCommand, gitSync, trustedGitDir } from "../git-safe.ts";
@@ -17,7 +16,7 @@ import { tailOrWithheld } from "../private-words.ts";
 import { isSafeRefPart } from "../ref-names.ts";
 import { newHome, stepCaches, type StepHomes } from "../runner/home.ts";
 import { makeDeliveryFolder, removeRunnerPath, removeDeliveryLeftovers } from "../runner/state.ts";
-import { exec, gateStepTimeoutMs, gitIn, howItEnded, inheritedEnv, reasonTail } from "../runner/steps.ts";
+import { exec, gateStepTimeoutMs, gitIn, howItEnded, inheritedEnv, reasonTail, runSync } from "../runner/steps.ts";
 import { BWRAP_MISSING, boxedCommand, bwrapBinary, projectBinds } from "../sandbox.ts";
 
 /** The last lines of a program's output for a Block reason, withheld when they name a private word. */
@@ -137,7 +136,7 @@ export function blobBytes(master: string, id: string, cap: number): Buffer | und
 function blobBytesOf(master: string, args: string[], cap = MAX_GIT_OUTPUT): Buffer | undefined {
   const command = safeGitCommand(master, trustedGitDir(master), args);
   if ("refused" in command) return undefined;
-  const r = spawnSync(command.file, command.args, { cwd: master, env: command.env, maxBuffer: cap, timeout: 120_000, killSignal: "SIGKILL" });
+  const r = runSync(command.file, command.args, { cwd: master, env: command.env, maxBuffer: cap, timeout: 120_000, killSignal: "SIGKILL" });
   return r.status === 0 ? r.stdout : undefined;
 }
 

@@ -28,18 +28,8 @@ export const DOORS = {
   "process-door": {
     id: "guild/process-door",
     doors: ["guild/src/runner/steps*.ts", "guild/src/git-safe.ts"],
-    allowed: [
-      "guild/src/backlog.ts",
-      "guild/src/copies.ts",
-      "guild/src/copy-changes.ts",
-      "guild/src/delivery/git.ts",
-      "guild/src/delivery/gh.ts",
-      "guild/src/notify.ts",
-      "guild/src/neutral-repo.ts",
-      "guild/src/hook/lint.ts",
-      "adapters/agy/worker.ts",
-    ],
-    cap: 9,
+    allowed: [],
+    cap: 0,
     message: (r) => `Child processes start only through the exec and Box modules (ADR 0009): ${r.doors.join(", ")}. Call exec or boxedCommand instead of importing node:child_process.`,
   },
 };

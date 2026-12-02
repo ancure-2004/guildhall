@@ -6,7 +6,15 @@
  * never blocks the other Tickets. They report what happened; runner/index.ts and runner/ticket.ts decide each
  * Ticket's state. This module writes no guild records: those go through runner/state.ts.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import {
+  spawn,
+  spawnSync,
+  type ChildProcess,
+  type SpawnSyncOptions,
+  type SpawnSyncOptionsWithBufferEncoding,
+  type SpawnSyncOptionsWithStringEncoding,
+  type SpawnSyncReturns,
+} from "node:child_process";
 import { existsSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 import { errorMessage } from "../errors.ts";
@@ -143,6 +151,22 @@ export function exec(file: string, args: string[], cwd: string, env: NodeJS.Proc
     });
     child.on("error", (err) => finish({ status: null, signal: null, output: stdout + stderr, error: err.message }));
     child.on("close", (status, signal) => finish({ status, signal, output: stdout + stderr }));
+  });
+}
+
+/** Run a program synchronously through the process door. */
+export function runSync(file: string, args: string[], options?: SpawnSyncOptionsWithBufferEncoding): SpawnSyncReturns<Buffer>;
+export function runSync(file: string, args: string[], options: SpawnSyncOptionsWithStringEncoding): SpawnSyncReturns<string>;
+export function runSync(file: string, args: string[], options?: SpawnSyncOptions): SpawnSyncReturns<string | Buffer> {
+  return spawnSync(file, args, options);
+}
+
+/** Run a program with inherited stdio and resolve with its exit code (or error). */
+export function spawnInherit(file: string, args: string[], env: NodeJS.ProcessEnv): Promise<{ status: number | null; error?: Error }> {
+  return new Promise((done) => {
+    const child = spawn(file, args, { stdio: "inherit", env });
+    child.on("error", (error) => done({ status: null, error }));
+    child.on("exit", (status) => done({ status }));
   });
 }
 

@@ -3,7 +3,7 @@
  * there are (a top-level listing) and the disk they use (one `du -sk`, which never follows a link, under a short timeout).
  * The projects folder is $GUILD_PROJECTS_DIR, else the Home's projects/.
  */
-import { spawnSync } from "node:child_process";
+import { runSync } from "./runner/steps.ts";
 import { lstatSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { HOME_ROOT } from "./home-root.ts";
@@ -37,7 +37,7 @@ export function copyUse(dir = projectsDir()): { count: number; kb: number | unde
     return { count: 0, kb: 0 };
   }
   if (folders.length === 0) return { count: 0, kb: 0 };
-  const r = spawnSync("du", ["-sk", "--", ...folders], { encoding: "utf8", timeout: DU_TIMEOUT_MS, killSignal: "SIGKILL" });
+  const r = runSync("du", ["-sk", "--", ...folders], { encoding: "utf8", timeout: DU_TIMEOUT_MS, killSignal: "SIGKILL" });
   if (r.error !== undefined || r.signal !== null || r.stdout === "") return { count: folders.length, kb: undefined };
   return { count: folders.length, kb: r.stdout.split("\n").reduce((sum, line) => sum + (Number(line.split("\t")[0]) || 0), 0) };
 }

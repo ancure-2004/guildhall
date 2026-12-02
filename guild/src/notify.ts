@@ -5,7 +5,7 @@
  * on PATH; otherwise one stderr line. Never throws and never waits long: a notification that cannot be
  * shown must not stop the Runner.
  */
-import { spawnSync } from "node:child_process";
+import { runSync } from "./runner/steps.ts";
 import { errorMessage } from "./errors.ts";
 
 /** How long a sender may take before guild stops waiting for it. */
@@ -15,7 +15,7 @@ const SEND_TIMEOUT_MS = 5_000;
 export function notify(title: string, body: string): void {
   const program = process.env.GUILD_NOTIFY || "notify-send";
   try {
-    const r = spawnSync(program, [title, body], { stdio: "ignore", timeout: SEND_TIMEOUT_MS });
+    const r = runSync(program, [title, body], { stdio: "ignore", timeout: SEND_TIMEOUT_MS });
     if (r.error === undefined && r.status === 0) return;
   } catch (err) {
     console.error(`guild: notification failed: ${errorMessage(err)}`);

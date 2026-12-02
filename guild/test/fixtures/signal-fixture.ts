@@ -6,7 +6,8 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startProcess } from "../processes.ts";
 
-const dir = process.env.SIGNAL_FIXTURE_DIR ?? "";
+const dir = process.env.SIGNAL_FIXTURE_DIR?.trim() || "";
+if (!dir) throw new Error("SIGNAL_FIXTURE_DIR must be set and non-empty");
 const child = startProcess("sleep", ["1000"], { stdio: "ignore" });
 writeFileSync(join(dir, "sleep.pid"), String(child.pid));
 writeFileSync(join(dir, "ready"), "");

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { alive, runSync, tempDir, test, until } from "../harness.ts";
 
@@ -47,6 +47,23 @@ test("a stub Worker and its process group are gone after the test fails, hangs o
         }
       }
     }
+  }
+});
+
+test("running stray fixtures without STRAY_FIXTURE_DIR fails fast and writes no pid files in cwd", () => {
+  for (const fixtureName of ["stray-processes-fixture.ts", "stray-run-fixture.ts"]) {
+    const cwd = tempDir("stray-no-env-");
+    const env = { ...process.env };
+    delete env.STRAY_FIXTURE_DIR;
+    const r = runSync(process.execPath, [join(import.meta.dirname, "../fixtures", fixtureName)], {
+      cwd,
+      env,
+      encoding: "utf8",
+      timeout: 5_000,
+    });
+    assert.notEqual(r.status, 0, `${fixtureName} exits non-zero without STRAY_FIXTURE_DIR`);
+    const pids = readdirSync(cwd).filter((f) => f.endsWith(".pid"));
+    assert.deepEqual(pids, [], `${fixtureName} leaves no *.pid files in cwd`);
   }
 });
 

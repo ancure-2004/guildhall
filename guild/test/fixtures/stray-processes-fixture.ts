@@ -9,7 +9,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { startProcess, test } from "../harness.ts";
 
-const dir = process.env.STRAY_FIXTURE_DIR ?? "";
+const dir = process.env.STRAY_FIXTURE_DIR?.trim() || "";
+if (!dir) throw new Error("STRAY_FIXTURE_DIR must be set and non-empty");
 
 /** Start a stub Worker that never exits: a shell with a sleep in its process group, and wait for both pids. */
 async function startStub(name: string): Promise<void> {

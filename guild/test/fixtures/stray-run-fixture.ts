@@ -9,7 +9,8 @@ import { join } from "node:path";
 import { startGuild, tempDir, test, until } from "../harness.ts";
 import { queue, setup } from "../runner-setup.ts";
 
-const dir = process.env.STRAY_FIXTURE_DIR ?? "";
+const dir = process.env.STRAY_FIXTURE_DIR?.trim() || "";
+if (!dir) throw new Error("STRAY_FIXTURE_DIR must be set and non-empty");
 
 /** Start `guild run` with a stub Worker that never exits, and wait until the Worker has started. */
 async function startHungRun(name: string): Promise<void> {

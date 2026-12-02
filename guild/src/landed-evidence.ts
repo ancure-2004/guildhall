@@ -5,10 +5,9 @@
  * pass. A path deleted leaves the record; the record is emptied when all are gone, so each file is deleted once. A failed delete
  * leaves the rest for the next `guild today` and says so in one line. Younger Evidence is left alone.
  */
-import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ghApi } from "./delivery/gh.ts";
 import { asObject, readJson } from "./json.ts";
 import { readOutcomes } from "./outcomes-read.ts";
 import { writeRunFile } from "./runner/state.ts";
@@ -44,7 +43,7 @@ function deliveredOf(ticket: string): Delivered | undefined {
 
 /** Run gh api with these arguments (and `input` on stdin); its output or why it failed. */
 function api(args: string[], input?: string): { ok: boolean; output: string } {
-  const r = spawnSync("gh", ["api", ...args], { cwd: tmpdir(), encoding: "utf8", input, timeout: API_TIMEOUT_MS, killSignal: "SIGKILL", env: { ...process.env, GH_PROMPT_DISABLED: "1" } });
+  const r = ghApi(args, API_TIMEOUT_MS, input);
   return { ok: r.status === 0 && r.error === undefined, output: (r.stderr + r.stdout).trim().split("\n").pop() ?? "" };
 }
 

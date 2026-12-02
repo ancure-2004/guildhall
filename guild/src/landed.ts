@@ -8,8 +8,7 @@
  * After checking Ready Tickets, any active Parent Ticket whose children are all done (and not missing/unadded) has its GitHub
  * Issue closed (delivery/issue.ts) and is marked done in the Backlog; if closing the Issue fails, it stays open to retry next time.
  */
-import { spawnSync } from "node:child_process";
-import { tmpdir } from "node:os";
+import { ghPrView } from "./delivery/gh.ts";
 import { join, resolve } from "node:path";
 import { prOf, tasksAxi, type Item } from "./backlog.ts";
 import { projectsDir } from "./copies.ts";
@@ -32,7 +31,7 @@ export type PrState = { state: "open" | "closed" } | { state: "merged"; mergedAt
 
 /** Ask GitHub about one PR (`gh pr view <url> --json state,mergedAt`). */
 export function viewPr(url: string): PrState {
-  const r = spawnSync("gh", ["pr", "view", url, "--json", "state,mergedAt"], { cwd: tmpdir(), encoding: "utf8", timeout: VIEW_TIMEOUT_MS, killSignal: "SIGKILL", env: { ...process.env, GH_PROMPT_DISABLED: "1" } });
+  const r = ghPrView(url, VIEW_TIMEOUT_MS);
   if (r.error !== undefined || r.status !== 0) return { state: "unreachable", why: r.error?.message ?? (r.stderr.trim().split("\n").pop() ?? "") };
   let data: Record<string, unknown> | undefined;
   try {

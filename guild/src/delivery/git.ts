@@ -56,12 +56,14 @@ export async function bundleTip(copy: string, ticket: string, base: string, reco
   removeDeliveryLeftovers(records);
   const folder = makeDeliveryFolder(records);
   const file = join(folder, "delivery.bundle");
-  const boxed = boxedCommand(["git", "bundle", "create", "--quiet", file, `refs/heads/guild/${branchId}`, `^${base}`], [...projectBinds(copy), { source: folder }], copy, inheritedEnv(), { home: newHome(homes), ...stepCaches(homes) });
-  const e = await exec(boxed.file, boxed.args, copy, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs(), stopGroupOnExit: true });
+  const safe = safeGitCommand(copy, trustedGitDir(copy), ["bundle", "create", "--quiet", file, `refs/heads/guild/${branchId}`, `^${base}`], inheritedEnv());
   const failed = (why: string): { error: string } => {
     removeRunnerPath(folder);
     return { error: why };
   };
+  if ("refused" in safe) return failed(safe.refused);
+  const boxed = boxedCommand([safe.file, ...safe.args], [...projectBinds(copy), { source: folder }], copy, safe.env, { home: newHome(homes), ...stepCaches(homes) });
+  const e = await exec(boxed.file, boxed.args, copy, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs(), stopGroupOnExit: true });
   if (e.status !== 0 || e.error !== undefined) return failed(`the branch could not be bundled in the Box (${howItEnded(e)}): ${safeTail(e.output)}`);
   const stat = lstatSync(file, { throwIfNoEntry: false });
   if (stat === undefined || !stat.isFile()) return failed("the Box left no bundle file");

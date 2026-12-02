@@ -33,3 +33,17 @@ This is not the 6-process case turned down above. That case was two builders eac
 Next, not done yet: lint rules for the safe doors (git only through `git-safe.ts`, processes only through the exec and Box modules, `gh` only from the delivery modules). Then the tests those rules make redundant can be removed, and tests that repeat one scenario can be merged. That is a measured ticket the Master approves first.
 
 Reopen this if the full suite passes about 8 minutes on 4 shards, if memory runs short, or if a Runner break gets through to a push.
+
+## Reopened 2026-12-02: move the full suite to GitHub Actions CI
+
+Even on 4 shards, `pre-push` took 6-15 minutes on the Master's laptop and `pre-commit` took 2-5 minutes, stalling work between Tickets.
+
+What we do instead:
+
+- **GitHub Actions CI** runs `typecheck`, `lint`, and sharded `test:full` in the cloud on every `push` to any branch (plus external fork PRs, without duplicating runs on same-repo PRs) and `workflow_dispatch`, with `cancel-in-progress` concurrency and dependency caching. Running on every branch push gives immediate feedback on work-in-progress branches without waiting for a PR to open.
+- **Fast local hooks (once CI is green on `main`):** `.githooks/pre-commit` keeps `privacy-check`, `typecheck`, and `lint` (about 10 s) and drops `test:quick`; `.githooks/pre-push` drops `npm run test:full` so `git push` finishes in seconds while CI checks the push in the background.
+- **Rails and the Gate stay unchanged:** CI runs after a push, so it cannot replace live per-tool Rails or the local Gate (Box isolation, red-on-base, Verifier Evidence, and Reviewer before a PR opens).
+- **Projects:** a `guild` scaffold command writes a thin, self-contained `.github/workflows/ci.yml` into each Project that delegates to `./setup` and `./verify` (works on both private and public personal repos and keeps Project checks inside each Project repo per ADR 0001).
+- **Branch protection:** CI starts advisory on `main` for the first few runs, then becomes a required status check before merge.
+
+Reopen this if GitHub Actions flakiness or queue times slow down merges, or if broken quick tests frequently slip into local commits before push.

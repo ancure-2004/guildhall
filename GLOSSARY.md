@@ -158,6 +158,10 @@ _Avoid_: proof, logs
 The scripted check of a Worker's finished Attempt: it refuses switched-off checks, runs the Seam tests (with red-on-base where the Ticket asks) and the Verifier itself, and nothing passes unless every step does.
 _Avoid_: review, approval
 
+**CI**:
+Remote automated checks run on GitHub after a push or pull request, catching issues that bypass the local Gate and offloading heavy test suites from the Master's machine; it complements Rails and the Gate and does not replace either.
+_Avoid_: remote Gate, pipeline, build server
+
 **Gate report**:
 What the Gate tells the next Attempt's fresh Worker about the last failed one: the step it failed at, the reason, and the end of the Verifier's output.
 _Avoid_: feedback, error log

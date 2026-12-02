@@ -3,24 +3,25 @@
  * the Master's private list (ticket 08; AGENTS.md, Privacy). Run by the
  * pre-commit hook in the repo being committed, against the index git is using.
  */
-import { spawnSync } from "node:child_process";
 import type { Command } from "../cli.ts";
+import { gitSync, trustedGitDir } from "../git-safe.ts";
 import { hitLines, noListWarning, privateMatchers } from "../private-words.ts";
 
-function git(args: string[]): Buffer {
-  const r = spawnSync("git", args, { maxBuffer: 64 * 1024 * 1024 });
-  if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr.toString().trim()}`);
+function git(args: string[]): string {
+  const cwd = process.cwd();
+  const r = gitSync(cwd, trustedGitDir(cwd), args, 64 * 1024 * 1024);
+  if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr.trim()}`);
   return r.stdout;
 }
 
 /** `file:line` for every listed word in the staged content of added, copied, modified or renamed files; binary files skipped. */
 function findings(matchers: RegExp[]): string[] {
-  const files = git(["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"]).toString().split("\0").filter(Boolean);
+  const files = git(["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"]).split("\0").filter(Boolean);
   const found: string[] = [];
   for (const file of files) {
     const content = git(["show", `:${file}`]);
-    if (content.includes(0)) continue;
-    for (const line of hitLines(matchers, content.toString("utf8"))) found.push(`${file}:${line}`);
+    if (content.includes("\0")) continue;
+    for (const line of hitLines(matchers, content)) found.push(`${file}:${line}`);
   }
   return found;
 }

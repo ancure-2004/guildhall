@@ -3,7 +3,8 @@
  * Every `gh` call for Issues lives here (lint lets only `delivery/*.ts` call `gh`), and this module alone writes
  * `<state>/runs/<ticket>/issue.json`, the Issue's number and link, which `guild today` shows and delivery closes with `Closes #N`, and the
  * sha256 of the Ticket file it was written from, so the Runner can rewrite an Issue whose Ticket changed since (refreshIssue, C5.2).
- * `closeIssue` closes a Parent Ticket's Issue when all its child Tickets have landed. The Gate never reads an Issue.
+ * `closeIssue` closes a Parent Ticket's Issue when all its child Tickets have landed, and `commentIssueMustFix` posts the Reviewer's
+ * must-fix findings on a Ticket's Issue when the Reviewer asks for changes. The Gate never reads an Issue.
  */
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -150,4 +151,34 @@ export async function closeIssue(projectDir: string, ticket: string): Promise<Cl
   const r = await exec("gh", ["issue", "close", String(number), "--repo", repo, "--comment", "All child Tickets landed."], tmpdir(), { ...process.env, GH_PROMPT_DISABLED: "1" }, { timeoutMs: CLOSE_ISSUE_TIMEOUT_MS });
   if ((r.status === 0 || /already closed/i.test(r.output)) && r.error === undefined) return { closed: true, number };
   return { error: `gh issue close #${number} failed: ${safeTail(r.output || howItEnded(r))}` };
+}
+
+/** What commenting on a Ticket's Issue came to: commented, none when the Ticket has no Issue or no findings, or why it failed. */
+export type CommentIssueResult = { commented: true; number: number } | { none: true } | { error: string };
+
+/** Format the Reviewer's must-fix findings as a Markdown comment body. */
+function mustFixCommentBody(round: number, attempt: number, findings: string[]): string {
+  return `## Reviewer must-fix (round ${round}, attempt ${attempt})\n\n${findings.map((f) => `- ${f}`).join("\n")}\n`;
+}
+
+/** Post the Reviewer's must-fix list on the Ticket's GitHub Issue (`runs/<ticket>/issue.json`), after checking private words. */
+export async function commentIssueMustFix(
+  projectDir: string,
+  ticket: string,
+  round: number,
+  attempt: number,
+  findings: string[],
+): Promise<CommentIssueResult> {
+  if (findings.length === 0) return { none: true };
+  const record = readIssueRecord(ticket);
+  const number = issueNumberFrom(record);
+  if (record === undefined || number === undefined) return { none: true };
+  const body = mustFixCommentBody(round, attempt, findings);
+  const problem = privateProblem({ title: "", body });
+  if (problem !== undefined) return { error: problem };
+  const repo = issueRepo(projectDir, record);
+  if (repo === undefined) return { error: `could not find the GitHub repo for Issue #${number}` };
+  const r = await exec("gh", ["issue", "comment", String(number), "--repo", repo, "--body-file", "-"], tmpdir(), { ...process.env, GH_PROMPT_DISABLED: "1" }, { input: body, timeoutMs: CLOSE_ISSUE_TIMEOUT_MS });
+  if (r.status === 0 && r.error === undefined) return { commented: true, number };
+  return { error: `gh issue comment #${number} failed: ${safeTail(r.output || howItEnded(r))}` };
 }

@@ -24,10 +24,10 @@ test("the base fetch asks the Home's gh login when origin wants one", async () =
     const t = setup();
     oneAttempt(t);
     withOrigin(t);
+    await queue(t);
     t.fixture.git("remote", "set-url", "origin", `http://127.0.0.1:${address.port}/private.git`);
     const log = join(tempDir("guild-gh-log-"), "gh.jsonl");
     t.env.STUB_GH_LOG = log;
-    await queue(t);
     passingWorker(t);
     const r = await runBounded(t);
     assert.ok(r !== undefined, "guild run ended");

@@ -12,7 +12,7 @@ import type { Item } from "../backlog.ts";
 import { configFile } from "../config.ts";
 import { projectsDir } from "../copies.ts";
 import { deliver, type DeliveryInput } from "../delivery/index.ts";
-import { refreshIssue } from "../delivery/issue.ts";
+import { commentIssueMustFix, refreshIssue } from "../delivery/issue.ts";
 import { errorMessage } from "../errors.ts";
 import { fileFound, foundContext, tallyEnd, type FoundContext, type RunTally } from "../found.ts";
 import { baseLint, baseServers } from "../gate/base-config.ts";
@@ -216,6 +216,12 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
         }
       }
       const verdict = await reviewAttempt(review, { adapter: options.adapter, ticket: id, ticketFile, projectDir, copy, base, attempt, builderLog: found.lastLog, alarm: options.alarm, say });
+      if (verdict.kind === "must-fix" || (verdict.kind === "blocked" && verdict.end === "must-fix")) {
+        const findings = verdict.kind === "must-fix" ? verdict.findings : (review.records.rounds.at(-1)?.mustFix ?? []);
+        const commented = await commentIssueMustFix(projectDir, id, review.round, attempt, findings);
+        if ("commented" in commented) say(`posted must-fix list on Issue #${commented.number}`);
+        else if ("error" in commented) say(`warning: could not post must-fix list on Issue: ${commented.error}`);
+      }
       if (verdict.kind === "passed") {
         const handed = await handOver({ ticket: id, header, ticketFile, projectDir, copy, base, ...(followUp === undefined ? {} : { followUp }), ...(record.checkedCommit === undefined ? {} : { cloudCommit: record.checkedCommit }), attempt, checked: gate.changes, verifierExit: verifierExits[verifierExits.length - 1], review: review.records, evidence, records: dir, homes, say }, options.alarm);
         closeAttempt(record, started, handed.kind === "blocked" ? handed.end : handed.kind);

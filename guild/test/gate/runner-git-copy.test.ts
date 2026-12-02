@@ -92,8 +92,8 @@ test("an origin that cannot be fetched Blocks the Ticket instead of starting it 
   const t = setup();
   oneAttempt(t);
   withOrigin(t);
-  t.fixture.git("remote", "set-url", "origin", join(tempDir("guild-gone-"), "nothing-here"));
   await queue(t);
+  t.fixture.git("remote", "set-url", "origin", join(tempDir("guild-gone-"), "nothing-here"));
   passingWorker(t);
   const r = await ended(t);
   assert.match(r.stdout, /H-02: blocked - .*origin/);

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createFixtureProject, runGuild, tempDir, test } from "../harness.ts";
-import { setup, withOrigin, type Run } from "../runner-setup.ts";
+import { commitOnOrigin, setup, withOrigin, type Run } from "../runner-setup.ts";
 
 const WORKER_HEADER = [
   "project: herald",
@@ -137,4 +137,37 @@ test("refuses a Project with no origin/main ref with one clear line naming origi
   const lines = r.stderr.trimEnd().split("\n");
   assert.equal(lines.length, 1, r.stderr);
   assert.match(lines[0], /^guild ticket add: .*origin\/main/);
+});
+
+test("fetches origin before checking origin/main so a newly merged Copy-from pattern file passes", async () => {
+  const t = setup();
+  const bare = withOrigin(t);
+  commitOnOrigin(t, bare, { "src/new-pattern.ts": "export const pattern = 1;\n" });
+
+  const file = writeTicket(
+    t.state,
+    "H-06.md",
+    [...WORKER_HEADER, "touches:", "  - src/a.ts"],
+    "## Follow the pattern in\n`src/new-pattern.ts`\n",
+  );
+  const r = await runGuild(["ticket", "add", file], { env: t.env });
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /Added Ticket H-06 for herald \(queued\)/);
+});
+
+test("refuses guild ticket add with a clear fetch error when origin cannot be fetched", async () => {
+  const t = setup();
+  withOrigin(t);
+  t.fixture.git("remote", "set-url", "origin", join(tempDir("guild-gone-"), "nothing-here"));
+
+  const file = writeTicket(
+    t.state,
+    "H-07.md",
+    [...WORKER_HEADER, "touches:", "  - src/a.ts"],
+    "## Follow the pattern in\n`src/a.ts`\n",
+  );
+  const r = await runGuild(["ticket", "add", file], { env: t.env });
+  assert.equal(r.code, 1, r.stderr);
+  assert.equal(r.stdout, "");
+  assert.match(r.stderr, /^guild ticket add: could not fetch origin in /);
 });

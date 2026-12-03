@@ -43,6 +43,7 @@ const FILE_OWNERS = {
   "adapters/agy/agy-state.ts": "the throwaway agy state folder, <attempt>/gemini (a copy of the agy parts of ~/.gemini)",
   "adapters/agy/cloud-records.ts": "a Cloud Worker Attempt's records: <attempt>/screen.txt, cloud-stop.txt and cloud-done.json",
   "guild/src/delivery/issue.ts": "runs/<ticket>/issue.json, the number of the Ticket's Issue",
+  "guild/src/project-ci.ts": "projects/<name>/.github/workflows/ci.yml, the Project's CI workflow",
 };
 const FS_WRITES = [
   "writeFile", "writeFileSync", "appendFile", "appendFileSync", "rename", "renameSync", "rm", "rmSync",

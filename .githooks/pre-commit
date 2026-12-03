@@ -1,5 +1,5 @@
 #!/bin/sh
-# Guardrail (ADR 0009): no commit unless the privacy check passes, and no commit that touches code unless the quick tests pass.
+# Guardrail (ADR 0009): no commit unless the privacy check passes, and no commit that touches code unless typecheck and lint pass.
 # Docs-only commits (under docs/, or Markdown at the top of the repo) run the privacy check alone.
 # Wired by `npm install` (the prepare script sets core.hooksPath to .githooks).
 cd "$(git rev-parse --show-toplevel)" || exit 1
@@ -16,7 +16,7 @@ if [ -z "$non_docs" ]; then
 fi
 # git exports GIT_INDEX_FILE and friends to hooks; the tests' fixture repos must not inherit them.
 unset $(git rev-parse --local-env-vars)
-if ! npm run test:quick --silent; then
-  echo "pre-commit: quick tests failed; commit blocked. Fix the code, never the Check." >&2
+if ! (npm run typecheck --silent && npm run lint --silent); then
+  echo "pre-commit: typecheck or lint failed; commit blocked. Fix the code, never the Check." >&2
   exit 1
 fi

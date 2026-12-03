@@ -9,7 +9,7 @@ import { existsSync, globSync, mkdirSync, readFileSync, symlinkSync, writeFileSy
 import { join } from "node:path";
 import { createFixtureProject, HOME_ROOT, runSync, tempDir, test, type FixtureProject } from "../harness.ts";
 
-type Stubs = { failQuick?: boolean; failFull?: boolean };
+type Stubs = { failTypecheck?: boolean; failLint?: boolean };
 
 /**
  * A fixture repo on the Home's hooks; each npm script logs its name, and fails when asked.
@@ -22,10 +22,10 @@ function hookFixture(stubs: Stubs = {}, files: Record<string, string> = {}) {
     name: "fixture",
     private: true,
     scripts: {
-      typecheck: record("typecheck"),
-      lint: record("lint"),
-      "test:quick": record("test:quick", stubs.failQuick),
-      "test:full": record("test:full", stubs.failFull),
+      typecheck: record("typecheck", stubs.failTypecheck),
+      lint: record("lint", stubs.failLint),
+      "test:quick": record("test:quick"),
+      "test:full": record("test:full"),
       test: record("test"),
     },
   };
@@ -62,7 +62,7 @@ test("Markdown that the code reads (roles, playbooks, skills) and nested Markdow
     const { project, ran } = hookFixture();
     const r = commit(project, { [path]: "text\n" });
     assert.equal(r.code, 0, `${path}: ${r.stderr}`);
-    assert.deepEqual(ran(), ["test:quick"], path);
+    assert.deepEqual(ran(), ["typecheck", "lint"], path);
   }
 });
 
@@ -71,7 +71,7 @@ test("AGENTS.md and CLAUDE.md are not docs: a Check reads them, so the quick set
     const { project, ran } = hookFixture();
     const r = commit(project, { [path]: "text\n" });
     assert.equal(r.code, 0, `${path}: ${r.stderr}`);
-    assert.deepEqual(ran(), ["test:quick"], path);
+    assert.deepEqual(ran(), ["typecheck", "lint"], path);
   }
 });
 
@@ -81,21 +81,21 @@ test("a rename from code into docs/ is still code and runs the quick set", () =>
   project.git("mv", "src/app.ts", "docs/app.md");
   const r = project.tryGit(["commit", "-q", "-m", "move"], { GUILD_PRIVATE_WORDS: NO_WORDS });
   assert.equal(r.code, 0, r.stderr);
-  assert.deepEqual(ran(), ["test:quick"]);
+  assert.deepEqual(ran(), ["typecheck", "lint"]);
 });
 
-test("a commit staging code runs the quick set and never the full suite", () => {
+test("a commit staging code runs typecheck and lint and never the full suite", () => {
   const { project, ran } = hookFixture();
   const r = commit(project, { "src/app.ts": "export const x = 1;\n" });
   assert.equal(r.code, 0, r.stderr);
-  assert.deepEqual(ran(), ["test:quick"]);
+  assert.deepEqual(ran(), ["typecheck", "lint"]);
 });
 
-test("a failing quick set blocks the commit", () => {
-  const { project, ran } = hookFixture({ failQuick: true });
+test("a failing typecheck blocks the commit", () => {
+  const { project, ran } = hookFixture({ failTypecheck: true });
   const r = commit(project, { "src/app.ts": "export const x = 1;\n" });
   assert.notEqual(r.code, 0);
-  assert.deepEqual(ran(), ["test:quick"]);
+  assert.deepEqual(ran(), ["typecheck"]);
 });
 
 test("a private word blocks a commit before any test runs, docs or code alike", () => {
@@ -120,19 +120,11 @@ function pushFixture(stubs: Stubs) {
   return { project, ran, remoteRefs };
 }
 
-test("a push is refused when the full suite fails, and nothing reaches the remote", () => {
-  const { project, ran, remoteRefs } = pushFixture({ failFull: true });
-  const r = project.tryGit(["push", "-q", "origin", "main"]);
-  assert.notEqual(r.code, 0);
-  assert.deepEqual(ran(), ["test:full"]);
-  assert.equal(remoteRefs(), "");
-});
-
-test("a push that passes the full suite goes through", () => {
+test("a push goes through without running the full suite", () => {
   const { project, ran, remoteRefs } = pushFixture({});
   const r = project.tryGit(["push", "-q", "origin", "main"]);
   assert.equal(r.code, 0, r.stderr);
-  assert.deepEqual(ran(), ["test:full"]);
+  assert.deepEqual(ran(), []);
   assert.match(remoteRefs(), /refs\/heads\/main/);
 });
 

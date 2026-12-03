@@ -15,10 +15,26 @@ function withConfig(t: Run, config: unknown): void {
   t.env.GUILD_CONFIG = file;
 }
 
-/** A stub Cloud Adapter that logs "start/end <ticket>" to $STUB_WORK_LOG around a 0.6 s wait, then stops as at a checkpoint (exit 4); each cloud Ticket gets an Issue record. */
+/** A stub Cloud Adapter that logs "start/end <ticket>" to $STUB_WORK_LOG and waits for both cloud Tickets and a local Ticket to start before exiting 4. */
 function withCloudStub(t: Run, ids: string[]): void {
   const file = join(tempDir("guild-cloud-stub-"), "cloud.sh");
-  writeFileSync(file, `#!/bin/sh\necho "start $GUILD_TICKET" >> "$STUB_WORK_LOG"\nsleep 0.6\necho "end $GUILD_TICKET" >> "$STUB_WORK_LOG"\necho "stub stop" > "$GUILD_RECORDS/cloud-stop.txt"\nexit 4\n`);
+  const script = [
+    "#!/bin/sh",
+    'echo "start $GUILD_TICKET" >> "$STUB_WORK_LOG"',
+    "i=0",
+    "while [ $i -lt 200 ]; do",
+    '  c=$(grep -c "^start H-0[45]$" "$STUB_WORK_LOG" 2>/dev/null || echo 0)',
+    '  l=$(grep -c "^start H-0[23]$" "$STUB_WORK_LOG" 2>/dev/null || echo 0)',
+    '  if [ "$c" -ge 2 ] && [ "$l" -ge 1 ]; then break; fi',
+    "  sleep 0.05",
+    "  i=$((i + 1))",
+    "done",
+    'echo "end $GUILD_TICKET" >> "$STUB_WORK_LOG"',
+    'echo "stub stop" > "$GUILD_RECORDS/cloud-stop.txt"',
+    "exit 4",
+    "",
+  ].join("\n");
+  writeFileSync(file, script);
   chmodSync(file, 0o755);
   t.env.GUILD_CLOUD_ADAPTER = file;
   withCloudProject(t);
@@ -52,7 +68,7 @@ test("two local and two cloud Tickets with workers 1 and cloud.workers 2: at mos
   withCloudStub(t, ["H-04", "H-05"]);
   withConfig(t, { workers: 1, cloud: { workers: 2 } });
   t.env.STUB_WORK_LOG = join(tempDir("guild-cloud-slots-"), "work.log");
-  t.env.STUB_WORK_MS = "600";
+  t.env.STUB_WORK_MS = "1500";
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);

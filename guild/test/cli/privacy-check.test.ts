@@ -57,6 +57,6 @@ test("the pre-commit hook runs the privacy check before clearing git's env and b
   const check = hook.indexOf("privacy-check");
   assert.ok(check > 0, "pre-commit runs guild privacy-check");
   assert.ok(check < hook.indexOf("unset"), "before git's env vars are cleared");
-  assert.ok(check < hook.indexOf("npm run test:"), "before the tests");
+  assert.ok(check < hook.indexOf("npm run typecheck"), "before typecheck and lint");
   assert.match(readFileSync(join(HOME_ROOT, ".gitignore"), "utf8"), /^\.private-words$/m);
 });

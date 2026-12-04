@@ -14,12 +14,24 @@
 import { accessSync, constants, existsSync, realpathSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { HOME_ROOT } from "./home-root.ts";
+import { sandboxExecBinary, seatbeltCommand } from "./sandbox-seatbelt.ts";
 
 /** A folder or file bound inside the box at the same path, or at `target` when it is given, writable unless `readOnly`. Binds are applied in the order given, so a later one wins over an earlier one beneath it. */
 export type Bind = { source: string; target?: string; readOnly?: boolean };
 
 /** The reason a sandboxed step blocks when bwrap cannot be found. */
 export const BWRAP_MISSING = "bwrap is not installed";
+
+/** The platform the sandbox dispatches on: `$GUILD_BOX_PLATFORM` when set (for testing), else `process.platform`. */
+export function boxPlatform(): string {
+  const configured = process.env.GUILD_BOX_PLATFORM;
+  return configured !== undefined && configured !== "" ? configured : process.platform;
+}
+
+/** The reason a sandboxed step blocks when the platform's sandbox binary cannot be found. */
+export function boxMissingMessage(): string {
+  return boxPlatform() === "darwin" ? "sandbox-exec is not available" : BWRAP_MISSING;
+}
 
 /** The user's folders under $HOME that the box hides as empty tmpfs folders when they exist. */
 const USER_DIRS = [
@@ -77,6 +89,11 @@ export function bwrapBinary(): string | undefined {
   const configured = process.env.GUILD_BWRAP;
   if (configured !== undefined && configured !== "") return executable(configured) ? configured : undefined;
   return onPath("bwrap");
+}
+
+/** The sandbox binary for the active platform: `sandbox-exec` on darwin, `bwrap` on linux. */
+export function boxBinary(): string | undefined {
+  return boxPlatform() === "darwin" ? sandboxExecBinary() : bwrapBinary();
 }
 
 /**
@@ -171,9 +188,32 @@ export function gateBinds(copy: string, records: string): Bind[] {
   return [...projectBinds(copy), { source: records }];
 }
 
-/** The program, arguments and environment that run `argv` inside the box: bwrap with its options, then the command, with `env` minus its secrets (boxEnv), and HOME the throwaway home when `opts.home` is set (no XDG_* then: they would name the real one). Callers check bwrapBinary() first. */
+/** The program, arguments and environment that run `argv` inside the box: dispatches by `boxPlatform()` to `sandbox-exec` on darwin or `bwrap` on linux, with `env` minus its secrets (boxEnv), and HOME the throwaway home when `opts.home` is set (no XDG_* then: they would name the real one). Callers check boxBinary() first. */
 export function boxedCommand(argv: string[], binds: Bind[], cwd: string, env: NodeJS.ProcessEnv, opts: BoxOptions = {}): { file: string; args: string[]; env: NodeJS.ProcessEnv } {
   const clean = boxEnv(env);
   const boxed = opts.home === undefined ? clean : { ...Object.fromEntries(Object.entries(clean).filter(([key]) => !key.startsWith("XDG_"))), HOME: opts.home, ...(opts.cache === undefined ? {} : { npm_config_cache: opts.npmCache ?? join(opts.cache, "npm"), PIP_CACHE_DIR: join(opts.cache, "pip"), ...(opts.npmCacheReadOnly === true ? { npm_config_prefer_offline: "true", npm_config_logs_dir: join(opts.home, ".npm-logs") } : {}) }) };
+  if (boxPlatform() === "darwin") {
+    const realHome = process.env.HOME ?? "";
+    const tmpdir = opts.home !== undefined ? join(opts.home, "tmp") : (boxed.TMPDIR ?? "/tmp");
+    const readableRoots = [
+      ...(opts.home !== undefined || opts.emptyHome === true ? pathUnderHome(realHome) : []),
+      ...(opts.npmCache !== undefined && opts.npmCacheReadOnly === true ? [opts.npmCache] : []),
+      ...binds.filter((b) => b.readOnly === true).map((b) => b.source),
+    ];
+    const writableRoots = [
+      tmpdir,
+      ...(opts.home !== undefined ? [opts.home] : []),
+      ...(opts.cache !== undefined ? [opts.cache] : []),
+      ...(opts.npmCache !== undefined && opts.npmCacheReadOnly !== true ? [opts.npmCache] : []),
+      ...binds.filter((b) => b.readOnly !== true).map((b) => b.source),
+    ];
+    return seatbeltCommand(argv, {
+      readableRoots,
+      writableRoots,
+      realHome,
+      homeRoot: boxHome(),
+      denyRealHome: opts.home !== undefined || opts.emptyHome === true,
+    }, boxed, tmpdir);
+  }
   return { file: bwrapBinary() ?? "bwrap", args: [...boxOptions(binds, cwd, opts), ...argv], env: boxed };
 }

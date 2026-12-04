@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { errorMessage } from "../errors.ts";
 import { safeGitCommand, trustedGitDir } from "../git-safe.ts";
 import { interrupted, stopGroup, trackGroup, untrackGroup } from "../process-group.ts";
-import { BWRAP_MISSING, boxedCommand, bwrapBinary, projectBinds } from "../sandbox.ts";
+import { boxBinary, boxMissingMessage, boxedCommand, projectBinds } from "../sandbox.ts";
 import { newHome, stepCaches, type StepHomes } from "./home.ts";
 
 export const SETUP_QUIET_MS = 5 * 60_000;
@@ -309,7 +309,7 @@ export async function addCopy(projectDir: string, branch: string | undefined, ba
  * Never runs host git in `copy`; returns the failure reason, or undefined when clean or committed.
  */
 export async function commitCopyBoxed(copy: string, attempt: number, homes: StepHomes): Promise<string | undefined> {
-  if (bwrapBinary() === undefined) return BWRAP_MISSING;
+  if (boxBinary() === undefined) return boxMissingMessage();
   const script =
     'if [ -n "$(git status --porcelain)" ]; then git -c core.hooksPath=/dev/null -c user.name=Guildhall -c user.email=guild@local add -A && { git diff --cached --quiet || git -c core.hooksPath=/dev/null -c user.name=Guildhall -c user.email=guild@local commit -m "$1"; }; fi';
   const boxed = boxedCommand(

@@ -26,9 +26,11 @@ export function stepCaches(homes: StepHomes, writable = false): { cache: string;
   return homes.npmCache === undefined ? { cache: homes.cache } : { cache: homes.cache, npmCache: homes.npmCache, npmCacheReadOnly: !writable };
 }
 
-/** A new empty HOME for one boxed step. */
+/** A new empty HOME for one boxed step, with a `tmp` subfolder for `TMPDIR`. */
 export function newHome(homes: StepHomes): string {
-  return mkdtempSync(join(homes.homes, "home-"));
+  const dir = mkdtempSync(join(homes.homes, "home-"));
+  mkdirSync(join(dir, "tmp"), { recursive: true });
+  return dir;
 }
 
 /** Make every folder under `dir` (and `dir`) readable and writable, never following a link, so a folder a step locked cannot stop its removal. */

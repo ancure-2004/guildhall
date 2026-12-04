@@ -17,7 +17,7 @@ import { isSafeRefPart } from "../ref-names.ts";
 import { newHome, stepCaches, type StepHomes } from "../runner/home.ts";
 import { makeDeliveryFolder, removeRunnerPath, removeDeliveryLeftovers } from "../runner/state.ts";
 import { exec, gateStepTimeoutMs, gitIn, howItEnded, inheritedEnv, reasonTail, runSync } from "../runner/steps.ts";
-import { BWRAP_MISSING, boxedCommand, bwrapBinary, projectBinds } from "../sandbox.ts";
+import { boxBinary, boxMissingMessage, boxedCommand, projectBinds } from "../sandbox.ts";
 
 /** The last lines of a program's output for a Block reason, withheld when they name a private word. */
 export const safeTail = (output: string): string => tailOrWithheld(output, reasonTail(output));
@@ -51,7 +51,7 @@ const scratch = (ticket: string): string => `refs/guild-delivery/${ticket}`;
 /** The branch's bundle, made inside the Box: its file and the folder to remove after, or why not. */
 export async function bundleTip(copy: string, ticket: string, base: string, records: string, homes: StepHomes, branchId = ticket): Promise<{ file: string; folder: string } | { error: string }> {
   for (const id of [ticket, branchId]) if (!isSafeRefPart(id)) return { error: `the Ticket id ${id} cannot be used in a branch name` };
-  if (bwrapBinary() === undefined) return { error: BWRAP_MISSING };
+  if (boxBinary() === undefined) return { error: boxMissingMessage() };
   removeDeliveryLeftovers(records);
   const folder = makeDeliveryFolder(records);
   const file = join(folder, "delivery.bundle");

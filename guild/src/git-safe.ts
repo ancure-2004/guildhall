@@ -77,3 +77,15 @@ export function gitSync(checkout: string, trusted: string | undefined, args: str
   const r = spawnSync(command.file, command.args, { cwd: checkout, env: command.env, encoding: "utf8", maxBuffer, timeout: 120_000, killSignal: "SIGKILL" });
   return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
 }
+
+/** Initialize a new git repository at `dir` (before `.git` exists). */
+export function gitInit(dir: string): Pick<SpawnSyncReturns<string>, "status" | "stdout" | "stderr"> {
+  const r = spawnSync("git", safeGitArgs(["init"]), { cwd: dir, env: safeGitEnv(process.env), encoding: "utf8", timeout: 120_000, killSignal: "SIGKILL" });
+  return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
+}
+
+/** Clone `source` into `target` (before `target/.git` exists). */
+export function gitClone(source: string, target: string): Pick<SpawnSyncReturns<string>, "status" | "stdout" | "stderr"> {
+  const r = spawnSync("git", safeGitArgs(["clone", source, target]), { env: safeGitEnv(process.env), encoding: "utf8", timeout: 120_000, killSignal: "SIGKILL" });
+  return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
+}

@@ -4,7 +4,7 @@
  * discovers `sandbox-exec`, and constructs the Seatbelt command, args, and environment.
  * Writes nothing to disk itself.
  */
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { executable, HOME_DIRS, HOME_FILES } from "./sandbox.ts";
 
@@ -165,13 +165,30 @@ export type SeatbeltProfile = {
   params: readonly (readonly [string, string])[];
 };
 
+/** Resolves symlinks for Seatbelt `-D` params (`/tmp` -> `/private/tmp`), falling back to `p` if missing. */
+function resolveReal(p: string): string {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p;
+  }
+}
+
+/** Existing `PATH` directories safe to allow read-only inside the Box (skips empty entries, `realHome` itself, and Home private dirs). */
+function pathDirs(envPath: string | undefined, realHome: string, homeRoot: string): string[] {
+  const priv = HOME_DIRS.map((d) => join(homeRoot, d));
+  return (envPath ?? "")
+    .split(delimiter)
+    .filter((d) => d !== "" && d !== realHome && !priv.some((p) => d === p || d.startsWith(`${p}/`)) && existsSync(d));
+}
+
 /** Builds a deny-default SBPL profile with `-D` parameters for all paths. */
 export function buildSeatbeltProfile(input: SeatbeltProfileInput): SeatbeltProfile {
   const params = new Params();
   const developerDir = process.env.DEVELOPER_DIR;
   const fallbackDevDirs = developerDir ? [developerDir] : DEFAULT_DEVELOPER_DIRS.filter((d) => existsSync(d));
-  const readRoots = [...new Set([...SYSTEM_READ_ROOTS, ...fallbackDevDirs, ...input.readableRoots])];
-  const writeRoots = [...new Set(input.writableRoots)];
+  const readRoots = [...new Set([...SYSTEM_READ_ROOTS, ...fallbackDevDirs, ...input.readableRoots].map(resolveReal))];
+  const writeRoots = [...new Set(input.writableRoots.map(resolveReal))];
 
   const readRefs = readRoots.map((p) => params.ref("READ", p));
   const writeRefs = writeRoots.map((p) => params.ref("WRITE", p));
@@ -180,10 +197,10 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): SeatbeltProfi
   const denyLiterals: string[] = [];
 
   if (input.denyRealHome && input.realHome !== "") {
-    denySubpaths.push(params.ref("DENY_HOME", input.realHome));
+    denySubpaths.push(params.ref("DENY_HOME", resolveReal(input.realHome)));
   }
   for (const dir of HOME_DIRS) {
-    denySubpaths.push(params.ref("DENY_PRIV", join(input.homeRoot, dir)));
+    denySubpaths.push(params.ref("DENY_PRIV", resolveReal(join(input.homeRoot, dir))));
   }
   for (const file of HOME_FILES) {
     denyLiterals.push(params.ref("DENY_PRIV_FILE", join(input.homeRoot, file)));
@@ -221,7 +238,10 @@ export function seatbeltCommand(
   tmpdir: string,
   binDir?: string,
 ): { file: string; args: string[]; env: NodeJS.ProcessEnv } {
-  const { profile, params } = buildSeatbeltProfile(input);
+  const { profile, params } = buildSeatbeltProfile({
+    ...input,
+    readableRoots: [...input.readableRoots, ...pathDirs(env.PATH, input.realHome, input.homeRoot)],
+  });
   const paramArgs = params.flatMap(([key, value]) => ["-D", `${key}=${value}`]);
   const pathPrefix = binDir !== undefined && binDir !== "" ? `${binDir}${delimiter}` : "";
   const boxedEnv: NodeJS.ProcessEnv = {

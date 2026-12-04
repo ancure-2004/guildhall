@@ -16,7 +16,7 @@ function makeProject(projectsDir: string, name: string): string {
   writeFileSync(join(dir, "verify"), "#!/usr/bin/env bash\nexit 0\n");
   chmodSync(join(dir, "setup"), 0o755);
   chmodSync(join(dir, "verify"), 0o755);
-  runSync("git", ["init", "-q"], { cwd: dir });
+  runSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
   runSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
   runSync("git", ["config", "user.name", "Test"], { cwd: dir });
   runSync("git", ["add", "."], { cwd: dir });

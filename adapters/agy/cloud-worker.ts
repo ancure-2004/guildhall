@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * The agy Cloud Adapter the Runner runs for each Cloud Worker (Day 6 tickets C2-1b, C2-2, C2-3, C3.1, C3.2; ADR 0008, ADR 0010).
- * Starts one Attempt on a Cloud Worker under a pseudo-terminal (script -qfc) inside bwrap, drives terminal startup prompts
+ * Starts one Attempt on a Cloud Worker under a pseudo-terminal (`script`) inside the Box, drives terminal startup prompts
  * via cloud-screen.ts, tracks progress via origin polls and checkpoints (cloud-checks.ts), and exits 0 once the Worker says
  * GUILD-DONE and its branch guild/<ticket> is on origin. Stops the session at the time limit (exit 3) or a failed checkpoint (exit 4),
  * and writes records via cloud-records.ts.
@@ -13,8 +13,8 @@ import { trustedGitDir } from "../../guild/src/git-safe.ts";
 import { HOME_ROOT } from "../../guild/src/home-root.ts";
 import { startInteractive } from "../../guild/src/runner/steps-interactive.ts";
 import { gitIn } from "../../guild/src/runner/steps.ts";
-import { boxedCommand, bwrapBinary, BWRAP_MISSING, type Bind } from "../../guild/src/sandbox.ts";
-import { makeAgyState, makeLoginState, removeAgyCopies } from "./agy-state.ts";
+import { boxBinary, boxMissingMessage, boxPlatform, boxedCommand, type Bind } from "../../guild/src/sandbox.ts";
+import { makeAgyState, makeLoginState, makeThrowawayHome, removeAgyCopies } from "./agy-state.ts";
 import { afterPoll, cloudCheckMs, cloudLimitMs, cloudPollMs, idle, looping, noProgress, otherBranch, startProgress } from "./cloud-checks.ts";
 import { readConversationId, saveConversationId, writeDoneRecord, writeFinalMessage, writeProgressRecord, writeScreenRecord, writeStopRecord } from "./cloud-records.ts";
 import { cancelThenStop, commandLines, createScreenDriver, finalMessage, lastNonEmptyLines, waitingForInput } from "./cloud-screen.ts";
@@ -78,11 +78,29 @@ function shellQuote(arg: string): string {
   return "'" + arg.replace(/'/g, "'\\''") + "'";
 }
 
-/** Build the binds and boxed command for starting agy inside bwrap in cloud-cwd. */
+/** Build the binds and boxed command for starting agy inside the Box in cloud-cwd. */
 function cloudBoxedCommand(records: string, login: string, model: string, prompt: string, cloudProject: string, conversationId?: string) {
   const home = process.env.HOME ?? "";
   const cloudCwd = join(records, "cloud-cwd");
   mkdirSync(cloudCwd, { recursive: true });
+  const darwin = boxPlatform() === "darwin";
+  const agyArgs = ["agy", "--remote-agent", "--project", cloudProject, "--mode", "auto", "--model", model];
+  if (conversationId) agyArgs.push("--conversation", conversationId);
+  agyArgs.push("--prompt-interactive", prompt);
+  const innerCmd = agyArgs.map(shellQuote).join(" ");
+  if (darwin) {
+    const throwawayHome = makeThrowawayHome(records);
+    if (!existsSync(join(throwawayHome, ".gemini"))) makeAgyState(join(home, ".gemini"), join(throwawayHome, ".gemini"));
+    makeLoginState(login, throwawayHome);
+    const boxed = boxedCommand(
+      ["script", "-q", "/dev/null", "/bin/sh", "-c", innerCmd],
+      [{ source: cloudCwd }],
+      cloudCwd,
+      { ...process.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" },
+      { home: throwawayHome },
+    );
+    return { file: boxed.file, args: boxed.args, env: { ...boxed.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" }, cwd: cloudCwd };
+  }
   const copy = join(dirname(records), "cloud-gemini");
   const loginCopy = join(records, "agy-login");
   if (!existsSync(copy)) makeAgyState(join(home, ".gemini"), copy);
@@ -97,10 +115,6 @@ function cloudBoxedCommand(records: string, login: string, model: string, prompt
     ...scopeBinds,
     { source: cloudCwd },
   ];
-  const agyArgs = ["agy", "--remote-agent", "--project", cloudProject, "--mode", "auto", "--model", model];
-  if (conversationId) agyArgs.push("--conversation", conversationId);
-  agyArgs.push("--prompt-interactive", prompt);
-  const innerCmd = agyArgs.map(shellQuote).join(" ");
   const boxed = boxedCommand(["script", "-qfc", innerCmd, "/dev/null"], binds, cloudCwd, { ...process.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" });
   return { file: boxed.file, args: boxed.args, env: { ...boxed.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" }, cwd: cloudCwd };
 }
@@ -123,8 +137,8 @@ async function main(): Promise<number> {
     console.error("agy cloud worker: HOME is not set, so there is no ~/.gemini to copy");
     return 1;
   }
-  if (bwrapBinary() === undefined) {
-    console.error(`agy cloud worker: ${BWRAP_MISSING}: install bubblewrap (or set GUILD_BWRAP)`);
+  if (boxBinary() === undefined) {
+    console.error(`agy cloud worker: ${boxMissingMessage()}`);
     return 1;
   }
 

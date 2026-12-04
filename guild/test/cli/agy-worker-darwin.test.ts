@@ -3,7 +3,7 @@
  * Verifies throwaway `HOME` setup (`<records>/home/.gemini`), `-D` params, and `boxMissingMessage()`.
  */
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runSync, tempDir, test } from "../harness.ts";
 
@@ -70,7 +70,8 @@ exit 0
   const throwawayHome = join(fx.records, "home");
   assert.match(logged, new RegExp(`^HOME=${throwawayHome.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
   assert.match(logged, /^HAS_GEMINI=yes$/m);
-  assert.match(logged, new RegExp(`WRITE_\\d+=${throwawayHome.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "m"));
+  const realThrowawayHome = join(realpathSync(fx.records), "home");
+  assert.match(logged, new RegExp(`WRITE_\\d+=${realThrowawayHome.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "m"));
 });
 
 test("GUILD_BOX_PLATFORM=darwin with missing GUILD_SANDBOX_EXEC exits 1 with sandbox-exec is not available", () => {

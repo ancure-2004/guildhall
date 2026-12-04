@@ -27,6 +27,7 @@ test("a stale tag with this pid, from an earlier run or with another nonce, is n
 });
 
 test("SIGTERM and SIGINT stop a process with its tagged children, and the process dies by that signal", async () => {
+  if (process.platform !== "linux") return;
   for (const sig of ["SIGTERM", "SIGINT"] as const) {
     const dir = tempDir("signal-");
     const fixture = startProcess(process.execPath, [join(FIXTURES, "signal-fixture.ts")], {

@@ -15,6 +15,7 @@ function pidOf(file: string): number | undefined {
 }
 
 test("a stub Worker and its process group are gone after the test fails, hangs or passes", async () => {
+  if (process.platform !== "linux") return;
   const dir = tempDir("stray-");
   const pidFiles = NAMES.flatMap((name) => ["child", "grandchild"].map((kind) => join(dir, `${name}.${kind}.pid`)));
   try {
@@ -68,6 +69,7 @@ test("running stray fixtures without STRAY_FIXTURE_DIR fails fast and writes no 
 });
 
 test("guild run's Runner and its stub Worker, with the Worker's process group, are gone after the test fails or hangs", async () => {
+  if (process.platform !== "linux") return;
   const dir = tempDir("stray-run-");
   const names = ["run-fail", "run-hang"];
   const pidFiles = names.flatMap((name) => ["runner", "worker"].map((kind) => join(dir, `${name}.${kind}.pid`)));

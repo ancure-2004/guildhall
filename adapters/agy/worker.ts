@@ -16,9 +16,9 @@ import { join } from "node:path";
 import { errorMessage } from "../../guild/src/errors.ts";
 import { HOME_ROOT } from "../../guild/src/home-root.ts";
 import { REVIEW_TEMPLATE } from "../../guild/src/review-output.ts";
-import { boxedCommand, bwrapBinary, BWRAP_MISSING, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox.ts";
+import { boxBinary, boxMissingMessage, boxPlatform, boxedCommand, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox.ts";
 import { LOGIN_MISSING_EXIT, LOGIN_SCOPE, LOGIN_TOKEN, loginLine, tokenProblem } from "./login.ts";
-import { makeAgyState, makeLoginState, removeAgyCopies } from "./agy-state.ts";
+import { makeAgyState, makeLoginState, makeThrowawayHome, removeAgyCopies } from "./agy-state.ts";
 
 /** The read-only bind of the scope file, when the Guild login has it and the real ~/.config/antigravity exists (the box hides that folder, so the bind needs it to exist). */
 function loginScopeBinds(loginCopy: string, home: string): Bind[] {
@@ -123,8 +123,8 @@ async function main(): Promise<number> {
     console.error("agy worker: HOME is not set, so there is no ~/.gemini to copy");
     return 1;
   }
-  if (bwrapBinary() === undefined) {
-    console.error(`agy worker: ${BWRAP_MISSING}: install bubblewrap (or set GUILD_BWRAP)`);
+  if (boxBinary() === undefined) {
+    console.error(`agy worker: ${boxMissingMessage()}`);
     return 1;
   }
   if (onPath("agy") === undefined) {
@@ -149,15 +149,25 @@ async function main(): Promise<number> {
     console.error(`agy worker: could not read playbook file: ${errorMessage(err)}`);
     return 1;
   }
+  const darwin = boxPlatform() === "darwin";
   const copy = join(records ?? "", "gemini");
   const loginCopy = join(records ?? "", "agy-login");
+  const throwawayHome = join(records ?? "", "home");
   try {
-    makeAgyState(join(home, ".gemini"), copy);
-    makeLoginState(login ?? "", loginCopy);
+    if (darwin) {
+      makeThrowawayHome(records ?? "");
+      makeAgyState(join(home, ".gemini"), join(throwawayHome, ".gemini"));
+      makeLoginState(login ?? "", throwawayHome);
+    } else {
+      makeAgyState(join(home, ".gemini"), copy);
+      makeLoginState(login ?? "", loginCopy);
+    }
     const binds: Bind[] = [
-      { source: copy, target: join(home, ".gemini") },
-      { source: join(loginCopy, LOGIN_TOKEN), target: join(home, LOGIN_TOKEN), readOnly: true },
-      ...loginScopeBinds(loginCopy, home),
+      ...(darwin ? [] : [
+        { source: copy, target: join(home, ".gemini") },
+        { source: join(loginCopy, LOGIN_TOKEN), target: join(home, LOGIN_TOKEN), readOnly: true },
+        ...loginScopeBinds(loginCopy, home),
+      ]),
       ...(reviewing ? [...readOnlyBinds(ticketCopy ?? ""), { source: reviewDir ?? "", readOnly: true }] : projectBinds(ticketCopy ?? "")),
       ...installBinds,
       { source: state ?? "" },
@@ -167,7 +177,13 @@ async function main(): Promise<number> {
     if (process.env.GUILD_MUST_FIX) binds.push({ source: process.env.GUILD_MUST_FIX, readOnly: true });
     const prompt = reviewing ? reviewPrompt(ticket ?? "", ticketFile ?? "", ticketCopy ?? "", reviewDir ?? "", playbookText) : promptFor(role ?? "", ticket ?? "", ticketFile ?? "", playbookText, ticketCopy ?? "", attempt);
     const agy = ["agy", "--new-project", "--agent", role ?? "", "--model", model ?? "", "--dangerously-skip-permissions", "-p", prompt];
-    const boxed = boxedCommand(agy, binds, ticketCopy ?? "", { ...process.env, GUILD_IN_BOX: "1", AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" });
+    const boxed = boxedCommand(
+      agy,
+      binds,
+      ticketCopy ?? "",
+      { ...process.env, GUILD_IN_BOX: "1", AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" },
+      darwin ? { home: throwawayHome } : {},
+    );
     return await run(boxed.file, boxed.args, boxed.env);
   } finally {
     removeAgyCopies(records ?? "");

@@ -39,8 +39,15 @@ export function makeAgyState(userGemini: string, dir: string): void {
   }
 }
 
-/** The folders of one Worker's throwaway copies under its records folder: the agy state and the login copy. */
-const COPIES = ["gemini", "agy-login"];
+/** The folders of one Worker's throwaway copies under its records folder: the agy state, the login copy, and the macOS throwaway home. */
+const COPIES = ["gemini", "agy-login", "home"];
+
+/** Creates `<records>/home/tmp` for a macOS Seatbelt Worker's throwaway `HOME` and `TMPDIR`, returning `<records>/home`. */
+export function makeThrowawayHome(records: string): string {
+  const dir = join(records, "home");
+  mkdirSync(join(dir, "tmp"), { recursive: true });
+  return dir;
+}
 
 /** Copy the Guild login files present in `login` (the token, and the scope file when there is one) into `loginCopy`, at the same paths; nothing else of the login folder, and never a symlink or other non-regular file (it would bind its target into the box). */
 export function makeLoginState(login: string, loginCopy: string): void {

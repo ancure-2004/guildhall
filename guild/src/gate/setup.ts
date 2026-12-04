@@ -16,7 +16,7 @@ import { newHome, stepCaches, ticketHomes, type StepHomes } from "../runner/home
 import { claimFileExclusive, moveInstallFolder, removeRunnerPath, writeFresh } from "../runner/state.ts";
 import { addCopy, baseOf, exec, gateStepTimeoutMs, howItEnded, inheritedEnv, reasonTail } from "../runner/steps.ts";
 import { setupQuietMs, SETUP_NETWORK_ENV } from "../runner/steps.ts";
-import { bwrapBinary, BWRAP_MISSING, boxedCommand, projectBinds } from "../sandbox.ts";
+import { boxBinary, boxMissingMessage, boxedCommand, projectBinds } from "../sandbox.ts";
 import { stateDir } from "../state.ts";
 
 /** What npm and pip print when the network fails, matched against the failure's reason (its last output lines). */
@@ -74,7 +74,7 @@ function ownSetup(copy: string): "absent" | "refused" | "present" {
  * lines), or undefined when it passed.
  */
 async function runBoxedSetup(argv: string[], label: string, copy: string, homes: StepHomes, writable = false): Promise<string | undefined> {
-  if (bwrapBinary() === undefined) return BWRAP_MISSING;
+  if (boxBinary() === undefined) return boxMissingMessage();
   const boxed = boxedCommand(argv, projectBinds(copy), copy, { ...inheritedEnv(), ...SETUP_NETWORK_ENV }, { home: newHome(homes), ...stepCaches(homes, writable) });
   const e = await exec(boxed.file, boxed.args, copy, boxed.env, { detached: true, timeoutMs: gateStepTimeoutMs(), quietMs: setupQuietMs(), stopGroupOnExit: true });
   if (e.status === 0 && e.error === undefined) return undefined;

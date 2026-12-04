@@ -19,7 +19,7 @@ import { judgeSeams, RED_STEP, type SeamStep } from "./seams.ts";
 import { runBeforeRun } from "./before.ts";
 import { reinstall } from "./reinstall.ts";
 import { installStoreBinds } from "../installs.ts";
-import { bwrapBinary, BWRAP_MISSING, boxedCommand, gateBinds, type Bind } from "../sandbox.ts";
+import { boxBinary, boxMissingMessage, boxedCommand, gateBinds, type Bind } from "../sandbox.ts";
 import {
   appendLog,
   breakStaleVerifierLock,
@@ -135,7 +135,7 @@ export async function verify(input: Pick<GateInput, "project" | "copy" | "base" 
  * Tickets in the Verifier queue taken before any step that runs Project code.
  */
 export async function runGate(input: GateInput, exits: number[], say: (line: string) => void, live: RunnerLive): Promise<GateResult> {
-  if (input.lint !== undefined && bwrapBinary() === undefined) return { kind: "blocked", reason: BWRAP_MISSING };
+  if (input.lint !== undefined && boxBinary() === undefined) return { kind: "blocked", reason: boxMissingMessage() };
   const store = installStoreBinds(input.project, input.copy);
   const binds = [...gateBinds(input.copy, input.records), ...(store?.binds ?? [])];
   const lint = input.lint === undefined ? "none" : { command: input.lint, box: { binds, home: newHome(input.homes), cache: input.homes.cache } };
@@ -198,7 +198,7 @@ function seamsChangedFiles(input: GateInput, before: CopyChanges): string | unde
 
 /** The steps that run Project code, held inside the Verifier queue, each inside bwrap: the Seam steps, then ./verify. */
 async function projectSteps(input: GateInput, baseline: CopyChanges, binds: Bind[], exits: number[], say: (line: string) => void): Promise<GateResult> {
-  if (bwrapBinary() === undefined) return { kind: "blocked", reason: BWRAP_MISSING };
+  if (boxBinary() === undefined) return { kind: "blocked", reason: boxMissingMessage() };
   mkdirSync(input.evidence, { recursive: true });
   const seams: SeamStep = await judgeSeams({ project: input.project, master: input.projectDir, copy: input.copy, base: input.base, changed: baseline.files, records: input.records, homes: input.homes, binds, seamTests: input.seamTests, redOnBase: input.redOnBase });
   if (seams.status === "blocked") return { kind: "blocked", reason: seams.reason };

@@ -49,10 +49,10 @@ const USER_FILES = [
 const SOCKET_FILES = ["/var/run/docker.sock", "/run/docker.sock", "/run/dbus/system_bus_socket"];
 
 /** The Home's folders the box hides as tmpfs when they exist: the Backlog, cards, state, Evidence and Projects. */
-const HOME_DIRS = ["backlog", "cards", "state", "evidence", "projects"];
+export const HOME_DIRS = ["backlog", "cards", "state", "evidence", "projects"];
 
 /** The Home's private files the box hides with /dev/null when they exist. */
-const HOME_FILES = ["ABOUT_ME.md", ".env", ".private-words"];
+export const HOME_FILES = ["ABOUT_ME.md", ".env", ".private-words"];
 
 /** Environment names that are secrets or agent sockets: the box never gets them (boxEnv). */
 const SECRET_NAME = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_KEY|PRIVATE_KEY|ACCESS_KEY|(^|_)(KEY|DSN)($|_)|DATABASE_URL|CONNECTION_STRING|(^|_)(PAT|COOKIE|SESSION)$|^npm_config_.*auth/i;
@@ -67,7 +67,7 @@ const SECRET_NAME_EXCEPT = new Set(["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"]);
 const SECRET_EXACT = new Set(["SSH_AUTH_SOCK", "SSH_AGENT_PID", "GPG_AGENT_INFO", "GNUPGHOME"]);
 
 /** Whether `file` is an executable file. */
-function executable(file: string): boolean {
+export function executable(file: string): boolean {
   try {
     accessSync(file, constants.X_OK);
     return existsSync(file);
@@ -207,13 +207,15 @@ export function boxedCommand(argv: string[], binds: Bind[], cwd: string, env: No
       ...(opts.npmCache !== undefined && opts.npmCacheReadOnly !== true ? [opts.npmCache] : []),
       ...binds.filter((b) => b.readOnly !== true).map((b) => b.source),
     ];
-    return seatbeltCommand(argv, {
+    const binDir = opts.home !== undefined && existsSync(join(opts.home, "bin")) ? join(opts.home, "bin") : undefined;
+    const wrappedArgv = ["/bin/sh", "-c", 'cd "$1" && shift && exec "$@"', "_", cwd, ...argv];
+    return seatbeltCommand(wrappedArgv, {
       readableRoots,
       writableRoots,
       realHome,
       homeRoot: boxHome(),
       denyRealHome: opts.home !== undefined || opts.emptyHome === true,
-    }, boxed, tmpdir);
+    }, boxed, tmpdir, binDir);
   }
   return { file: bwrapBinary() ?? "bwrap", args: [...boxOptions(binds, cwd, opts), ...argv], env: boxed };
 }

@@ -43,7 +43,7 @@ A named kind of Worker (such as Builder or Check-maker) with its own short instr
 _Avoid_: persona, profile, specialist
 
 **Box**:
-The sandbox (bwrap) a Worker and the Gate's steps run in: the machine is read-only except the Ticket's copy and the folders that Attempt may write, so code a Worker wrote can't change anything else or outlive its step (ADR 0008).
+The sandbox (Linux `bwrap` or macOS `sandbox-exec` Seatbelt) a Worker and the Gate's steps run in: the machine is read-only except the Ticket's copy and the folders that Attempt may write, so code a Worker wrote can't change anything else or outlive its step (ADR 0008).
 _Avoid_: container, jail, VM
 
 **Ticket's copy**:

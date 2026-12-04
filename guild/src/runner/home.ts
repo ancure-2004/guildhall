@@ -6,8 +6,9 @@
  * every other step gets it read-only (npm ci checks packages against the lock file, other npm commands trust cached metadata); pip does
  * not check, so its cache stays the Ticket's and is emptied (emptyCache). Called outside the box, before each boxed step starts.
  */
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { MKTEMP_SHIM } from "../sandbox-seatbelt.ts";
 import { stateDir } from "../state.ts";
 
 /** Where a Ticket's boxed steps get their HOME (a fresh folder each, in `homes`) and keep their package caches (`cache`). */
@@ -26,10 +27,14 @@ export function stepCaches(homes: StepHomes, writable = false): { cache: string;
   return homes.npmCache === undefined ? { cache: homes.cache } : { cache: homes.cache, npmCache: homes.npmCache, npmCacheReadOnly: !writable };
 }
 
-/** A new empty HOME for one boxed step, with a `tmp` subfolder for `TMPDIR`. */
+/** A new empty HOME for one boxed step, with `tmp` and `bin/mktemp` shim for Seatbelt `TMPDIR`. */
 export function newHome(homes: StepHomes): string {
   const dir = mkdtempSync(join(homes.homes, "home-"));
   mkdirSync(join(dir, "tmp"), { recursive: true });
+  mkdirSync(join(dir, "bin"), { recursive: true });
+  const mktemp = join(dir, "bin", "mktemp");
+  writeFileSync(mktemp, MKTEMP_SHIM);
+  chmodSync(mktemp, 0o755);
   return dir;
 }
 

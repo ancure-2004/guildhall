@@ -4,10 +4,11 @@
  * discovers `sandbox-exec`, and constructs the Seatbelt command, args, and environment.
  * Writes nothing to disk itself.
  */
-import { accessSync, constants, existsSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
+import { executable, HOME_DIRS, HOME_FILES } from "./sandbox.ts";
 
-/** The `mktemp` shim for a Seatbelt sandbox's bin dir: Apple's mktemp ignores TMPDIR and picks the host's per-user temp dir, which the profile denies. */
+/** The `mktemp` shim for a Box's bin dir: Apple's mktemp ignores TMPDIR and picks the host's per-user temp dir, which the profile denies. */
 export const MKTEMP_SHIM = `#!/bin/sh
 [ -n "$TMPDIR" ] || exec /usr/bin/mktemp "$@"
 skip= opts=1
@@ -31,7 +32,7 @@ done
 exec /usr/bin/mktemp -p "$TMPDIR" "$@"
 `;
 
-/** System directories every Seatbelt sandbox may read. */
+/** System directories every Box may read. */
 export const SYSTEM_READ_ROOTS: readonly string[] = [
   "/bin",
   "/sbin",
@@ -47,16 +48,13 @@ export const SYSTEM_READ_ROOTS: readonly string[] = [
 /** Default macOS `sandbox-exec` path. */
 const DEFAULT_SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 
-/** Home's private directories denied inside the sandbox. */
-const HOME_PRIVATE_DIRS = ["backlog", "cards", "state", "evidence", "projects"];
+/** Fallback Xcode/CLT developer directories when `DEVELOPER_DIR` is unset. */
+const DEFAULT_DEVELOPER_DIRS = ["/Applications/Xcode.app/Contents/Developer", "/Library/Developer/CommandLineTools"];
 
-/** Home's private files denied inside the sandbox. */
-const HOME_PRIVATE_FILES = ["ABOUT_ME.md", ".env", ".private-words"];
-
-/** Container engine directories under `$HOME` denied inside the sandbox. */
+/** Container engine directories under `$HOME` denied inside the Box. */
 const ENGINE_HOME_DIRS = [".docker", ".colima", ".orbstack"];
 
-/** Container engine sockets outside `$HOME` denied inside the sandbox. */
+/** Container engine sockets outside `$HOME` denied inside the Box. */
 const ENGINE_SOCKETS = ["/private/var/run/docker.sock", "/private/var/run/com.docker.vmnetd.sock", "/var/run/docker.sock"];
 
 /** Base deny-default SBPL policy: processes, sysctls, system services, devices, and open egress. */
@@ -127,16 +125,6 @@ const SBPL_BASE = `(version 1)
 
 (allow network*)`;
 
-/** Whether `file` is an executable file. */
-function executable(file: string): boolean {
-  try {
-    accessSync(file, constants.X_OK);
-    return existsSync(file);
-  } catch {
-    return false;
-  }
-}
-
 /** The `sandbox-exec` binary: `$GUILD_SANDBOX_EXEC` when set and executable, else `/usr/bin/sandbox-exec`. */
 export function sandboxExecBinary(): string | undefined {
   const configured = process.env.GUILD_SANDBOX_EXEC;
@@ -181,7 +169,8 @@ export type SeatbeltProfile = {
 export function buildSeatbeltProfile(input: SeatbeltProfileInput): SeatbeltProfile {
   const params = new Params();
   const developerDir = process.env.DEVELOPER_DIR;
-  const readRoots = [...new Set([...SYSTEM_READ_ROOTS, ...(developerDir ? [developerDir] : []), ...input.readableRoots])];
+  const fallbackDevDirs = developerDir ? [developerDir] : DEFAULT_DEVELOPER_DIRS.filter((d) => existsSync(d));
+  const readRoots = [...new Set([...SYSTEM_READ_ROOTS, ...fallbackDevDirs, ...input.readableRoots])];
   const writeRoots = [...new Set(input.writableRoots)];
 
   const readRefs = readRoots.map((p) => params.ref("READ", p));
@@ -193,10 +182,10 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): SeatbeltProfi
   if (input.denyRealHome && input.realHome !== "") {
     denySubpaths.push(params.ref("DENY_HOME", input.realHome));
   }
-  for (const dir of HOME_PRIVATE_DIRS) {
+  for (const dir of HOME_DIRS) {
     denySubpaths.push(params.ref("DENY_PRIV", join(input.homeRoot, dir)));
   }
-  for (const file of HOME_PRIVATE_FILES) {
+  for (const file of HOME_FILES) {
     denyLiterals.push(params.ref("DENY_PRIV_FILE", join(input.homeRoot, file)));
   }
   if (input.realHome !== "") {
@@ -215,9 +204,9 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): SeatbeltProfi
 
   const profile = [
     SBPL_BASE,
+    `(deny file-read* file-write*\n${denyFilters})`,
     ...allowSubpaths("file-read* file-map-executable", readRefs),
     ...allowSubpaths("file-read* file-write* file-map-executable", writeRefs),
-    `(deny file-read* file-write* network-outbound process-exec\n${denyFilters})`,
     "",
   ].join("\n");
 

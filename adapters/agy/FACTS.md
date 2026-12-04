@@ -112,3 +112,4 @@ Sources: docs under `~/.gemini/antigravity-cli/builtin/skills/`: **[hooks]** `ag
 - That agy honours the global `skills.json` entry for the Home's `skills/` (hidden by `disable-model-invocation`, so not yet observable).
 - Stop `terminationReason` values other than `NO_TOOL_CALL`: documented, never seen.
 - Whether `allowNonWorkspaceAccess: false` blocks file tools (not shell) outside the workspace.
+- **[MAC]** On macOS Seatbelt (`sandbox-exec`), paths cannot be bind-remapped onto real `$HOME`, so `adapters/agy/worker.ts` populates a throwaway `<records>/home` with `.gemini`, `tmp`, `bin/mktemp`, and a writable login copy, and passes `{ home: throwawayHome }` to `boxedCommand()`.

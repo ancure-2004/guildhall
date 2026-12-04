@@ -1,0 +1,196 @@
+/**
+ * `guild project init <name>`: scaffolds a Project in `projects/<name>` and its private `cards/<name>.md`.
+ */
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { projectsDir } from "./copies.ts";
+import { gitClone, gitInit, gitSync, trustedGitDir } from "./git-safe.ts";
+import { checkProject } from "./project-check.ts";
+import { ciProject } from "./project-ci.ts";
+
+export type TicketsMode = "github" | "local";
+
+export interface ProjectInitOptions {
+  from?: string;
+  ci?: boolean;
+  verify?: boolean;
+  docs?: boolean;
+  tickets?: TicketsMode;
+  force?: boolean;
+  check?: boolean;
+  yes?: boolean;
+}
+
+export type InitResult = { lines: string[]; passed: boolean } | { refused: string };
+
+const PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const REMOTE_URL = /^(https?:\/\/|ssh:\/\/|git:\/\/|file:\/\/|git@)/;
+
+const SETUP_SCRIPT = `#!/usr/bin/env bash
+set -euo pipefail
+`;
+
+const VERIFY_SCRIPT = `#!/usr/bin/env bash
+set -euo pipefail
+`;
+
+const VERIFY_NOOP_SCRIPT = `#!/usr/bin/env bash
+exit 0
+`;
+
+function glossaryTemplate(name: string): string {
+  return `# ${name} Glossary\n\nDomain terms used in ${name}.\n`;
+}
+
+function agentsTemplate(name: string): string {
+  return `# ${name}\n\n## Setup and verify\n\n- \`./setup\`\n- \`./verify\`\n`;
+}
+
+function cardTemplate(name: string, tickets: TicketsMode): string {
+  return `---\nname: ${name}\ntickets: ${tickets}\n---\n\n# ${name}\n`;
+}
+
+function tryGitOrigin(repoPath: string): string | undefined {
+  const result = gitSync(repoPath, trustedGitDir(repoPath), ["remote", "get-url", "origin"]);
+  if (result.status !== 0) return undefined;
+  return result.stdout.trim() || undefined;
+}
+
+function writeScaffoldFile(
+  filePath: string,
+  content: string,
+  force: boolean,
+  lines: string[],
+  label: string,
+  executable = false,
+): void {
+  if (existsSync(filePath) && !force) {
+    lines.push(`skipped ${label} (already exists)`);
+    return;
+  }
+  mkdirSync(dirname(filePath), { recursive: true });
+  writeFileSync(filePath, content, "utf8");
+  if (executable) {
+    chmodSync(filePath, 0o755);
+  }
+  lines.push(`wrote ${label}`);
+}
+
+function isGitHubOrigin(url: string | undefined): boolean {
+  return Boolean(url && /github\.com[:/]/i.test(url));
+}
+
+function prepareRepo(
+  name: string,
+  target: string,
+  from: string | undefined,
+  lines: string[],
+): { ok: true; inferredOrigin?: string } | { ok: false; refused: string } {
+  if (from) {
+    if (existsSync(target)) {
+      return { ok: false, refused: `${target} already exists; omit --from to scaffold in place` };
+    }
+    mkdirSync(dirname(target), { recursive: true });
+    if (REMOTE_URL.test(from)) {
+      const cloned = gitClone(from, target);
+      if (cloned.status !== 0) {
+        return { ok: false, refused: cloned.stderr.trim() || `git clone ${from} failed` };
+      }
+      lines.push(`cloned ${from} into ${join("projects", name)}`);
+      return { ok: true, inferredOrigin: from };
+    }
+    const localSource = resolve(from);
+    if (!existsSync(localSource)) {
+      return { ok: false, refused: `source path does not exist: ${localSource}` };
+    }
+    const sourceOrigin = tryGitOrigin(localSource);
+    const cloned = gitClone(localSource, target);
+    if (cloned.status !== 0) {
+      return { ok: false, refused: cloned.stderr.trim() || `git clone ${localSource} failed` };
+    }
+    if (sourceOrigin) {
+      const setOrigin = gitSync(target, trustedGitDir(target), ["remote", "set-url", "origin", sourceOrigin]);
+      if (setOrigin.status !== 0) {
+        return { ok: false, refused: setOrigin.stderr.trim() || "git remote set-url origin failed" };
+      }
+    }
+    lines.push(`cloned ${localSource} into ${join("projects", name)}`);
+    return { ok: true, inferredOrigin: sourceOrigin };
+  }
+
+  if (existsSync(target)) {
+    lines.push(`using existing ${join("projects", name)}`);
+    return { ok: true, inferredOrigin: tryGitOrigin(target) };
+  }
+
+  mkdirSync(target, { recursive: true });
+  const inited = gitInit(target);
+  if (inited.status !== 0) {
+    return { ok: false, refused: inited.stderr.trim() || "git init failed" };
+  }
+  lines.push(`initialized git repo in ${join("projects", name)}`);
+  return { ok: true };
+}
+
+/**
+ * Initialize or scaffold a Project in `projects/<name>` and its private `cards/<name>.md`.
+ */
+export async function initProject(name: string, options: ProjectInitOptions = {}): Promise<InitResult> {
+  if (!PLAIN_NAME.test(name)) {
+    return { refused: `invalid Project name: ${name}` };
+  }
+
+  const target = join(projectsDir(), name);
+  const lines: string[] = [];
+  const force = Boolean(options.force);
+
+  const repo = prepareRepo(name, target, options.from, lines);
+  if (!repo.ok) {
+    return { refused: repo.refused };
+  }
+
+  writeScaffoldFile(join(target, "setup"), SETUP_SCRIPT, force, lines, join(name, "setup"), true);
+  const verifyContent = options.verify === false ? VERIFY_NOOP_SCRIPT : VERIFY_SCRIPT;
+  writeScaffoldFile(join(target, "verify"), verifyContent, force, lines, join(name, "verify"), true);
+  writeScaffoldFile(join(target, "checks", "lint.json"), "{}\n", force, lines, join(name, "checks/lint.json"));
+  writeScaffoldFile(
+    join(target, "checks", "servers.json"),
+    '{\n  "servers": []\n}\n',
+    force,
+    lines,
+    join(name, "checks/servers.json"),
+  );
+
+  if (options.docs !== false) {
+    writeScaffoldFile(join(target, "GLOSSARY.md"), glossaryTemplate(name), force, lines, join(name, "GLOSSARY.md"));
+    writeScaffoldFile(join(target, "AGENTS.md"), agentsTemplate(name), force, lines, join(name, "AGENTS.md"));
+  }
+
+  if (options.ci !== false) {
+    const ciResult = ciProject(name, force);
+    if ("refused" in ciResult) {
+      if (!ciResult.refused.includes("already exists")) {
+        return { refused: ciResult.refused };
+      }
+      lines.push(`skipped ${join(name, ".github/workflows/ci.yml")} (already exists)`);
+    } else {
+      lines.push(ciResult.line);
+    }
+  }
+
+  const tickets: TicketsMode = options.tickets ?? (isGitHubOrigin(repo.inferredOrigin) ? "github" : "local");
+  const homeRoot = process.env.GUILD_HOME || process.cwd();
+  const cardPath = join(homeRoot, "cards", `${name}.md`);
+  writeScaffoldFile(cardPath, cardTemplate(name, tickets), force, lines, join("cards", `${name}.md`));
+
+  if (options.check === false) {
+    return { lines, passed: true };
+  }
+
+  const checkResult = await checkProject(name);
+  if ("refused" in checkResult) {
+    return { refused: checkResult.refused };
+  }
+  lines.push(...checkResult.lines);
+  return { lines, passed: checkResult.passed };
+}

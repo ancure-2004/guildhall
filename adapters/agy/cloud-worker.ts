@@ -346,8 +346,13 @@ async function main(): Promise<number> {
       }
     }
 
+    let polling = false;
     consentTimer = setInterval(() => !stopped && screen.tickConsent(), 500);
-    pollTimer = setInterval(() => void pollProgress(), pollMs);
+    pollTimer = setInterval(() => {
+      if (polling) return;
+      polling = true;
+      void pollProgress().finally(() => { polling = false; });
+    }, pollMs);
     checkpointTimer = setInterval(() => void checkpoint(), checkMs);
 
     const result = await proc.done;

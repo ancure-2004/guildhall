@@ -196,7 +196,7 @@ function seamsChangedFiles(input: GateInput, before: CopyChanges): string | unde
   return moved.length === 0 ? undefined : `a Seam step changed the Ticket's files: ${moved.slice(0, 10).join(", ")}${moved.length > 10 ? `, and ${moved.length - 10} more` : ""}`;
 }
 
-/** The steps that run Project code, held inside the Verifier queue, each inside bwrap: the Seam steps, then ./verify. */
+/** The steps that run Project code, held inside the Verifier queue, each inside the Box: the Seam steps, then ./verify. */
 async function projectSteps(input: GateInput, baseline: CopyChanges, binds: Bind[], exits: number[], say: (line: string) => void): Promise<GateResult> {
   if (boxBinary() === undefined) return { kind: "blocked", reason: boxMissingMessage() };
   mkdirSync(input.evidence, { recursive: true });

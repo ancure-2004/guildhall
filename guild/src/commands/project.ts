@@ -6,6 +6,7 @@ import { pruneProjectInstalls } from "../installs-prune.ts";
 import { checkProject } from "../project-check.ts";
 import { ciProject } from "../project-ci.ts";
 import { initProject, type ProjectInitOptions } from "../project-init.ts";
+import { promptProjectInit } from "../project-init-prompt.ts";
 
 const USAGE =
   "guild project: usage: guild project check <name> | guild project installs <name> [--prune] | guild project ci <name> [--force] | guild project init <name> [--from <url-or-path>] [--ci|--no-ci] [--verify|--no-verify] [--docs|--no-docs] [--tickets github|local] [--force] [--no-check] [--yes]";
@@ -64,7 +65,8 @@ const command: Command = {
         return 1;
       }
       try {
-        const result = await initProject(name, parsed);
+        const initOpts = await promptProjectInit(parsed);
+        const result = await initProject(name, initOpts);
         if ("refused" in result) {
           console.error(`guild project init: ${result.refused.split("\n")[0]}`);
           return 1;

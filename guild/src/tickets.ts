@@ -19,6 +19,7 @@ import { closeTicket } from "./ticket-close.ts";
 import { retryTicket } from "./ticket-retry.ts";
 import { createIssue, issueNumber, linkSubIssue } from "./delivery/issue.ts";
 import { projectsDir } from "./copies.ts";
+import { projectTicketsMode } from "./project-card.ts";
 
 export function queuedTickets(): Item[] {
   return listItems().filter((it) => it.kind === "ticket" && it.state === "queued");
@@ -62,6 +63,11 @@ function printTicketIssue(args: string[]): number {
   const path = resolve(args[0]);
   const header = checkTicketFile(path, join(stateDir(), "tickets"));
   if (typeof header === "string") return refuse(header);
+  const ticketsMode = projectTicketsMode(header.project);
+  if (typeof ticketsMode === "object" && "error" in ticketsMode) return refuse(ticketsMode.error);
+  if (ticketsMode === "local" && header.where === "cloud") {
+    return refuse("Cloud Workers require tickets: github (Project Card has tickets: local)");
+  }
 
   const issue = issueFor(path);
   const problem = privateProblem(issue);
@@ -83,6 +89,11 @@ async function addTicket(args: string[]): Promise<number> {
   const path = resolve(args[0]);
   const header = checkTicketFile(path, join(stateDir(), "tickets"));
   if (typeof header === "string") return refuse(header);
+  const ticketsMode = projectTicketsMode(header.project);
+  if (typeof ticketsMode === "object" && "error" in ticketsMode) return refuse(ticketsMode.error);
+  if (ticketsMode === "local" && header.where === "cloud") {
+    return refuse("Cloud Workers require tickets: github (Project Card has tickets: local)");
+  }
   const parent = header.continues === undefined ? undefined : readyParent(header);
   if (parent !== undefined && "problem" in parent) return refuse(parent.problem);
 
@@ -128,15 +139,21 @@ async function addTicket(args: string[]): Promise<number> {
       console.error(`guild ticket add: warning: ${w}`);
     }
   }
-  const issue = issueFor(path);
-  const problem = privateProblem(issue);
-  if (problem !== undefined) return refuse(problem);
-  const written = await createIssue(join(projectsDir(), header.project), id, issue, path);
-  if ("error" in written) return refuse(`could not create the Ticket's Issue: ${written.error}`);
-  const parentIssue = header.parent === undefined ? undefined : issueNumber(header.parent);
-  if ("number" in written && parentIssue !== undefined) {
-    const why = await linkSubIssue(join(projectsDir(), header.project), parentIssue, written.number);
-    if (why !== undefined) console.error(`could not link Issue #${written.number} under #${parentIssue}: ${why}`);
+  let writtenNumber: number | undefined;
+  if (ticketsMode !== "local") {
+    const issue = issueFor(path);
+    const problem = privateProblem(issue);
+    if (problem !== undefined) return refuse(problem);
+    const written = await createIssue(join(projectsDir(), header.project), id, issue, path);
+    if ("error" in written) return refuse(`could not create the Ticket's Issue: ${written.error}`);
+    if ("number" in written) {
+      writtenNumber = written.number;
+      const parentIssue = header.parent === undefined ? undefined : issueNumber(header.parent);
+      if (parentIssue !== undefined) {
+        const why = await linkSubIssue(join(projectsDir(), header.project), parentIssue, written.number);
+        if (why !== undefined) console.error(`could not link Issue #${written.number} under #${parentIssue}: ${why}`);
+      }
+    }
   }
   const holdReason =
     header.kind === "parent"
@@ -154,7 +171,7 @@ async function addTicket(args: string[]): Promise<number> {
     throw e;
   }
   const state = holdReason !== undefined ? "held" : "queued";
-  console.log(`Added Ticket ${id} for ${header.project} (${state})${"number" in written ? `, Issue #${written.number}` : ""}.`);
+  console.log(`Added Ticket ${id} for ${header.project} (${state})${writtenNumber !== undefined ? `, Issue #${writtenNumber}` : ""}.`);
   return 0;
 }
 

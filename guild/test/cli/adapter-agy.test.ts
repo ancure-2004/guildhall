@@ -65,7 +65,7 @@ test("install creates one agy main agent per Role, named after it, with the Role
 
 const HOME_SKILLS = ["create-verification-skill", "maintain-verification-skill", "tdd"];
 /** The Home's own skills (not from pstack) are linked under their own name. */
-const OWN_SKILLS = ["guild-tickets"];
+const OWN_SKILLS = ["guild-tickets", "project-onboard"];
 
 test("install points agy at the Home's skills and links them into Claude Code as pstack-<skill>", async () => {
   const r = await runGuild(["adapter", "install", "agy"]);

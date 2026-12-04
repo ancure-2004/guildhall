@@ -138,6 +138,7 @@ test("guild run with GUILD_ADAPTER unset starts the real Adapter, so the Ticket'
   const record = tempDir("record-");
   const t = setup();
   delete t.env.GUILD_ADAPTER;
+  t.env.GUILD_BOX_PLATFORM = "linux";
   t.env.PATH = `${bin}:${process.env.PATH ?? ""}`;
   t.env.FAKE_RECORD_DIR = record;
   t.env.HOME = tempDir("guild-login-home-");

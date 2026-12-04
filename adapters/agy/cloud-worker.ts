@@ -88,12 +88,13 @@ function cloudBoxedCommand(records: string, login: string, model: string, prompt
   if (conversationId) agyArgs.push("--conversation", conversationId);
   agyArgs.push("--prompt-interactive", prompt);
   const innerCmd = agyArgs.map(shellQuote).join(" ");
+  const scriptArgs = process.platform === "darwin" ? ["script", "-q", "/dev/null", "/bin/sh", "-c", innerCmd] : ["script", "-qfc", innerCmd, "/dev/null"];
   if (darwin) {
     const throwawayHome = makeThrowawayHome(records);
     if (!existsSync(join(throwawayHome, ".gemini"))) makeAgyState(join(home, ".gemini"), join(throwawayHome, ".gemini"));
     makeLoginState(login, throwawayHome);
     const boxed = boxedCommand(
-      ["script", "-q", "/dev/null", "/bin/sh", "-c", innerCmd],
+      scriptArgs,
       [{ source: cloudCwd }],
       cloudCwd,
       { ...process.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" },
@@ -115,7 +116,7 @@ function cloudBoxedCommand(records: string, login: string, model: string, prompt
     ...scopeBinds,
     { source: cloudCwd },
   ];
-  const boxed = boxedCommand(["script", "-qfc", innerCmd, "/dev/null"], binds, cloudCwd, { ...process.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" });
+  const boxed = boxedCommand(scriptArgs, binds, cloudCwd, { ...process.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" });
   return { file: boxed.file, args: boxed.args, env: { ...boxed.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" }, cwd: cloudCwd };
 }
 

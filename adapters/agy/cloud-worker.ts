@@ -78,6 +78,36 @@ function shellQuote(arg: string): string {
   return "'" + arg.replace(/'/g, "'\\''") + "'";
 }
 
+/** Unbuffered Python 3 PTY bridge for macOS: avoids BSD `script` EOF/flushing quirks. */
+const DARWIN_PTY_PY = `
+import os, pty, select, subprocess, sys
+master, slave = pty.openpty()
+proc = subprocess.Popen(sys.argv[1:], stdin=slave, stdout=slave, stderr=slave, close_fds=True)
+os.close(slave)
+stdin_fd, stdout_fd = sys.stdin.fileno(), sys.stdout.fileno()
+stdin_open = True
+while True:
+    rlist = [master] + ([stdin_fd] if stdin_open else [])
+    readable, _, _ = select.select(rlist, [], [])
+    if master in readable:
+        try:
+            data = os.read(master, 4096)
+        except OSError:
+            break
+        if not data:
+            break
+        os.write(stdout_fd, data)
+    if stdin_fd in readable:
+        data = os.read(stdin_fd, 4096)
+        if not data:
+            stdin_open = False
+        else:
+            os.write(master, data)
+os.close(master)
+proc.wait()
+sys.exit(proc.returncode if proc.returncode is not None else 1)
+`.trim();
+
 /** Build the binds and boxed command for starting agy inside the Box in cloud-cwd. */
 function cloudBoxedCommand(records: string, login: string, model: string, prompt: string, cloudProject: string, conversationId?: string) {
   const home = process.env.HOME ?? "";
@@ -88,7 +118,7 @@ function cloudBoxedCommand(records: string, login: string, model: string, prompt
   if (conversationId) agyArgs.push("--conversation", conversationId);
   agyArgs.push("--prompt-interactive", prompt);
   const innerCmd = agyArgs.map(shellQuote).join(" ");
-  const scriptArgs = process.platform === "darwin" ? ["script", "-q", "/dev/null", "/bin/sh", "-c", innerCmd] : ["script", "-qfc", innerCmd, "/dev/null"];
+  const scriptArgs = process.platform === "darwin" ? ["python3", "-c", DARWIN_PTY_PY, ...agyArgs] : ["script", "-qfc", innerCmd, "/dev/null"];
   if (darwin) {
     const throwawayHome = makeThrowawayHome(records);
     if (!existsSync(join(throwawayHome, ".gemini"))) makeAgyState(join(home, ".gemini"), join(throwawayHome, ".gemini"));

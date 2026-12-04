@@ -94,6 +94,7 @@ export function fixture(attempt = 1, extra: NodeJS.ProcessEnv = {}): Fixture {
     PATH: `${bin}:${process.env.PATH ?? ""}`,
     HOME: home,
     FAKE_RECORD_DIR: record,
+    GUILD_BOX_PLATFORM: "linux",
     GUILD_BWRAP: join(bin, "bwrap"),
     GUILD_ROLE: "builder",
     GUILD_TICKET: "H-02",

@@ -5,7 +5,7 @@ One place to work on every project with AI coding agents, built so the cheapest 
 ## Places
 
 **Home**:
-The single repo you open every day; it holds the shared instructions, skills, rails, backlog, and the clones of every project.
+The **Master**'s personal folder (optionally a private git repo), created by `guild init`, holding their config, instructions, **Roles**, **Playbooks**, skills, **Backlog**, **Project Cards**, **Projects**, and private state.
 _Avoid_: harness, orchestrator, workspace
 
 **Project**:

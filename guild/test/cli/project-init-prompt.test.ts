@@ -28,7 +28,7 @@ test("guild project init prompts interactively when TTY is forced and applies an
   const projDir = join(projectsDir, "beta");
   assert.equal(existsSync(join(projDir, ".git")), true);
   assert.equal(existsSync(join(projDir, ".github", "workflows", "ci.yml")), false);
-  assert.equal(existsSync(join(projDir, "verify")), false);
+  assert.match(readFileSync(join(projDir, "verify"), "utf8"), /exit 0/);
   assert.equal(existsSync(join(projDir, "GLOSSARY.md")), true);
   assert.equal(existsSync(join(projDir, "AGENTS.md")), true);
 
@@ -49,7 +49,7 @@ test("guild project init skips prompts for options already passed via flags", as
 
   const projDir = join(projectsDir, "gamma");
   assert.equal(existsSync(join(projDir, ".github", "workflows", "ci.yml")), false);
-  assert.equal(existsSync(join(projDir, "verify")), false);
+  assert.match(readFileSync(join(projDir, "verify"), "utf8"), /exit 0/);
   assert.equal(existsSync(join(projDir, "GLOSSARY.md")), false);
   assert.equal(existsSync(join(projDir, "AGENTS.md")), false);
 

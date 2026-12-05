@@ -9,11 +9,12 @@ import { createInterface } from "node:readline/promises";
 import { installAgy, writeAgyHomeHooks } from "../../../adapters/agy/install.ts";
 import { InstallLog } from "../../../adapters/install-log.ts";
 import type { Command } from "../cli.ts";
+import { reviewerDefaultsFor, type AdapterName } from "../config.ts";
 import { errorMessage } from "../errors.ts";
 import { gitSync } from "../git-safe.ts";
 import { PACKAGE_ROOT } from "../home-root.ts";
 
-type AdapterChoice = "agy" | "claude" | "opencode" | "none";
+type AdapterChoice = AdapterName | "none";
 
 type InitOptions = {
   target?: string;
@@ -22,7 +23,7 @@ type InitOptions = {
   git: boolean;
 };
 
-const VALID_ADAPTERS = new Set<AdapterChoice>(["agy", "claude", "opencode", "none"]);
+const VALID_ADAPTERS = new Set<AdapterChoice>(["agy", "claude-code", "opencode", "none"]);
 
 const STARTER_AGENTS_MD = `# Guildhall
 
@@ -42,15 +43,6 @@ Private (gitignored). Add your preferences for the Chief here.
 
 - Keep responses concise and direct.
 `;
-
-const STARTER_CONFIG = {
-  workers: 2,
-  attempts: 3,
-  reviewer: {
-    model: "gemini-4-hydrogen-low",
-    fastModel: "gemini-3.5-flash-lite",
-  },
-};
 
 const STARTER_STANDARDS_BASE = `# Base Coding Standards
 
@@ -97,11 +89,14 @@ function parseArgs(args: string[]): InitOptions | { error: string } | "help" {
     } else if (arg === "--no-git") {
       opts.git = false;
     } else if (arg === "--adapter") {
-      const val = args[++i] as AdapterChoice | undefined;
-      if (!val || !VALID_ADAPTERS.has(val)) {
-        return { error: `invalid --adapter value: ${val ?? "(missing)"}. Expected agy|claude|opencode|none.` };
+      const val = args[++i];
+      if (val === "claude") {
+        return { error: "invalid --adapter value: claude. Use 'claude-code' instead." };
       }
-      opts.adapter = val;
+      if (!val || !VALID_ADAPTERS.has(val as AdapterChoice)) {
+        return { error: `invalid --adapter value: ${val ?? "(missing)"}. Expected agy|claude-code|opencode|none.` };
+      }
+      opts.adapter = val as AdapterChoice;
     } else if (arg.startsWith("-")) {
       return { error: `unknown option: ${arg}` };
     } else if (opts.target === undefined) {
@@ -126,7 +121,7 @@ async function promptMissing(opts: InitOptions): Promise<InitOptions> {
     const targetAnswer = opts.target ?? ((await rl.question(`Home directory [${fallbackTarget}]: `)).trim() || fallbackTarget);
     let adapter = opts.adapter;
     if (!adapter) {
-      const raw = (await rl.question("Harness adapter (agy/claude/opencode/none) [agy]: ")).trim().toLowerCase();
+      const raw = (await rl.question("Harness adapter (agy/claude-code/opencode/none) [agy]: ")).trim().toLowerCase();
       adapter = VALID_ADAPTERS.has(raw as AdapterChoice) ? (raw as AdapterChoice) : "agy";
     }
     let git = opts.git;
@@ -146,11 +141,22 @@ function copyDirIfPresent(src: string, dest: string): void {
   }
 }
 
-function scaffoldHome(target: string): void {
+function starterConfig(adapter: AdapterChoice): Record<string, unknown> {
+  const resolved: AdapterName = adapter === "none" ? "agy" : adapter;
+  const reviewer = reviewerDefaultsFor(resolved);
+  return {
+    adapter: resolved,
+    workers: 2,
+    attempts: 3,
+    ...(Object.keys(reviewer).length > 0 ? { reviewer } : {}),
+  };
+}
+
+function scaffoldHome(target: string, adapter: AdapterChoice): void {
   mkdirSync(target, { recursive: true });
   writeFileSync(join(target, "AGENTS.md"), STARTER_AGENTS_MD, "utf8");
   writeFileSync(join(target, "ABOUT_ME.md"), STARTER_ABOUT_ME_MD, "utf8");
-  writeFileSync(join(target, "guild.config.json"), `${JSON.stringify(STARTER_CONFIG, null, 2)}\n`, "utf8");
+  writeFileSync(join(target, "guild.config.json"), `${JSON.stringify(starterConfig(adapter), null, 2)}\n`, "utf8");
   writeFileSync(join(target, ".gitignore"), STARTER_GITIGNORE, "utf8");
 
   copyDirIfPresent(join(PACKAGE_ROOT, "roles"), join(target, "roles"));
@@ -192,12 +198,12 @@ function installAdapter(adapter: AdapterChoice, target: string, hasGit: boolean)
 
 const initCommand: Command = {
   name: "init",
-  usage: "init [path] [--yes] [--adapter <agy|claude|opencode|none>] [--no-git]",
+  usage: "init [path] [--yes] [--adapter <agy|claude-code|opencode|none>] [--no-git]",
   summary: "Initialize a new Guildhall Home directory",
   async run(args) {
     const parsed = parseArgs(args);
     if (parsed === "help") {
-      console.log("Usage: guild init [path] [--yes] [--adapter <agy|claude|opencode|none>] [--no-git]");
+      console.log("Usage: guild init [path] [--yes] [--adapter <agy|claude-code|opencode|none>] [--no-git]");
       return 0;
     }
     if ("error" in parsed) {
@@ -214,7 +220,8 @@ const initCommand: Command = {
     }
 
     try {
-      scaffoldHome(target);
+      const adapter = opts.adapter ?? "agy";
+      scaffoldHome(target, adapter);
       let hasGit = existsSync(join(target, ".git"));
       if (opts.git && !hasGit) {
         const res = gitSync(target, undefined, ["init"]);

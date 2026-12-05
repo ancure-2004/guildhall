@@ -1,7 +1,7 @@
 /** Package install root and active Home root resolution. */
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, extname, join, resolve } from "node:path";
 
 const CANDIDATE_ROOT = resolve(import.meta.dirname, "../..");
 
@@ -45,4 +45,11 @@ export function resolveAsset(relPath: string): string {
   const inHome = join(HOME_ROOT, relPath);
   if (existsSync(inHome)) return inHome;
   return join(PACKAGE_ROOT, relPath);
+}
+
+/** Resolve an adapter entrypoint (`adapters/...` in source `.ts`, `dist/adapters/...` in compiled `.js`). */
+export function resolveAdapterScript(relPath: string, callerFilename: string): string {
+  const ext = extname(callerFilename);
+  const prefix = ext === ".js" ? "dist/adapters" : "adapters";
+  return join(PACKAGE_ROOT, `${prefix}/${relPath}${ext}`);
 }

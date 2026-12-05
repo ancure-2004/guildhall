@@ -11,13 +11,13 @@
  * (found.ts): on every end, and on an interrupt, which also stops every running process group first
  * (process-group.ts) and starts nothing new.
  */
-import { extname, join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { listItems } from "../backlog.ts";
 import type { Command } from "../cli.ts";
 import { ADAPTER_NAMES, readConfig } from "../config.ts";
 import { errorMessage } from "../errors.ts";
 import { newTally, notifyRunEnd } from "../found.ts";
-import { HOME_ROOT, PACKAGE_ROOT } from "../home-root.ts";
+import { HOME_ROOT, resolveAdapterScript } from "../home-root.ts";
 import { landedPass } from "../landed.ts";
 import { readOutcomes } from "../outcomes-read.ts";
 import { interrupted, STOPPED_REASON, stopAllGroups } from "../process-group.ts";
@@ -108,12 +108,11 @@ async function runQueued(args: string[]): Promise<number> {
     console.error(`guild run: ${config}`);
     return 1;
   }
-  const ext = extname(import.meta.filename);
   const override = process.env.GUILD_ADAPTER;
   const adapterName = override && (ADAPTER_NAMES as readonly string[]).includes(override) ? override : config.adapter;
   const adapter = override && !(ADAPTER_NAMES as readonly string[]).includes(override)
     ? override
-    : join(PACKAGE_ROOT, `adapters/${adapterName}/worker${ext}`);
+    : resolveAdapterScript(`${adapterName}/worker`, import.meta.filename);
   const only = args[0];
   if (only !== undefined && !queuedTickets().some((it) => it.id === only)) {
     console.error(`guild run: ${only} is not a queued Ticket (see guild today)`);

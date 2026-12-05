@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 310" width="960" height="310" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#8B949E" />
+    </marker>
+  </defs>
+
+  <rect width="960" height="310" rx="12" fill="#0D1117" />
+
+  <!-- Legend -->
+  <rect x="30" y="18" width="10" height="10" rx="2" fill="#F59E0B" />
+  <text x="46" y="27" fill="#8B949E" font-size="12" font-weight="600">LLM Stage</text>
+  <rect x="130" y="18" width="10" height="10" rx="2" fill="#10B981" />
+  <text x="146" y="27" fill="#8B949E" font-size="12" font-weight="600">Script Stage (0 tokens)</text>
+
+  <!-- Row 1: Card 1 - Master + Chief (LLM) -->
+  <rect x="30" y="48" width="270" height="92" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1" />
+  <rect x="30" y="48" width="6" height="92" rx="3" fill="#F59E0B" />
+  <text x="48" y="72" fill="#F59E0B" font-size="11" font-weight="700">LLM · PLANNING</text>
+  <text x="48" y="95" fill="#F0F6FC" font-size="16" font-weight="700">Master + Chief</text>
+  <text x="48" y="118" fill="#8B949E" font-size="13">Plan Feature &amp; Tickets</text>
+
+  <line x1="300" y1="94" x2="340" y2="94" stroke="#8B949E" stroke-width="2" marker-end="url(#arrow)" />
+
+  <!-- Row 1: Card 2 - Runner (Script) -->
+  <rect x="345" y="48" width="270" height="92" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1" />
+  <rect x="345" y="48" width="6" height="92" rx="3" fill="#10B981" />
+  <text x="363" y="72" fill="#10B981" font-size="11" font-weight="700">SCRIPT · 0 TOKENS</text>
+  <text x="363" y="95" fill="#F0F6FC" font-size="16" font-weight="700">Runner</text>
+  <text x="363" y="118" fill="#8B949E" font-size="13">Queue &amp; Sandboxed Clones</text>
+
+  <line x1="615" y1="94" x2="655" y2="94" stroke="#8B949E" stroke-width="2" marker-end="url(#arrow)" />
+
+  <!-- Row 1: Card 3 - Worker (LLM) -->
+  <rect x="660" y="48" width="270" height="92" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1" />
+  <rect x="660" y="48" width="6" height="92" rx="3" fill="#F59E0B" />
+  <text x="678" y="72" fill="#F59E0B" font-size="11" font-weight="700">LLM · TURN BUDGET</text>
+  <text x="678" y="95" fill="#F0F6FC" font-size="16" font-weight="700">Worker</text>
+  <text x="678" y="118" fill="#8B949E" font-size="13">Code in Isolation</text>
+
+  <!-- Connector Row 1 -> Row 2 -->
+  <path d="M 795 140 L 795 164 L 165 164 L 165 184" fill="none" stroke="#8B949E" stroke-width="2" marker-end="url(#arrow)" />
+
+  <!-- Row 2: Card 4 - Gate & Verifier (Script) -->
+  <rect x="30" y="190" width="270" height="92" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1" />
+  <rect x="30" y="190" width="6" height="92" rx="3" fill="#10B981" />
+  <text x="48" y="214" fill="#10B981" font-size="11" font-weight="700">SCRIPT · 0 TOKENS</text>
+  <text x="48" y="237" fill="#F0F6FC" font-size="16" font-weight="700">Gate &amp; Verifier</text>
+  <text x="48" y="260" fill="#8B949E" font-size="13">Red-on-Base Seam + Verify</text>
+
+  <line x1="300" y1="236" x2="340" y2="236" stroke="#8B949E" stroke-width="2" marker-end="url(#arrow)" />
+
+  <!-- Row 2: Card 5 - Reviewer (LLM) -->
+  <rect x="345" y="190" width="270" height="92" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1" />
+  <rect x="345" y="190" width="6" height="92" rx="3" fill="#F59E0B" />
+  <text x="363" y="214" fill="#F59E0B" font-size="11" font-weight="700">LLM · READ-ONLY</text>
+  <text x="363" y="237" fill="#F0F6FC" font-size="16" font-weight="700">Reviewer</text>
+  <text x="363" y="260" fill="#8B949E" font-size="13">Diff-Only Review</text>
+
+  <line x1="615" y1="236" x2="655" y2="236" stroke="#8B949E" stroke-width="2" marker-end="url(#arrow)" />
+
+  <!-- Row 2: Card 6 - Delivery (Script) -->
+  <rect x="660" y="190" width="270" height="92" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1" />
+  <rect x="660" y="190" width="6" height="92" rx="3" fill="#10B981" />
+  <text x="678" y="214" fill="#10B981" font-size="11" font-weight="700">SCRIPT · 0 TOKENS</text>
+  <text x="678" y="237" fill="#F0F6FC" font-size="16" font-weight="700">Delivery</text>
+  <text x="678" y="260" fill="#8B949E" font-size="13">Evidence-Backed PR, Human Merge</text>
+</svg>

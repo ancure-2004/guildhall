@@ -1,36 +1,127 @@
-<p align="center">
-  <img src="docs/assets/banner.png" alt="Guildhall banner" width="100%" />
-</p>
+<div align="center">
+  <img src="docs/assets/banner.png" alt="Guildhall" width="100%" />
 
-# Guildhall
+  <h2>A home for AI coding agents, where the cheapest path is the correct one.</h2>
 
-**A home for AI coding agents, where the cheapest path is the correct one.**
+  <p>
+    Run headless <strong>Claude Code</strong>, <strong>OpenCode</strong>, or <strong>Antigravity</strong> workers in sandboxed git clones - queued, gated, and delivered as Evidence-backed PRs by plain scripts with zero supervisor tokens.
+  </p>
 
-[![npm beta](https://img.shields.io/npm/v/guildhall-cli/beta?label=npm%20%40beta)](https://www.npmjs.com/package/guildhall-cli)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Node.js](https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg)](package.json)
-[![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20WSL2-lightgrey.svg)](#platform--prerequisites)
-[![CI](https://github.com/ancure-2004/guildhall/actions/workflows/ci.yml/badge.svg)](https://github.com/ancure-2004/guildhall/actions/workflows/ci.yml)
+  <p>
+    <a href="https://www.npmjs.com/package/guildhall-cli"><img src="https://img.shields.io/npm/v/guildhall-cli/beta?style=for-the-badge&label=npm%20%40beta&color=10B981" alt="npm @beta" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3B82F6?style=for-the-badge" alt="MIT License" /></a>
+    <a href="package.json"><img src="https://img.shields.io/badge/node-%3E%3D22-22C55E?style=for-the-badge" alt="Node >= 22" /></a>
+    <a href="#platform--prerequisites"><img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20WSL2-64748B?style=for-the-badge" alt="Platforms" /></a>
+    <a href="https://github.com/ancure-2004/guildhall/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ancure-2004/guildhall/ci.yml?style=for-the-badge&label=CI" alt="CI" /></a>
+  </p>
 
-<!-- TODO: Paste 60-second demo GIF or Evidence-backed PR screenshot here -->
+  <p>
+    <a href="#quickstart">Quickstart</a> ·
+    <a href="#why-guildhall">Why</a> ·
+    <a href="#how-it-works">How It Works</a> ·
+    <a href="#harness-support">Harnesses</a> ·
+    <a href="#guardrails--security-model">Guardrails</a> ·
+    <a href="#command-cheatsheet">Commands</a> ·
+    <a href="#project-structure">Architecture</a>
+  </p>
+</div>
 
-> [!NOTE]
-> **Early Beta (`@beta`):** Local Workers, Cloud Workers, Gate, Reviewer, Delivery, and shared install stores are built and running end to end. If you hit an edge case or have feedback, please open an issue at [github.com/ancure-2004/guildhall/issues](https://github.com/ancure-2004/guildhall/issues).
+<!-- TODO: Paste 20-second demo GIF or Evidence-backed PR screenshot here -->
 
-## Why
+---
 
-- **Zero supervisor tokens:** Plain scripts own queueing, sandboxing, gating, and PR delivery instead of keeping a supervisor agent awake.
-- **Deterministic Gate + red-on-base Seam verification:** Every Ticket's new tests must fail on `main` and pass on the branch; lint suppressions and config edits are rejected automatically.
-- **Runs on an 8 GB laptop / consumer AI subscription:** One app instance verifies at a time, and Workers run in lightweight isolated clones with strict turn budgets.
+## Why Guildhall
 
-## 60-Second Quickstart
+Most agent orchestrators keep a supervisor LLM awake to babysit workers, burning quota on coordination while still trusting agents to grade their own tests. Guildhall flips the model: plain scripts own queueing, sandboxing, gating, and PR delivery, so every token goes to planning and coding.
+
+| Capability | What it gives you |
+| --- | --- |
+| **Zero supervisor tokens** | Plain scripts own queueing, sandboxing, gating, and PR delivery instead of keeping a supervisor agent awake. |
+| **Independent Red-on-Base Gate** | Every Ticket's new Seam tests must fail on `main` and pass on the branch; lint suppressions and config edits are rejected. |
+| **Sandboxed git clones** | Each Worker runs in its own full clone inside an OS sandbox (`bwrap` / Seatbelt) with credentials stripped from env and filesystem. |
+| **Multi-harness by design** | Swap `claude-code`, `opencode`, or `agy` per Home or per Reviewer without rewriting Tickets, Roles, or Gates. |
+
+| Dimension | Supervisor-Agent Orchestrators | Guildhall |
+| --- | --- | --- |
+| **Orchestration** | LLM supervisor polls and coordinates | Deterministic scripts (`0` tokens) |
+| **Verification** | Worker runs and grades its own tests | Independent Gate checks red-on-base Seams + `./verify` |
+| **Diff Hygiene** | Manual cleanup after agent edits | Read-only Reviewer + lint/config tamper rejection |
+| **Hardware** | Heavy cloud runners or high-RAM rigs | Runs on an 8 GB laptop + consumer AI subscription |
+
+---
+
+## Quickstart
+
+**Linux, macOS, WSL2:**
 
 ```bash
 npm install -g guildhall-cli@beta
-guild init
-guild project init
+guild init --adapter claude-code   # or opencode / agy
+cd your-project && guild project init
+guild ticket add <ticket.md>
 guild run
 ```
+
+> **Early Beta (`@beta`):** Local Workers, Cloud Workers, Gate, Reviewer, Delivery, and shared install stores are built and running end to end. If you hit an edge case or have feedback, please open an issue at [github.com/ancure-2004/guildhall/issues](https://github.com/ancure-2004/guildhall/issues).
+
+> **Prerequisites:** On Linux / WSL2, install `bubblewrap` (`sudo apt install bubblewrap`). `gh` CLI is optional and only needed if you want automated GitHub Issues and PR delivery (local-only projects work without it).
+
+---
+
+## How It Works
+
+<p align="center">
+  <img src="docs/assets/workflow.svg" alt="Guildhall architecture workflow" width="100%" />
+</p>
+
+### Gate & Delivery Loop
+
+```mermaid
+flowchart LR
+    A["Red-on-Base Seam Check"] --> B["Boxed Verifier (./verify)"]
+    B --> C["Diff-Only Reviewer"]
+    C --> D["Evidence-Backed PR"]
+    D --> E["Human Merge"]
+```
+
+### Core Concepts
+
+| Concept | Role |
+| --- | --- |
+| **Master & Chief** | You and your planning agent break asks into small vertical-slice Tickets. |
+| **Ticket & Seam** | A scoped unit of work with named tests that prove the change fails on `main` and passes on the branch. |
+| **Worker & Box** | A headless agent running inside a sandboxed git clone (`bwrap` / Seatbelt) with a hard turn budget. |
+| **Gate & Evidence** | A deterministic script that verifies red-on-base Seams, runs `./verify`, and captures proof. |
+| **Reviewer & PR** | A read-only diff review followed by an automated PR with Evidence; only the Master merges. |
+
+<details>
+<summary>See an example Ticket and the Evidence-backed PR it produces</summary>
+
+```markdown
+---
+project: herald
+role: builder
+playbook: feature
+door: two-way
+red-on-base: yes
+seam-tests:
+  - test/cache-expiry.test.ts
+---
+# H-42: Expire stale session cache entries
+
+## Acceptance criteria
+- [ ] Entries older than TTL are evicted on read.
+- [ ] `test/cache-expiry.test.ts` fails on `main` and passes on the branch.
+```
+
+When `guild run` finishes, it opens a PR containing:
+- `## Summary`: concise diff/flow overview
+- `## Evidence`: red-on-base Seam output + `./verify` exit status (and before/after screenshots for `visual: yes` Tickets)
+- `## Merge Danger`: `two-way` door and blast radius
+
+</details>
+
+---
 
 ## Harness Support
 
@@ -42,39 +133,27 @@ guild run
 
 Configure `adapter` and optional `reviewer.adapter` in `guild.config.json`, or see [adapters/README.md](adapters/README.md).
 
-## How It Works
+---
 
-```text
-Master + Chief plan a feature  ->  small Tickets with named Seams and locked checks
-        |
-Runner (a script) starts up to N headless Workers, each in its own git copy of the Project
-        |
-Worker codes; lint runs on every edit; a turn budget stops oversized work early
-        |
-Gate (a script) runs the project's Verifier and Seam tests itself
-  * new tests must fail on the old code and pass on the new (red-on-base)
-  * lint suppressions and config edits are rejected
-  * one app instance verifies at a time, so a small laptop is enough
-        |
-Reviewer reads only the diff -> PR opened by script with Evidence -> Master merges
-```
+## Guardrails & Security Model
 
-| Concept | Role |
-| --- | --- |
-| **Master & Chief** | You and your planning agent break asks into small vertical-slice Tickets |
-| **Ticket & Seam** | A scoped unit of work with named tests that prove the change |
-| **Worker & Box** | A headless agent running inside a sandboxed git clone (`bwrap` / Seatbelt) |
-| **Gate & Evidence** | A deterministic script that verifies red-on-base and captures proof |
-| **Reviewer & PR** | A read-only diff review followed by an automated PR with Evidence |
+- **OS Box (`bwrap` / Seatbelt):** Every Worker and Gate step runs inside a sandbox that hides `~/.ssh`, `~/.gnupg`, cloud/CLI credentials, and strips `TOKEN`, `SECRET`, `PASSWORD`, and `API_KEY` env vars.
+- **Isolated git clones:** Each Ticket gets its own full clone (`--no-hardlinks`) with `origin` removed; the Runner never runs git in a Worker-writable copy after boxed code touches it.
+- **Read-only Reviewer + hard turn budgets:** Workers stop at `turns.stop`; the Reviewer runs read-only with shell commands denied by the Rail.
+- **Lint/config tamper rejection + human-only merge:** Inline lint disables and config edits are rejected by the Gate, and the Runner never merges PRs.
+
+---
 
 ## Platform & Prerequisites
 
-- **Linux:** `bwrap` (bubblewrap) for Worker sandboxing
-- **macOS:** Seatbelt (`sandbox-exec`)
+- **Linux:** `bwrap` (`sudo apt install bubblewrap`)
+- **macOS:** Seatbelt (`sandbox-exec`, built in)
 - **Windows:** WSL2 (Ubuntu/Debian with `bwrap`)
-- **Runtime & Tools:** Node >= 22, `git`, and `gh` (optional for local-only projects)
+- **Runtime & Tools:** Node `>= 22`, `git`, and `gh` (optional for local-only projects)
 
-## Project Structure & Architecture
+---
+
+## Project Structure
 
 ```text
 guild/       # Core CLI, Runner, Gate, Reviewer, Delivery, and Rails
@@ -87,6 +166,8 @@ checks/      # Repo-level lint and structural guard tests
 docs/adr/    # Architecture Decision Records
 ```
 
+---
+
 ## Command Cheatsheet
 
 | Command | What it does |
@@ -98,17 +179,18 @@ docs/adr/    # Architecture Decision Records
 | `guild ticket add <file>` | Validate a Ticket and queue it (opens GitHub Issue if configured) |
 | `guild run` | Run queued Tickets through Workers, Gate, Reviewer, and PR delivery |
 | `guild today` | Show active Requests, Tickets, Ready PRs, and disk usage |
-| `guild board` / `guild peek <id>` | Watch live Runner status or stream a Worker's log |
+| `guild board` / `guild peek <id>` | Watch live Runner TUI or stream a Worker's log |
 
-## Docs
+---
 
-- [docs/adr/](docs/adr/): key architecture decisions and why they were made
-- [docs/built.md](docs/built.md): running log of what is built and proven
-- [GLOSSARY.md](GLOSSARY.md): domain vocabulary (Master, Chief, Worker, Ticket, Seam, Gate, Evidence)
-- [adapters/README.md](adapters/README.md): configuring `agy`, `claude-code`, and `opencode`
+## Status & Roadmap
 
-## Standing on the shoulders of
+See [docs/built.md](docs/built.md) for the running log of what is built and proven, [docs/adr/](docs/adr/) for architecture decisions, and [GLOSSARY.md](GLOSSARY.md) for domain vocabulary.
 
-- [Matt Pocock](https://github.com/mattpocock/skills): the Home Repo pattern, grilling, deep-module TDD, retros
-- [Lauren Tan (Poteto)](https://x.com/poteto): verification-first agent work, pstack, "course-correct the environment, not the agent"
-- [firstmate](https://github.com/kunchenguid/firstmate) by Kun Chen: one place to command a crew, with scripts owning the mechanics
+## Contributing
+
+Read [CODING_STANDARDS.md](CODING_STANDARDS.md) and [docs/adr/](docs/adr/) before opening a PR, or file bugs and feedback at [github.com/ancure-2004/guildhall/issues](https://github.com/ancure-2004/guildhall/issues).
+
+## License
+
+[MIT](LICENSE)

@@ -8,7 +8,8 @@
  */
 import { appendFileSync } from "node:fs";
 import type { Command } from "../cli.ts";
-import { readHookInput, type HookInput } from "./input.ts";
+import { codecFor, parseHarnessFlag } from "./codec.ts";
+import { type HookInput } from "./input.ts";
 import { preToolUse } from "./pre-tool-use.ts";
 import { postToolUse } from "./post-tool-use.ts";
 import { postInvocation } from "./post-invocation.ts";
@@ -64,15 +65,21 @@ function record(event: string, input: string, output: HookOutput): void {
 
 export const hookCommand: Command = {
   name: "hook",
-  usage: "hook <event>",
+  usage: "hook <event> [--harness <agy|claude-code|opencode>]",
   summary: `Run a Rail on hook JSON from stdin (${Object.keys(HANDLERS).join(", ")})`,
   async run(args) {
-    const [event] = args;
+    const [event, ...rest] = args;
     const handler = event === undefined ? undefined : HANDLERS[event];
     if (!handler) {
       console.error(`guild hook: unknown event: ${event ?? "(none)"}. Known: ${Object.keys(HANDLERS).join(", ")}`);
       return 1;
     }
+    const parsedHarness = parseHarnessFlag(rest);
+    if ("error" in parsedHarness) {
+      console.error(`guild hook: ${parsedHarness.error}`);
+      return 1;
+    }
+    const codec = codecFor(parsedHarness.harness);
     /**
      * GUILD_TICKET is set only for Workers: the Runner launches every Worker with it.
      * These hooks are written only into Worker folders (`guild adapter
@@ -89,7 +96,7 @@ export const hookCommand: Command = {
     let stdin = "";
     try {
       stdin = await readStdin();
-      output = await handler(readHookInput(stdin));
+      output = codec.encode(event, await handler(codec.decode(stdin)));
     } catch (err) {
       console.error(`guild hook ${event}: ${err instanceof Error ? err.message : String(err)}`);
       output = FAIL_CLOSED[event] ?? {};

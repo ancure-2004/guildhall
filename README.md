@@ -8,6 +8,13 @@ It is built for a solo developer on a consumer AI subscription and an ordinary l
 
 > **Status: built and running.** Local Workers, Cloud Workers, Gate, Reviewer, Delivery, and shared install stores are built and proven end to end. See [what is built](docs/built.md) and [the spec](docs/specs/0001-guildhall-pilot.md).
 
+## Install
+
+```bash
+npm install -g guildhall-cli@beta
+guild init
+```
+
 ## Why
 
 Agent setups usually fail in one of two ways:

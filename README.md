@@ -76,13 +76,9 @@ guild run
 
 ### Gate & Delivery Loop
 
-```mermaid
-flowchart LR
-    A["Red-on-Base Seam Check"] --> B["Boxed Verifier (./verify)"]
-    B --> C["Diff-Only Reviewer"]
-    C --> D["Evidence-Backed PR"]
-    D --> E["Human Merge"]
-```
+<p align="center">
+  <img src="docs/assets/gate-loop.svg" alt="Gate &amp; Delivery Loop" width="100%" />
+</p>
 
 ### Core Concepts
 

@@ -4,10 +4,8 @@
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { HOME_ROOT } from "./home-root.ts";
+import { resolveAsset } from "./home-root.ts";
 import { asObject, readJson } from "./json.ts";
-
-const ROLES_DIR = join(HOME_ROOT, "roles");
 
 export type DenyRule = { glob: string; reason: string };
 export type RoleFiles = { role: string; allow: string[]; deny: DenyRule[] };
@@ -30,7 +28,7 @@ const NOT_ROLES = new Set(["home", "project"]);
 /** Known Roles are the `roles/<role>/<role>.json` files (home.json and project.json at roles/ root are not Roles). */
 export function loadRole(role: string): RoleFiles | undefined {
   if (!/^[a-z][a-z-]*$/.test(role) || NOT_ROLES.has(role)) return undefined;
-  const path = join(ROLES_DIR, role, `${role}.json`);
+  const path = resolveAsset(join("roles", role, `${role}.json`));
   if (!existsSync(path)) return undefined;
   const data = asObject(readJson(path)) ?? {};
   return { role, allow: strings(data.allow), deny: denyRules(data.deny) };
@@ -38,12 +36,12 @@ export function loadRole(role: string): RoleFiles | undefined {
 
 /** Denies that apply to every Role, relative to the Home root. */
 export function loadHomeDeny(): DenyRule[] {
-  return denyRules(asObject(readJson(join(ROLES_DIR, "home.json")))?.deny);
+  return denyRules(asObject(readJson(resolveAsset(join("roles", "home.json"))))?.deny);
 }
 
 /** Denies that apply to every Role, relative to the Project root (roles/project.json). */
 export function loadProjectDeny(): DenyRule[] {
-  return denyRules(asObject(readJson(join(ROLES_DIR, "project.json")))?.deny);
+  return denyRules(asObject(readJson(resolveAsset(join("roles", "project.json"))))?.deny);
 }
 
 /** A known Role with an empty `allow` list may edit no file. */

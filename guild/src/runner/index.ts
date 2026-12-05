@@ -11,13 +11,13 @@
  * (found.ts): on every end, and on an interrupt, which also stops every running process group first
  * (process-group.ts) and starts nothing new.
  */
-import { join, resolve } from "node:path";
+import { extname, join, resolve } from "node:path";
 import { listItems } from "../backlog.ts";
 import type { Command } from "../cli.ts";
 import { readConfig } from "../config.ts";
 import { errorMessage } from "../errors.ts";
 import { newTally, notifyRunEnd } from "../found.ts";
-import { HOME_ROOT } from "../home-root.ts";
+import { HOME_ROOT, PACKAGE_ROOT } from "../home-root.ts";
 import { landedPass } from "../landed.ts";
 import { readOutcomes } from "../outcomes-read.ts";
 import { interrupted, STOPPED_REASON, stopAllGroups } from "../process-group.ts";
@@ -108,7 +108,8 @@ async function runQueued(args: string[]): Promise<number> {
     console.error(`guild run: ${config}`);
     return 1;
   }
-  const adapter = process.env.GUILD_ADAPTER || join(HOME_ROOT, "adapters/agy/worker.ts");
+  const ext = extname(import.meta.filename);
+  const adapter = process.env.GUILD_ADAPTER || join(PACKAGE_ROOT, `adapters/agy/worker${ext}`);
   const only = args[0];
   if (only !== undefined && !queuedTickets().some((it) => it.id === only)) {
     console.error(`guild run: ${only} is not a queued Ticket (see guild today)`);

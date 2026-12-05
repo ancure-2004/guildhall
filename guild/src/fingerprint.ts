@@ -11,10 +11,13 @@ import { readdirSync, readFileSync, statSync, type Stats } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { agyPluginDir } from "../../adapters/agy/install.ts";
-import { HOME_ROOT } from "./home-root.ts";
+import { HOME_ROOT, PACKAGE_ROOT } from "./home-root.ts";
 
-/** The Home's folders that make up its machinery. */
+/** The package's folders that make up its engine machinery. */
 const MACHINERY_FOLDERS = ["guild", "roles", "adapters", "playbooks", "skills"];
+
+/** The active Home's folders that can override package machinery. */
+const HOME_MACHINERY_FOLDERS = ["roles", "playbooks"];
 
 /** Relative path -> sha256 of the file's content. */
 export type Fingerprint = Map<string, string>;
@@ -27,9 +30,9 @@ export function userHome(): string {
   return process.env.HOME || homedir();
 }
 
-/** $GUILD_MACHINERY_ROOT (tests only), else the Home. */
+/** $GUILD_MACHINERY_ROOT (tests only), else the package root. */
 function machineryRoot(): string {
-  return resolve(process.env.GUILD_MACHINERY_ROOT || HOME_ROOT);
+  return resolve(process.env.GUILD_MACHINERY_ROOT || PACKAGE_ROOT);
 }
 
 /** The stat of a path, or undefined when it cannot be read (missing, or a broken link). */
@@ -55,13 +58,23 @@ function hashFiles(dir: string, base: string, skipFolders: boolean, into: Finger
   }
 }
 
-/** The fingerprint of the Home's machinery and of the agy plugin, right now. */
+/** The fingerprint of the package's machinery, the active Home's overrides/config, and the agy plugin, right now. */
 export function takeFingerprint(): Snapshot {
   const root = machineryRoot();
   const machinery: Fingerprint = new Map();
   for (const folder of MACHINERY_FOLDERS) {
     const dir = join(root, folder);
     if (statOf(dir)?.isDirectory()) hashFiles(dir, root, true, machinery);
+  }
+  if (!process.env.GUILD_MACHINERY_ROOT) {
+    for (const folder of HOME_MACHINERY_FOLDERS) {
+      const dir = join(HOME_ROOT, folder);
+      if (statOf(dir)?.isDirectory()) hashFiles(dir, HOME_ROOT, true, machinery);
+    }
+    const configPath = join(HOME_ROOT, "guild.config.json");
+    if (statOf(configPath)?.isFile()) {
+      machinery.set("guild.config.json", createHash("sha256").update(readFileSync(configPath)).digest("hex"));
+    }
   }
   const home = userHome();
   const plugin: Fingerprint = new Map();

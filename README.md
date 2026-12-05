@@ -26,7 +26,7 @@
   </p>
 </div>
 
-<!-- TODO: Paste 20-second demo GIF or Evidence-backed PR screenshot here -->
+https://github.com/user-attachments/assets/97fca4c4-7019-49d4-b74f-20a87e5e22d3
 
 ---
 

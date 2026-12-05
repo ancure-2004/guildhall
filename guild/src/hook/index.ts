@@ -88,7 +88,7 @@ export const hookCommand: Command = {
      * the other events have nothing to say.
      */
     if (!process.env.GUILD_TICKET) {
-      process.stdout.write(JSON.stringify(NOT_A_WORKER[event] ?? {}) + "\n");
+      process.stdout.write(JSON.stringify(codec.encode(event, NOT_A_WORKER[event] ?? {})) + "\n");
       return 0;
     }
     let output: HookOutput;
@@ -99,7 +99,7 @@ export const hookCommand: Command = {
       output = codec.encode(event, await handler(codec.decode(stdin)));
     } catch (err) {
       console.error(`guild hook ${event}: ${err instanceof Error ? err.message : String(err)}`);
-      output = FAIL_CLOSED[event] ?? {};
+      output = codec.encode(event, FAIL_CLOSED[event] ?? {});
     }
     record(event, stdin, output);
     process.stdout.write(JSON.stringify(output) + "\n");

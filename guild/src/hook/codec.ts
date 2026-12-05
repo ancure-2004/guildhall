@@ -76,8 +76,78 @@ const OPENCODE_CODEC: HookCodec = {
   encode: (_event, output) => output,
 };
 
+const CLAUDE_TOOL_MAP: Record<string, string> = {
+  Edit: "write_to_file",
+  Write: "write_to_file",
+  MultiEdit: "write_to_file",
+  Read: "view_file",
+  Bash: "run_command",
+};
+
+function decodeClaudeCode(stdin: string): HookInput {
+  const raw: unknown = JSON.parse(stdin);
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw new Error("hook input is not a JSON object");
+  }
+  const p = raw as Record<string, unknown>;
+  let toolCall: ToolCall | undefined;
+  if (typeof p.tool_name === "string") {
+    const ti = p.tool_input && typeof p.tool_input === "object" ? (p.tool_input as Record<string, unknown>) : {};
+    const args: Record<string, unknown> = { ...ti };
+    if (typeof ti.file_path === "string") {
+      if (args.AbsolutePath === undefined) args.AbsolutePath = ti.file_path;
+      if (args.TargetFile === undefined) args.TargetFile = ti.file_path;
+    }
+    toolCall = {
+      id: typeof p.tool_use_id === "string" ? p.tool_use_id : undefined,
+      name: CLAUDE_TOOL_MAP[p.tool_name] ?? p.tool_name,
+      args,
+    };
+  }
+  return {
+    role: process.env.GUILD_ROLE || undefined,
+    projectDir: process.env.GUILD_PROJECT_DIR || undefined,
+    conversationId: typeof p.session_id === "string" ? p.session_id : undefined,
+    toolCall,
+    raw: p,
+  };
+}
+
+function encodeClaudeCode(event: string, output: HookOutput): HookOutput {
+  if (event === "pre-tool-use") {
+    const decision = output.decision === "deny" ? "deny" : "allow";
+    const reason = typeof output.reason === "string" ? output.reason : undefined;
+    return {
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: decision,
+        ...(reason ? { permissionDecisionReason: reason } : {}),
+      },
+    };
+  }
+  if (event === "post-tool-use") {
+    if (typeof output.additionalContext === "string") {
+      return { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: output.additionalContext } };
+    }
+    return {};
+  }
+  if (event === "stop") {
+    if (output.decision === "continue") {
+      return { decision: "block", reason: typeof output.reason === "string" ? output.reason : "" };
+    }
+    return {};
+  }
+  return {};
+}
+
+const CLAUDE_CODE_CODEC: HookCodec = {
+  decode: decodeClaudeCode,
+  encode: encodeClaudeCode,
+};
+
 /** Return the HookCodec for `harness`. */
 export function codecFor(harness: HarnessName): HookCodec {
   if (harness === "opencode") return OPENCODE_CODEC;
+  if (harness === "claude-code") return CLAUDE_CODE_CODEC;
   return AGY_CODEC;
 }

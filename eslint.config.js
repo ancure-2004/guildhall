@@ -45,6 +45,7 @@ const FILE_OWNERS = {
   "guild/src/delivery/issue.ts": "runs/<ticket>/issue.json, the number of the Ticket's Issue",
   "guild/src/project-ci.ts": "projects/<name>/.github/workflows/ci.yml, the Project's CI workflow",
   "guild/src/project-init.ts": "projects/<name>/setup, verify, checks/lint.json, checks/servers.json, GLOSSARY.md, AGENTS.md, and cards/<name>.md",
+  "guild/src/commands/init.ts": "Home starter files (AGENTS.md, ABOUT_ME.md, guild.config.json, .gitignore, roles/, playbooks/, skills/, standards/base.md) and ~/.config/guildhall/home",
 };
 const FS_WRITES = [
   "writeFile", "writeFileSync", "appendFile", "appendFileSync", "rename", "renameSync", "rm", "rmSync",

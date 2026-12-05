@@ -236,6 +236,7 @@ async function main(): Promise<number> {
   const pollMs = cloudPollMs();
   const checkMs = cloudCheckMs();
   const pollInterval = Number(process.env.GUILD_POLL_INTERVAL_MS) || 5000;
+  const graceMs = Number(process.env.GUILD_CLOUD_GRACE_MS) || 10_000;
 
   let headsAtStart = await remoteHeads(projectDir ?? "");
   let latestHeads = headsAtStart ?? new Map<string, string>();
@@ -255,6 +256,7 @@ async function main(): Promise<number> {
   let pollTimer: NodeJS.Timeout | undefined;
   let checkpointTimer: NodeJS.Timeout | undefined;
   let consentTimer: NodeJS.Timeout | undefined;
+  let graceTimer: NodeJS.Timeout | undefined;
 
   function clearAllTimers(): void {
     if (pollTimer) clearInterval(pollTimer);
@@ -262,7 +264,8 @@ async function main(): Promise<number> {
     if (checkTimer) clearTimeout(checkTimer);
     if (limitTimer) clearTimeout(limitTimer);
     if (consentTimer) clearInterval(consentTimer);
-    pollTimer = checkpointTimer = checkTimer = limitTimer = consentTimer = undefined;
+    if (graceTimer) clearTimeout(graceTimer);
+    pollTimer = checkpointTimer = checkTimer = limitTimer = consentTimer = graceTimer = undefined;
   }
 
   try {
@@ -301,7 +304,9 @@ async function main(): Promise<number> {
         finished = true;
         finishedCommit = commit;
         clearAllTimers();
-        await proc.stop();
+        graceTimer = setTimeout(() => {
+          void proc.stop();
+        }, graceMs);
         return;
       }
       if (!finished && !stopped && !timedOut && !checkpointStopped) {

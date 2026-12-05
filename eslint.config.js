@@ -140,7 +140,7 @@ const floatingPromisesRule = [
 ];
 
 export default defineConfig(
-  { ignores: ["node_modules/", "projects/", "state/", "backlog/", "evidence/", ".claude/"] },
+  { ignores: ["node_modules/", "dist/", "projects/", "state/", "backlog/", "evidence/", ".claude/"] },
   { linterOptions: { noInlineConfig: true } },
   {
     files: ["**/*.ts", "**/*.js"],

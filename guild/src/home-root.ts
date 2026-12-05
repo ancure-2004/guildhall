@@ -3,8 +3,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
+const CANDIDATE_ROOT = resolve(import.meta.dirname, "../..");
+
 /** The Guildhall package install root (holds package.json, guild/, roles/, etc.). */
-export const PACKAGE_ROOT = resolve(import.meta.dirname, "../..");
+export const PACKAGE_ROOT = existsSync(join(CANDIDATE_ROOT, "package.json"))
+  ? CANDIDATE_ROOT
+  : resolve(import.meta.dirname, "../../..");
 
 /**
  * Resolve the active Home root in order:

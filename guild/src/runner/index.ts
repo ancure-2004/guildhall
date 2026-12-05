@@ -121,7 +121,7 @@ async function runQueued(args: string[]): Promise<number> {
     console.error(`guild run: a Runner is already running since ${clock(held.startedAt)} (pid ${held.pid}); wait for it or stop it`);
     return 1;
   }
-  return runClaimed(live, { adapter, attempts: config.attempts, workers: config.workers, cloudWorkers: config.cloud.workers, cloudMinutes: config.cloud.minutes, reviewerModel: config.reviewer.model, reviewerFastModel: config.reviewer.fastModel }, only);
+  return runClaimed(live, { adapter, attempts: config.attempts, workers: config.workers, cloudWorkers: config.cloud.workers, cloudMinutes: config.cloud.minutes, reviewerModel: config.reviewer.model ?? "", reviewerFastModel: config.reviewer.fastModel ?? "" }, only);
 }
 
 export const runCommand: Command = {

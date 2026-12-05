@@ -10,6 +10,7 @@ import { homedir } from "node:os";
 import type { Command } from "./cli.ts";
 import { InstallLog } from "../../adapters/install-log.ts";
 import { installAgy, writeAgyHomeHooks, writeAgyWorkerHooks, type InstallContext, type WorkerHooksContext } from "../../adapters/agy/install.ts";
+import { installOpencode, writeOpencodeHomeHooks, writeOpencodeWorkerHooks } from "../../adapters/opencode/install.ts";
 import { HOME_ROOT } from "./home-root.ts";
 
 type Adapter = {
@@ -22,6 +23,7 @@ type Adapter = {
 
 const ADAPTERS: Record<string, Adapter> = {
   agy: { install: installAgy, workerHooks: writeAgyWorkerHooks, homeHooks: writeAgyHomeHooks },
+  opencode: { install: installOpencode, workerHooks: writeOpencodeWorkerHooks, homeHooks: writeOpencodeHomeHooks },
 };
 
 const harnesses = Object.keys(ADAPTERS).join("|");

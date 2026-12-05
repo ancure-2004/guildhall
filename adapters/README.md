@@ -1,9 +1,17 @@
-Adapter files: harness-specific wiring (hook registration, skill install paths); agy is the first.
+Adapter files: harness-specific wiring (hook registration, skill install paths, Box launch) for `agy`, `claude-code`, and `opencode`.
 
-Before changing anything agy-facing, read `agy/FACTS.md` (agy behaviour confirmed by docs or runs); when a fact changes, update it there with the evidence.
+Before changing anything harness-facing, read that adapter's `FACTS.md` (`agy/FACTS.md`, `claude-code/FACTS.md`, `opencode/FACTS.md`); when a fact changes, update it there with the evidence.
 
-- `guild adapter install agy` runs `agy/install.ts`: one agent per Role in the plugin `~/.gemini/config/plugins/guildhall/` (no hooks there; it removes a `guild` hook an earlier install wrote), the Home's `skills/` added to `~/.gemini/config/skills.json`, and `claude-code/skills.ts` links the skills into `~/.claude/skills/pstack-<skill>`. Safe to rerun; never replaces what isn't guild's.
-- `guild adapter home-hooks agy <home-dir>` puts the Chief's Backlog Rail (`guild home-rail agy`, PreToolUse on file-write and shell tools only) into the Home's own `.agents/hooks.json`, hidden from git like the Worker hooks. agy loads it in every plain `agy` session while the Home is agy's default project. It answers `deny` for the Backlog and `ask` for anything else, since agy has no "no opinion" answer (see adapters/agy/FACTS.md). Run it once per machine from the Home's main checkout; safe to rerun.
-- `guild adapter worker-hooks agy <worker-dir>` puts the Rails (PreToolUse, PostToolUse, PostInvocation, Stop) into one Worker's folder only: `<worker-dir>/.agents/hooks.json` (agy's workspace hooks; a Project's own entries there are kept), hidden from git by `git-hide.ts` (an `info/exclude` line, or `skip-worktree` when the Project tracks the file). Run it from the Home's main checkout, since the hook commands point at the `guild` that wrote them. Safe to rerun. agy ignores `injectSteps` from PostToolUse, so lint findings reach the model from PostInvocation (`messageToWorker` in `guild/src/hook/input.ts` is the one place that knows the shape).
-- `worker.ts` is the agy Adapter the Runner runs for each Worker (`guild run` uses it unless `GUILD_ADAPTER` is set): it makes the throwaway agy state (`agy-state.ts`) and starts agy inside bwrap through `guild/src/sandbox.ts`, the launch FACTS.md [BW] proved. The box rules are in `guild/README.md` (sandbox.ts is the one place they are built): secrets out of the environment, the private paths hidden, the Ticket file and Gate report read-only, only the Ticket's own copy of the Project bound (no shared git folder). The Runner passes the records folder as `GUILD_RECORDS`, and removes the throwaway copy after the Worker ends, even when it was killed.
-- Launch a Worker from inside its copy, after writing its hooks: `GUILD_ROLE=<role> GUILD_TICKET=<id> GUILD_BASE=$(git rev-parse HEAD) GUILD_PROJECT_DIR=$PWD agy --new-project --agent <role> --model <model> --dangerously-skip-permissions -p "<prompt>"` (`-p` takes the prompt, so it comes last). `--new-project` makes the Ticket's copy the only workspace, which is the layout the Rails were proven in, and leaves a project file in `~/.gemini/config/projects/` to delete when the Worker ends (see `agy/FACTS.md`).
+## Supported Adapters
+
+| Adapter | `guild adapter install` | `home-hooks` / `worker-hooks` | Worker Launch & Auth |
+|---|---|---|---|
+| `agy` | `~/.gemini/config/plugins/guildhall/`, `~/.gemini/config/skills.json`, `~/.claude/skills/pstack-<skill>` | `.agents/hooks.json` (git-hidden) | `agy --new-project --agent <role> --model <model> --dangerously-skip-permissions -p "<prompt>"` inside `bwrap`/`sandbox-exec` with read-only Guild login token copy |
+| `claude-code` | `~/.claude/skills/` (no `~/.claude/agents/`) | `.claude/settings.local.json` (git-hidden) | `claude -p --dangerously-skip-permissions --agents <json> --agent <role> [--model <model>]` inside `bwrap`/`sandbox-exec` with `ANTHROPIC_API_KEY` via Worker-only `allowEnv` |
+| `opencode` | `~/.config/opencode/skills/` symlinks | `.opencode/plugin/guildhall.ts` + `.opencode/opencode.json` | `opencode run --standalone --auto --archived --agent <role> [--model <model>]` inside `bwrap`/`sandbox-exec`; works with provider API keys (`allowEnv`) or with zero auth files/API keys for free/local models |
+
+## Notes
+
+- **Config & Runner:** `guild.config.json` sets `adapter` (default `"agy"`) and optional `reviewer.adapter` (defaults to `adapter`). `GUILD_ADAPTER` overrides `adapter` at runtime.
+- **Box security:** `guild/src/sandbox.ts` strips secrets from the environment (forwarding `allowEnv` only to Workers, never to the Gate) and masks private user directories including `.config/opencode` and `.local/share/opencode`.
+- **Hooks:** All three adapters route through `guild hook <event> --harness <agy|claude-code|opencode>` (defaulting to `agy`) and `guild home-rail --harness <...>`.

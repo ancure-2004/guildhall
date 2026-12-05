@@ -49,7 +49,7 @@ export function installOpencode(ctx: InstallContext, log: InstallLog): void {
   const targetRoot = join(ctx.userHome, ".config", "opencode", "skills");
   for (const entry of readdirSync(skillsDir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
-    log.link(join(skillsDir, entry.name), join(targetRoot, entry.name));
+    log.link(join(targetRoot, entry.name), join(skillsDir, entry.name));
   }
 }
 

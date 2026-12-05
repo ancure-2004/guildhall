@@ -42,7 +42,17 @@ Every correction becomes a **Check**, a lint rule, type or test that makes the m
 - **Scripts own the mechanics, agents own the judgment.** Queueing, gating and reporting cost no tokens.
 - **The Worker never grades its own work.** The Gate produces the Evidence.
 - **Fix the environment, not the agent.** Corrections become Checks.
-- **Files outlive harnesses.** Plain files and scripts, run by official harnesses (agy first, others through thin Adapters). No custom harness, and no subscription logins in third-party tools.
+- **Files outlive harnesses.** Plain files and scripts, run by official harnesses (`agy`, `claude-code`, and `opencode` through thin Adapters). No custom harness, and no subscription logins in third-party tools.
+
+## Harnesses
+
+Guildhall supports three harness adapters:
+
+- `agy`: `guild init --adapter agy` (default)
+- `claude-code`: `guild init --adapter claude-code`
+- `opencode`: `guild init --adapter opencode` (works with provider API keys or zero-login free/local models)
+
+Configure `adapter` and optional `reviewer.adapter` in `guild.config.json`, or see [adapters/README.md](adapters/README.md) for details.
 
 ## Docs
 

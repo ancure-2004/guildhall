@@ -1,17 +1,29 @@
 {
-  "name": "guildhall",
+  "name": "guildhall-cli",
   "version": "0.1.0",
-  "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "The Home's guild command",
   "bin": {
-    "guild": "guild/bin/guild.ts"
+    "guild": "dist/guild/bin/guild.js"
   },
+  "files": [
+    "dist/",
+    "roles/",
+    "playbooks/",
+    "skills/",
+    "standards/",
+    "adapters/",
+    "README.md",
+    "LICENSE"
+  ],
   "engines": {
-    "node": ">=26"
+    "node": ">=22"
   },
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
+    "build": "node node_modules/typescript7/bin/tsc -p tsconfig.build.json",
+    "prepublishOnly": "npm run build",
     "typecheck": "node node_modules/typescript7/bin/tsc -p .",
     "lint": "eslint .",
     "test": "npm run test:full",

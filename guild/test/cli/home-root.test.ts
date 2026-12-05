@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { test, runGuild, tempDir } from "../harness.ts";
 
 function makeHome(config: Record<string, unknown> = { workers: 2 }): string {
@@ -39,8 +39,9 @@ test("falls back to ~/.config/guildhall/home pointer when cwd has no guild.confi
 });
 
 test("guild --version prints package version even when active Home has no package.json", async () => {
+  const { version } = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../package.json"), "utf8")) as { version: string };
   const emptyHome = makeHome();
   const r = await runGuild(["--version"], { env: { GUILD_HOME: emptyHome } });
   assert.equal(r.code, 0, r.stderr);
-  assert.equal(r.stdout.trim(), "0.1.0");
+  assert.equal(r.stdout.trim(), version);
 });

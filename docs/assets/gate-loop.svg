@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 140" width="1000" height="140" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#8B949E" />
+    </marker>
+  </defs>
+
+  <rect width="1000" height="140" rx="12" fill="#0D1117" />
+
+  <!-- Step 1: Red-on-Base Seam Check (Script) -->
+  <rect x="20" y="26" width="168" height="88" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1" />
+  <rect x="20" y="26" width="5" height="88" rx="2.5" fill="#10B981" />
+  <text x="34" y="48" fill="#10B981" font-size="10" font-weight="700">SCRIPT · 0 TOKENS</text>
+  <text x="34" y="70" fill="#F0F6FC" font-size="13" font-weight="700">Red-on-Base</text>
+  <text x="34" y="88" fill="#8B949E" font-size="12">Seam Check</text>
+
+  <line x1="188" y1="70" x2="213" y2="70" stroke="#8B949E" stroke-width="2" marker-end="url(#arrow)" />
+
+  <!-- Step 2: Boxed Verifier (./verify) (Script) -->
+  <rect x="218" y="26" width="168" height="88" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1" />
+  <rect x="218" y="26" width="5" height="88" rx="2.5" fill="#10B981" />
+  <text x="232" y="48" fill="#10B981" font-size="10" font-weight="700">SCRIPT · 0 TOKENS</text>
+  <text x="232" y="70" fill="#F0F6FC" font-size="13" font-weight="700">Boxed Verifier</text>
+  <text x="232" y="88" fill="#8B949E" font-size="12">./verify</text>
+
+  <line x1="386" y1="70" x2="411" y2="70" stroke="#8B949E" stroke-width="2" marker-end="url(#arrow)" />
+
+  <!-- Step 3: Diff-Only Reviewer (LLM) -->
+  <rect x="416" y="26" width="168" height="88" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1" />
+  <rect x="416" y="26" width="5" height="88" rx="2.5" fill="#F59E0B" />
+  <text x="430" y="48" fill="#F59E0B" font-size="10" font-weight="700">LLM · READ-ONLY</text>
+  <text x="430" y="70" fill="#F0F6FC" font-size="13" font-weight="700">Diff-Only</text>
+  <text x="430" y="88" fill="#8B949E" font-size="12">Reviewer</text>
+
+  <line x1="584" y1="70" x2="609" y2="70" stroke="#8B949E" stroke-width="2" marker-end="url(#arrow)" />
+
+  <!-- Step 4: Evidence-Backed PR (Script) -->
+  <rect x="614" y="26" width="168" height="88" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1" />
+  <rect x="614" y="26" width="5" height="88" rx="2.5" fill="#10B981" />
+  <text x="628" y="48" fill="#10B981" font-size="10" font-weight="700">SCRIPT · 0 TOKENS</text>
+  <text x="628" y="70" fill="#F0F6FC" font-size="13" font-weight="700">Evidence-Backed</text>
+  <text x="628" y="88" fill="#8B949E" font-size="12">PR Created</text>
+
+  <line x1="782" y1="70" x2="807" y2="70" stroke="#8B949E" stroke-width="2" marker-end="url(#arrow)" />
+
+  <!-- Step 5: Human Merge (Master) -->
+  <rect x="812" y="26" width="168" height="88" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1" />
+  <rect x="812" y="26" width="5" height="88" rx="2.5" fill="#F59E0B" />
+  <text x="826" y="48" fill="#F59E0B" font-size="10" font-weight="700">HUMAN · MASTER</text>
+  <text x="826" y="70" fill="#F0F6FC" font-size="13" font-weight="700">Human Merge</text>
+  <text x="826" y="88" fill="#8B949E" font-size="12">Final Approval</text>
+</svg>

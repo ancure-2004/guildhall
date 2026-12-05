@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { HOME_ROOT } from "./home-root.ts";
+import { PACKAGE_ROOT } from "./home-root.ts";
 import { asObject, readJson } from "./json.ts";
 
 /**
@@ -23,9 +23,11 @@ function commandsDir(): string {
   return process.env.GUILD_COMMANDS_DIR || join(import.meta.dirname, "commands");
 }
 
+const COMMAND_EXT = extname(import.meta.filename);
+
 /** The Command in one file, or why the file is not one. */
 async function loadCommand(dir: string, file: string): Promise<Command | string> {
-  const name = file.slice(0, -".ts".length);
+  const name = file.slice(0, -COMMAND_EXT.length);
   try {
     const mod = (await import(pathToFileURL(join(dir, file)).href)) as { default?: Partial<Command> };
     const command = mod.default;
@@ -42,7 +44,7 @@ async function loadCommand(dir: string, file: string): Promise<Command | string>
  */
 async function loadCommands(): Promise<Command[]> {
   const dir = commandsDir();
-  const files = readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".d.ts")).sort();
+  const files = readdirSync(dir).filter((f) => f.endsWith(COMMAND_EXT) && !f.endsWith(".d.ts")).sort();
   const loaded = await Promise.all(files.map((file) => loadCommand(dir, file)));
   const commands: Command[] = [];
   loaded.forEach((result, i) => {
@@ -53,7 +55,7 @@ async function loadCommands(): Promise<Command[]> {
 }
 
 function version(): string {
-  const version = asObject(readJson(join(HOME_ROOT, "package.json")))?.version;
+  const version = asObject(readJson(join(PACKAGE_ROOT, "package.json")))?.version;
   return typeof version === "string" ? version : "unknown";
 }
 

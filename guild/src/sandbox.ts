@@ -37,6 +37,7 @@ export function boxMissingMessage(): string {
 const USER_DIRS = [
   ".ssh", ".gnupg", ".aws", ".azure", ".config/gcloud", ".config/gh", ".docker", ".kube", ".gemini", ".config/antigravity",
   ".claude", ".copilot", ".pi", ".codex", ".cursor", ".mozilla", ".config/google-chrome", ".config/chromium", ".config/BraveSoftware", ".local/share/keyrings",
+  ".config/opencode", ".local/share/opencode",
 ];
 
 /** The user's files under $HOME that the box hides with /dev/null when they exist. */
@@ -143,7 +144,7 @@ function pathUnderHome(realHome: string): string[] {
 }
 
 /** How a box differs from the default: `home` is a throwaway HOME on disk, fresh for each step, which also makes the real $HOME an empty tmpfs (Gate steps and setup), and `cache` a shared writable cache folder named to npm and pip by environment, never HOME, and `npmCache` npm's own folder when it is kept apart (one per Project: npm checks each package against the lock file's checksum, pip does not), bound read-only when `npmCacheReadOnly` (a step that runs Worker-written code: npm then also prefers the cache, `prefer_offline`, and keeps its logs in the step's HOME); `emptyHome` makes the real $HOME an empty tmpfs and leaves HOME as it is (a lint run with nowhere to keep a cache). */
-export type BoxOptions = { home?: string; emptyHome?: boolean; cache?: string; npmCache?: string; npmCacheReadOnly?: boolean };
+export type BoxOptions = { home?: string; emptyHome?: boolean; cache?: string; npmCache?: string; npmCacheReadOnly?: boolean; allowEnv?: readonly string[] };
 
 /** The bwrap options for a box: the base, the session masks, the home or the private-path masks, each bind in the order given, the working folder, and die with the parent. */
 export function boxOptions(binds: Bind[], cwd: string, opts: BoxOptions = {}): string[] {
@@ -191,6 +192,11 @@ export function gateBinds(copy: string, records: string): Bind[] {
 /** The program, arguments and environment that run `argv` inside the box: dispatches by `boxPlatform()` to `sandbox-exec` on darwin or `bwrap` on linux, with `env` minus its secrets (boxEnv), and HOME the throwaway home when `opts.home` is set (no XDG_* then: they would name the real one). Callers check boxBinary() first. */
 export function boxedCommand(argv: string[], binds: Bind[], cwd: string, env: NodeJS.ProcessEnv, opts: BoxOptions = {}): { file: string; args: string[]; env: NodeJS.ProcessEnv } {
   const clean = boxEnv(env);
+  if (opts.allowEnv) {
+    for (const key of opts.allowEnv) {
+      if (env[key] !== undefined) clean[key] = env[key];
+    }
+  }
   const boxed = opts.home === undefined ? clean : { ...Object.fromEntries(Object.entries(clean).filter(([key]) => !key.startsWith("XDG_"))), HOME: opts.home, ...(opts.cache === undefined ? {} : { npm_config_cache: opts.npmCache ?? join(opts.cache, "npm"), PIP_CACHE_DIR: join(opts.cache, "pip"), ...(opts.npmCacheReadOnly === true ? { npm_config_prefer_offline: "true", npm_config_logs_dir: join(opts.home, ".npm-logs") } : {}) }) };
   if (boxPlatform() === "darwin") {
     const realHome = process.env.HOME ?? "";

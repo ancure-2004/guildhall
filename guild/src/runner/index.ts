@@ -14,7 +14,7 @@
 import { extname, join, resolve } from "node:path";
 import { listItems } from "../backlog.ts";
 import type { Command } from "../cli.ts";
-import { readConfig } from "../config.ts";
+import { ADAPTER_NAMES, readConfig } from "../config.ts";
 import { errorMessage } from "../errors.ts";
 import { newTally, notifyRunEnd } from "../found.ts";
 import { HOME_ROOT, PACKAGE_ROOT } from "../home-root.ts";
@@ -109,7 +109,11 @@ async function runQueued(args: string[]): Promise<number> {
     return 1;
   }
   const ext = extname(import.meta.filename);
-  const adapter = process.env.GUILD_ADAPTER || join(PACKAGE_ROOT, `adapters/agy/worker${ext}`);
+  const override = process.env.GUILD_ADAPTER;
+  const adapterName = override && (ADAPTER_NAMES as readonly string[]).includes(override) ? override : config.adapter;
+  const adapter = override && !(ADAPTER_NAMES as readonly string[]).includes(override)
+    ? override
+    : join(PACKAGE_ROOT, `adapters/${adapterName}/worker${ext}`);
   const only = args[0];
   if (only !== undefined && !queuedTickets().some((it) => it.id === only)) {
     console.error(`guild run: ${only} is not a queued Ticket (see guild today)`);

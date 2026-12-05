@@ -11,6 +11,7 @@ import { readdirSync, readFileSync, statSync, type Stats } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { agyPluginDir } from "../../adapters/agy/install.ts";
+import type { AdapterName } from "./config.ts";
 import { HOME_ROOT, PACKAGE_ROOT } from "./home-root.ts";
 
 /** The package's folders that make up its engine machinery. */
@@ -58,8 +59,8 @@ function hashFiles(dir: string, base: string, skipFolders: boolean, into: Finger
   }
 }
 
-/** The fingerprint of the package's machinery, the active Home's overrides/config, and the agy plugin, right now. */
-export function takeFingerprint(): Snapshot {
+/** The fingerprint of the package's machinery, the active Home's overrides/config, and the active adapter's plugin, right now. */
+export function takeFingerprint(adapter: AdapterName = "agy"): Snapshot {
   const root = machineryRoot();
   const machinery: Fingerprint = new Map();
   for (const folder of MACHINERY_FOLDERS) {
@@ -78,8 +79,10 @@ export function takeFingerprint(): Snapshot {
   }
   const home = userHome();
   const plugin: Fingerprint = new Map();
-  const pluginDir = agyPluginDir(home);
-  if (statOf(pluginDir)?.isDirectory()) hashFiles(pluginDir, home, false, plugin);
+  if (adapter === "agy") {
+    const pluginDir = agyPluginDir(home);
+    if (statOf(pluginDir)?.isDirectory()) hashFiles(pluginDir, home, false, plugin);
+  }
   return { machinery, plugin };
 }
 

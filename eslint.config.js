@@ -46,6 +46,7 @@ const FILE_OWNERS = {
   "guild/src/project-ci.ts": "projects/<name>/.github/workflows/ci.yml, the Project's CI workflow",
   "guild/src/project-init.ts": "projects/<name>/setup, verify, checks/lint.json, checks/servers.json, GLOSSARY.md, AGENTS.md, and cards/<name>.md",
   "guild/src/commands/init.ts": "Home starter files (AGENTS.md, ABOUT_ME.md, guild.config.json, .gitignore, roles/, playbooks/, skills/, standards/base.md) and ~/.config/guildhall/home",
+  "guild/src/commands/sync.ts": "Home starter asset sync (roles/, playbooks/, skills/, standards/) from PACKAGE_ROOT into HOME_ROOT",
 };
 const FS_WRITES = [
   "writeFile", "writeFileSync", "appendFile", "appendFileSync", "rename", "renameSync", "rm", "rmSync",

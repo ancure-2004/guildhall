@@ -59,11 +59,11 @@ The script that starts Workers on Tickets, enforces concurrency, and records eac
 _Avoid_: supervisor, watcher, orchestrator
 
 **Guild login**:
-The login folder `<state>/agy-login` (the Home's private state, never committed), laid out like a HOME, where the Master signs agy in once with `HOME=<state>/agy-login AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy`. Each Worker and the Reviewer gets a read-only copy of its login files, and a missing or expired Guild login Blocks the Ticket (adapters/agy/FACTS.md [FT]).
+The `agy`-specific login folder `<state>/agy-login` (the Home's private state, never committed), laid out like a HOME, where the Master signs `agy` in once with `HOME=<state>/agy-login AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy`. Each `agy` Worker and Reviewer gets a read-only copy of its login files, and a missing or expired Guild login Blocks the Ticket (adapters/agy/FACTS.md [FT]). Other Adapters (`claude-code`, `opencode`) do not use Guild login: they pass read-only/throwaway harness auth or allowlisted provider API keys into the Box, or run without login when the harness supports free or local models.
 _Avoid_: agy login, keyring login
 
 **Adapter**:
-The harness-specific wiring (hook registration, skill install paths, and the launcher that starts one Worker in that harness) that lets one harness run the Home.
+The harness-specific wiring (hook registration, input/output codec for the harness-neutral Rails, skill install paths, default Reviewer models, and the Boxed launcher that starts one Worker in that harness) that lets one harness (`agy`, `claude-code`, or `opencode`) run the Home (ADR 0013).
 _Avoid_: plugin, integration
 
 ## Work

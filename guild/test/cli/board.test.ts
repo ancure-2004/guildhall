@@ -28,7 +28,11 @@ test("board --once prints one frame with every section, from a Home with Tickets
     assert.match(out, /^╭─ guild board ─+ \d\d:\d\d ─╮$/m);
     assert.match(out, /Runner ● running +slots 2\/2/);
     assert.match(out, /^├─ Running ─+┤$/m);
-    assert.match(out, /H-02 builder +att 2\/3 +turn 23\/80/);
+    assert.match(out, /▛██▜ +H-02 +builder/);
+    assert.match(out, /▙▘▝▟ +att 2\/3 +turn 23\/80/);
+    assert.match(out, /● BLD ▸ ○ GATE ▸ ○ REV/);
+    assert.match(out, /▛▀▀▜ +H-03 +\?/);
+    assert.match(out, /✓ BLD ▸ ● GATE ▸ ○ REV/);
     assert.match(out, /^├─ Verifier queue ─+┤$/m);
     assert.match(out, /1\. H-03 .*verifying/);
     assert.match(out, /2\. H-04 .*waiting/);
@@ -36,7 +40,9 @@ test("board --once prints one frame with every section, from a Home with Tickets
     assert.match(out, /✓ H-10 +PR #18/);
     assert.doesNotMatch(out, /H-30/);
     assert.match(out, /^├─ Blocked ─+┤$/m);
-    assert.match(out, /✗ H-20 +Seam tests: exit 2/);
+    assert.match(out, /▛××▜ +H-20 +\?/);
+    assert.match(out, /▙▄▄▟ +Seam tests: exit 2/);
+    assert.match(out, /✗ BLD ▸ ○ GATE ▸ ○ REV/);
     assert.match(out, /^├─ Requests ─+┤$/m);
     assert.match(out, /3 queued · 1 found today \(1 !\)/);
     assert.match(out, /^╰─+╯$/m);
@@ -58,7 +64,7 @@ test("board shows a Runner that is not running and empty sections", async () => 
 test("no line is wider than --width, at 45, 60 and 70, with long reasons, wide glyphs and a long Ticket id", async () => {
   const f = await boardHome({ blocked: 2, long: true, wide: true });
   try {
-    for (const w of [45, 60, 70]) {
+    for (const w of [38, 45, 60, 70, 120]) {
       const r = await runGuild(once(w, 30), { env: f.t.env });
       assert.equal(r.code, 0, r.stderr);
       const lines = r.stdout.trimEnd().split("\n");
@@ -72,13 +78,13 @@ test("no line is wider than --width, at 45, 60 and 70, with long reasons, wide g
 test("a short pane keeps Running and Blocked rows, shows the rows that fit and +N more for the rest", async () => {
   const f = await boardHome({ ready: 5, blocked: 3 });
   try {
-    const r = await runGuild(once(50, 18), { env: f.t.env });
+    const r = await runGuild(once(50, 28), { env: f.t.env });
     assert.equal(r.code, 0, r.stderr);
-    assert.match(r.stdout, /H-02 builder/);
-    for (const id of ["H-20", "H-21", "H-22"]) assert.match(r.stdout, new RegExp(`✗ ${id}`));
+    assert.match(r.stdout, /H-02 +builder/);
+    for (const id of ["H-20", "H-21", "H-22"]) assert.match(r.stdout, new RegExp(`▛××▜ +${id}`));
     assert.match(r.stdout, /✓ H-10/);
     assert.match(r.stdout, /\+4 more/);
-    assert.ok(r.stdout.trimEnd().split("\n").length <= 18, r.stdout);
+    assert.ok(r.stdout.trimEnd().split("\n").length <= 28, r.stdout);
     const tall = await runGuild(once(50, 40), { env: f.t.env });
     assert.doesNotMatch(tall.stdout, /\+\d+ more/);
     assert.match(tall.stdout, /✓ H-14/);
@@ -92,16 +98,17 @@ test("a quiet board is short, and --height is honoured", async () => {
   f.stop();
   const quiet = await runGuild(once(45, 30), { env: { ...f.t.env, GUILD_STATE: join(f.t.state, "nowhere") } });
   assert.ok(quiet.stdout.trimEnd().split("\n").length <= 12, quiet.stdout);
-  const tight = await runGuild(once(45, 12), { env: f.t.env });
+  const tight = await runGuild(once(45, 18), { env: f.t.env });
   assert.equal(tight.code, 0, tight.stderr);
-  assert.ok(tight.stdout.trimEnd().split("\n").length <= 12, tight.stdout);
+  assert.ok(tight.stdout.trimEnd().split("\n").length <= 18, tight.stdout);
 });
 
 test("a long Ticket id is cut, never the attempt and turn tail", async () => {
   const f = await boardHome({ long: true });
   try {
     const r = await runGuild(once(45, 30), { env: f.t.env });
-    assert.match(r.stdout, /│ H-LONG[^\n]*… [^\n]*att 1\/3 +turn 0\/80 │/);
+    assert.match(r.stdout, /│ {2}▛██▜ {2}H-LONG[^\n]*… +\? │/);
+    assert.match(r.stdout, /│ {2}▙▘▝▟ {2}att 1\/3 +turn 0\/80 +│/);
   } finally {
     f.stop();
   }
@@ -172,4 +179,24 @@ test("a bad option is refused in one line", async () => {
   const r = await runGuild(["board", "--width", "nope"]);
   assert.equal(r.code, 1);
   assert.match(r.stderr, /guild board: /);
+});
+
+test("ultra-narrow (38) uses compact badges and full-screen (120) renders 3-zone Inspector and Factory Feed", async () => {
+  const f = await boardHome();
+  try {
+    const ultra = await runGuild(once(38, 30), { env: f.t.env });
+    assert.equal(ultra.code, 0, ultra.stderr);
+    assert.match(ultra.stdout, /▛▜ H-02/);
+    assert.match(ultra.stdout, /● B ▸ ○ G ▸ ○ R/);
+    assert.match(ultra.stdout, /×× H-20/);
+    const full = await runGuild(once(120, 35), { env: f.t.env });
+    assert.equal(full.code, 0, full.stderr);
+    assert.match(full.stdout, /┏━▶ H-02/);
+    assert.match(full.stdout, /Inspector: H-02/);
+    assert.match(full.stdout, /Live Log/);
+    assert.match(full.stdout, /Git Commits/);
+    assert.match(full.stdout, /Factory Feed & Queue/);
+  } finally {
+    f.stop();
+  }
 });

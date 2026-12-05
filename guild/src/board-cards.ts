@@ -18,6 +18,11 @@ export function paint(text: string, colour: Colour | undefined, enabled: boolean
   return enabled && colour !== undefined ? `${CODES[colour]}${text}\x1b[0m` : text;
 }
 
+/** Join non-empty metadata fields with ` · `, omitting missing values. */
+export function joinMeta(parts: Array<string | undefined>): string {
+  return parts.map((p) => (p ?? "").trim()).filter((p) => p !== "").join(" · ");
+}
+
 /** Progress or status tail for a Ticket card. */
 export function progressTail(t: BoardTicket): string {
   if (t.stage === "blocked") return t.reason ?? "blocked";
@@ -30,39 +35,25 @@ export function progressTail(t: BoardTicket): string {
   return `att ${t.attempt}/${t.attempts}  turn ${t.turns}/${t.turnStop}`;
 }
 
-/** Format a 3-line inner block for a Running or Blocked Ticket in narrow mode (`inner` columns wide). */
-export function renderNarrowCard(t: BoardTicket, inner: number, tick: number, colour: boolean): string[] {
-  const m = mascotFor(t.stage, t.where, tick);
-  const tail = progressTail(t);
-  const ultra = inner < 38;
-  if (ultra) {
-    const l1 = padTo(cutTo(`${m.badge} ${t.id}  ${t.role}`, inner), inner);
-    const l2 = padTo(cutTo(tail, inner), inner);
-    const l3 = padTo(cutTo(stageBar(t.stage, true), inner), inner);
-    return [paint(l1, m.colour, colour), paint(l2, m.colour, colour), paint(l3, "dim", colour)];
-  }
-  const right = inner - 7;
-  const topRight = `${cutTo(t.id, Math.max(1, right - columns(t.role) - 2))}  ${t.role}`;
-  const l1 = `${paint(m.lines[0], m.colour, colour)} ${paint(padTo(cutTo(topRight, right), right), m.colour, colour)}`;
-  const l2 = `${paint(m.lines[1], m.colour, colour)} ${paint(padTo(cutTo(tail, right), right), m.colour, colour)}`;
-  const l3 = `       ${paint(padTo(cutTo(stageBar(t.stage, false), right), right), "dim", colour)}`;
-  return [l1, l2, l3];
-}
-
-/** Format a 5-line bordered Ticket card for the full-screen 2-column grid (`cardWidth` columns wide). */
+/** Format a Ticket card for the full-screen 2-column grid (`cardWidth` columns wide). */
 export function renderGridCard(t: BoardTicket, cardWidth: number, selected: boolean, tick: number, colour: boolean): string[] {
-  const m = mascotFor(t.stage, t.where, tick);
   const inner = Math.max(10, cardWidth - 4);
-  const right = Math.max(4, inner - 7);
   const [tl, tr, bl, br, v, h] = selected ? ["┏", "┓", "┗", "┛", "┃", "━"] : ["╭", "╮", "╰", "╯", "│", "─"];
   const prefix = selected ? `${tl}${h}▶ ` : `${tl}${h} `;
   const head = cutTo(`${prefix}${t.id} `, cardWidth - 2);
   const top = head + h.repeat(Math.max(0, cardWidth - columns(head) - 1)) + tr;
-  const line = (text: string, c?: Colour) => `${v} ${paint(padTo(cutTo(text, inner), inner), c, colour)} ${v}`;
-  const l1 = `${paint(m.lines[0], m.colour, colour)} ${paint(padTo(cutTo(`${t.role}  ${t.project}`, right), right), m.colour, colour)}`;
-  const l2 = `${paint(m.lines[1], m.colour, colour)} ${paint(padTo(cutTo(progressTail(t), right), right), m.colour, colour)}`;
-  const l3 = line(`       ${cutTo(stageBar(t.stage, false), right)}`, "dim");
   const bottom = bl + h.repeat(Math.max(0, cardWidth - 2)) + br;
+  if (t.stage === "queued") {
+    const meta = joinMeta(["○ queued", t.role, t.project]);
+    const mid = `${v} ${paint(padTo(cutTo(meta, inner), inner), selected ? "cyan" : "dim", colour)} ${v}`;
+    return [paint(top, selected ? "cyan" : "dim", colour), mid, paint(bottom, selected ? "cyan" : "dim", colour)];
+  }
+  const m = mascotFor(t.stage, t.where, tick);
+  const right = Math.max(4, inner - 7);
+  const metaLine = joinMeta([t.role, t.project]);
+  const l1 = `${paint(m.lines[0], m.colour, colour)} ${paint(padTo(cutTo(metaLine, right), right), m.colour, colour)}`;
+  const l2 = `${paint(m.lines[1], m.colour, colour)} ${paint(padTo(cutTo(progressTail(t), right), right), m.colour, colour)}`;
+  const l3 = `${v} ${paint(padTo(cutTo(`       ${stageBar(t.stage, false)}`, inner), inner), "dim", colour)} ${v}`;
   return [paint(top, selected ? "cyan" : undefined, colour), `${v} ${l1} ${v}`, `${v} ${l2} ${v}`, l3, paint(bottom, selected ? "cyan" : undefined, colour)];
 }
 
@@ -81,7 +72,10 @@ export function renderInspector(t: BoardTicket | undefined, info: InspectorData 
   if (!t || !info) {
     body.push(row("Select a Ticket to inspect.", "dim"));
   } else {
-    body.push(row(`${info.meta.project} · ${info.meta.role} · ${info.meta.door} · ${info.meta.where}`, "cyan"));
+    if (info.meta.title && info.meta.title !== t.id) body.push(row(info.meta.title));
+    const meta = joinMeta([info.meta.stage.toUpperCase(), info.meta.project, info.meta.role, info.meta.door, info.meta.where]);
+    if (meta !== "") body.push(row(meta, "cyan"));
+    body.push(row(progressTail(t), "dim"));
     body.push(rule("Live Log"));
     const logs = info.logTail.length > 0 ? info.logTail : ["(no log output)"];
     for (const l of logs.slice(-8)) body.push(row(l, info.logTail.length > 0 ? undefined : "dim"));

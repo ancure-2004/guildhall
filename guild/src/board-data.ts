@@ -57,12 +57,12 @@ export type BoardTicket = {
   reason?: string;
 };
 
-/** Inspector payload for the selected Ticket in full-screen mode. */
+/** Inspector payload for the selected Ticket. */
 export type InspectorData = {
   id: string;
   logTail: string[];
   commits: string[];
-  meta: { project: string; role: string; playbook: string; door: string; where: string; stage: TicketStage };
+  meta: { title: string; project: string; role: string; playbook: string; door: string; where: string; stage: TicketStage; seam?: string };
 };
 
 /** One recent outcome entry for the Factory Feed. */
@@ -97,12 +97,12 @@ function cloudProgress(dir: string, minutesStop: number): Pick<RunningTicket, "m
   }
 }
 
-/** Read a Ticket's front-matter metadata if its file exists. */
+/** Read a Ticket's front-matter metadata if its file exists; empty strings when missing. */
 function ticketMeta(item: Item | undefined): { project: string; role: string; playbook: string; door: string; where: "local" | "cloud" } {
   const body = item?.body ?? "";
   const header = body === "" ? "" : readTicket(resolve(HOME_ROOT, body));
-  if (typeof header === "string") return { project: "?", role: "?", playbook: "?", door: "?", where: "local" };
-  return { project: header.project, role: header.role ?? "?", playbook: header.playbook ?? "?", door: header.door, where: header.where };
+  if (typeof header === "string") return { project: "", role: "", playbook: "", door: "", where: "local" };
+  return { project: header.project, role: header.role ?? "", playbook: header.playbook ?? "", door: header.door, where: header.where };
 }
 
 /** A Ticket in flight: its Role from the Ticket file its Backlog entry names, its Attempt and its turns. */
@@ -183,7 +183,7 @@ export function loadInspector(ticket: BoardTicket): InspectorData {
     id: ticket.id,
     logTail,
     commits,
-    meta: { project: ticket.project, role: ticket.role, playbook: ticket.playbook, door: ticket.door, where: ticket.where, stage: ticket.stage },
+    meta: { title: ticket.title, project: ticket.project, role: ticket.role, playbook: ticket.playbook, door: ticket.door, where: ticket.where, stage: ticket.stage },
   };
 }
 

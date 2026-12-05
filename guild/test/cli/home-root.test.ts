@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, runGuild, tempDir } from "../harness.ts";
 
 function makeHome(config: Record<string, unknown> = { workers: 2 }): string {
-  const dir = tempDir("guild-home-root-");
+  const dir = realpathSync(tempDir("guild-home-root-"));
   writeFileSync(join(dir, "guild.config.json"), JSON.stringify(config));
   return dir;
 }

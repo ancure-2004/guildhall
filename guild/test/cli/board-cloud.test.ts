@@ -33,12 +33,12 @@ test("a running cloud Ticket shows its minutes and pushes, the header shows both
     addCloudTicket(f, "H-05", progress(12, 3, 2));
     const r = await runGuild(["board", "--once", "--width", "45", "--height", "30"], { env: f.t.env });
     assert.equal(r.code, 0, r.stderr);
-    assert.match(r.stdout, /~▛██▜ +H-05 +builder/);
-    assert.match(r.stdout, /▙▘▝▟ +cloud 1\/3 +12\/30m +3↑ 2m/);
-    assert.match(r.stdout, /▛██▜ +H-02 +builder/);
-    assert.match(r.stdout, /▙▘▝▟ +att 2\/3 +turn 23\/80/);
+    assert.match(r.stdout, /● H-05 · builder · cloud/);
+    assert.match(r.stdout, /cloud 1\/3 +12\/30m +2?3↑ 2m/);
+    assert.match(r.stdout, /● H-02 · builder/);
+    assert.match(r.stdout, /att 2\/3 +turn 23\/80/);
     assert.doesNotMatch(r.stdout, /H-05.*turn/);
-    assert.match(r.stdout, /slots 2\/2 +cloud 1\/2/);
+    assert.match(r.stdout, /slots 2\/2 local · 1\/2 cloud/);
     for (const line of r.stdout.split("\n").filter((l) => l !== "")) assert.equal([...line].length, 45, line);
   } finally {
     f.stop();
@@ -52,11 +52,11 @@ test("a cloud Ticket with no push or no progress file shows its minutes and no l
     addCloudTicket(f, "H-06", "not json");
     const r = await runGuild(["board", "--once", "--width", "60", "--height", "30"], { env: f.t.env });
     assert.equal(r.code, 0, r.stderr);
-    assert.match(r.stdout, /~▛██▜ +H-05 +builder/);
-    assert.match(r.stdout, /▙▘▝▟ +cloud 1\/3 +5\/30m +0↑ *│/);
-    assert.match(r.stdout, /~▛██▜ +H-06 +builder/);
-    assert.match(r.stdout, /▙▘▝▟ +cloud 1\/3 +0\/30m +0↑ *│/);
-    assert.match(r.stdout, /slots 2\/2 +cloud 2\/2/);
+    assert.match(r.stdout, /● H-05 · builder · cloud/);
+    assert.match(r.stdout, /cloud 1\/3 +5\/30m +0↑/);
+    assert.match(r.stdout, /● H-06 · builder · cloud/);
+    assert.match(r.stdout, /cloud 1\/3 +0\/30m +0↑/);
+    assert.match(r.stdout, /slots 2\/2 local · 2\/2 cloud/);
   } finally {
     f.stop();
   }

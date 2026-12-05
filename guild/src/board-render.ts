@@ -1,11 +1,8 @@
-/** `guild board`'s frame: narrow side-panel mode (< 95 cols) and full-screen 3-zone mode (>= 95 cols). Pure: data in, lines out. */
-import { paint, renderGridCard, renderInspector, renderNarrowCard } from "./board-cards.ts";
+/** `guild board`'s frame: borderless side mode (< 95 cols) and wide 3-zone mode (>= 95 cols). Pure: data in, lines out. */
+import { joinMeta, paint, progressTail, renderGridCard, renderInspector } from "./board-cards.ts";
 import type { BoardData, BoardTicket, InspectorData } from "./board-data.ts";
 import type { Colour } from "./board-mascot.ts";
 import { columns, cutTo, padTo } from "./columns.ts";
-
-type Row = { lines: string[]; colour?: Colour };
-type Section = { title: string; rows: Row[]; keep: boolean };
 
 export type FrameOptions = {
   width: number;
@@ -17,130 +14,148 @@ export type FrameOptions = {
   inspector?: InspectorData;
 };
 
-/** Draw a horizontal rule `left─ title ─── tail ─right` of exact `width` columns. */
-function rule(left: string, title: string, tail: string, right: string, width: number): string {
-  const head = cutTo(`${left}─ ${title} `, width - 3);
-  const end = tail === "" ? `─${right}` : ` ${tail} ─${right}`;
-  return head + "─".repeat(Math.max(0, width - columns(head) - columns(end))) + end;
+/** 1-line top status bar: `● running` / `○ idle`, slot counts, and right-aligned clock. */
+function statusBar(d: BoardData, o: FrameOptions): string {
+  const left = d.runner.live ? "● running" : "○ idle";
+  const slots = `slots ${d.runner.used}/${d.runner.slots} local · ${d.runner.cloudUsed}/${d.runner.cloudSlots} cloud`;
+  const mid = `${left}  ${slots}`;
+  const gap = " ".repeat(Math.max(1, o.width - columns(mid) - columns(o.clock)));
+  const raw = padTo(cutTo(`${mid}${gap}${o.clock}`, o.width), o.width);
+  return paint(raw, d.runner.live ? "green" : "dim", o.colour);
 }
 
-/** Build narrow-mode sections from `BoardData`. */
-function narrowSections(d: BoardData, inner: number, tick: number, colour: boolean): Section[] {
-  const byId = new Map(d.tickets.map((t) => [t.id, t]));
-  const fallback = (id: string, stage: BoardTicket["stage"], extra: Partial<BoardTicket>): BoardTicket => ({
-    id,
-    stage,
-    title: id,
-    project: "?",
-    role: "?",
-    playbook: "?",
-    door: "?",
-    where: "local",
-    attempt: 1,
-    attempts: 3,
-    turns: 0,
-    turnStop: 80,
-    ...extra,
-  });
-  const running = d.running.map((r): Row => ({ lines: renderNarrowCard(byId.get(r.id) ?? fallback(r.id, "build", r), inner, tick, colour) }));
-  const queue = d.queue.map((q, i): Row => ({ lines: [paint(padTo(cutTo(`${i + 1}. ${q.id} (${q.holding ? "verifying" : "waiting"})`, inner), inner), undefined, colour)] }));
-  const ready = d.ready.map((r): Row => ({ lines: [paint(padTo(cutTo(`✓ ${r.id}  ${r.pr}`, inner), inner), "green", colour)] }));
-  const blocked = d.blocked.map((b): Row => ({ lines: renderNarrowCard(byId.get(b.id) ?? fallback(b.id, "blocked", { reason: b.reason }), inner, tick, colour) }));
-  const q = d.requests;
-  const found = q.foundToday > 0 ? ` · ${q.foundToday} found today${q.urgent > 0 ? ` (${q.urgent} !)` : ""}` : "";
-  return [
-    { title: "Running", rows: running, keep: true },
-    { title: "Verifier queue", rows: queue, keep: false },
-    { title: "Ready (today)", rows: ready, keep: false },
-    { title: "Blocked", rows: blocked, keep: true },
-    { title: "Requests", rows: [{ lines: [paint(padTo(cutTo(`${q.queued} queued${found}`, inner), inner), undefined, colour)] }], keep: true },
-  ];
+/** 1-line bottom keybinding footer. */
+function footerBar(width: number, colour: boolean): string {
+  return paint(padTo(cutTo("↑↓ select · q quit", width), width), "dim", colour);
 }
 
-/** Allocate line budgets for narrow-mode sections within `height`. */
-function budgets(secs: Section[], height: number): number[] {
-  const budget = secs.map((s) => (s.keep || s.rows.length <= 1 ? s.rows.length : 2));
-  const usedLines = budget.reduce((sum, count, i) => sum + secs[i].rows.slice(0, count).reduce((a, r) => a + r.lines.length, 0), 0);
-  let spare = height - (3 + secs.length) - usedLines;
-  secs.forEach((s, i) => {
-    while (spare > 0 && budget[i] < s.rows.length) {
-      const nextCost = s.rows[budget[i]].lines.length;
-      if (nextCost > spare) break;
-      budget[i] += 1;
-      spare -= nextCost;
-    }
-  });
-  return budget;
+/** Compact stage pill for narrow-mode Blocked/Active rows: `[● BLD ○ GATE ○ REV]`. */
+function stagePill(stage: BoardTicket["stage"]): string {
+  const idx = stage === "build" ? 0 : stage === "gate" ? 1 : stage === "review" ? 2 : stage === "ready" ? 3 : -1;
+  const parts = ["BLD", "GATE", "REV"].map((l, i) => `${stage === "blocked" && i === 0 ? "✗" : i < idx ? "✓" : i === idx ? "●" : "○"} ${l}`);
+  return `[${parts.join(" ")}]`;
 }
 
 /** Render narrow side-panel mode (`width < 95`). */
-function renderNarrow(d: BoardData, o: FrameOptions): string[] {
-  const inner = Math.max(10, o.width - 4);
-  const tick = o.tick ?? 0;
-  const wrap = (content: string) => `│ ${content} │`;
-  const lines = [rule("╭", "guild board", o.clock, "╮", o.width)];
-  const slots = `slots ${d.runner.used}/${d.runner.slots}  cloud ${d.runner.cloudUsed}/${d.runner.cloudSlots}`;
-  const state = d.runner.live ? "● running" : "○ not running";
-  const gap = " ".repeat(Math.max(1, inner - columns(`Runner ${state}`) - columns(slots)));
-  lines.push(wrap(paint(padTo(cutTo(`Runner ${state}${gap}${slots}`, inner), inner), d.runner.live ? "green" : "dim", o.colour)));
-  const secs = narrowSections(d, inner, tick, o.colour);
-  const budget = budgets(secs, o.height);
-  secs.forEach((s, i) => {
-    lines.push(rule("├", s.rows.length === 0 ? `${s.title} · none` : s.title, "", "┤", o.width));
-    const cut = s.rows.length - budget[i];
-    if (cut <= 0) {
-      for (const r of s.rows) lines.push(...r.lines.map(wrap));
-    } else {
-      for (const r of s.rows.slice(0, Math.max(0, budget[i] - 1))) lines.push(...r.lines.map(wrap));
-      lines.push(wrap(paint(padTo(cutTo(`+${cut + 1} more`, inner), inner), "dim", o.colour)));
+function renderSide(d: BoardData, o: FrameOptions): string[] {
+  const w = o.width;
+  const selectedIdx = d.tickets.length === 0 ? -1 : Math.min(Math.max(0, o.selectedIndex ?? 0), d.tickets.length - 1);
+  const selected = selectedIdx >= 0 ? d.tickets[selectedIdx] : undefined;
+  const indexById = new Map(d.tickets.map((t, i) => [t.id, i]));
+  const marker = (id: string) => (indexById.get(id) === selectedIdx ? "▸" : " ");
+  const line = (text: string, c?: Colour) => paint(padTo(cutTo(text, w), w), c, o.colour);
+
+  const body: string[] = [];
+  const active = d.tickets.filter((t) => t.stage === "build" || t.stage === "gate" || t.stage === "review");
+  body.push(line(`ACTIVE (${active.length})`, "dim"));
+  if (active.length === 0) {
+    const vText = d.queue.length > 0 ? `Verifier ${d.queue[0].id}` : "Verifier idle";
+    body.push(line(`  No active workers · ${vText}`, "dim"));
+  } else {
+    for (const t of active) {
+      const c: Colour = t.stage === "gate" ? "magenta" : t.stage === "review" ? "blue" : t.where === "cloud" ? "cyan" : "yellow";
+      const head = joinMeta([`${marker(t.id)} ● ${t.id}`, t.role, t.where === "cloud" ? "cloud" : ""]);
+      body.push(line(head, c));
+      body.push(line(`    ${progressTail(t)}  ${stagePill(t.stage)}`, "dim"));
     }
-  });
-  lines.push("╰" + "─".repeat(Math.max(0, o.width - 2)) + "╯");
-  return lines;
+  }
+
+  const blocked = d.tickets.filter((t) => t.stage === "blocked");
+  if (blocked.length > 0) {
+    body.push("");
+    body.push(line(`BLOCKED (${blocked.length})`, "dim"));
+    for (const t of blocked) {
+      const title = t.title && t.title !== t.id ? `  ${t.title}` : "";
+      body.push(line(`${marker(t.id)} ✗ ${t.id}${title}`, "red"));
+      body.push(line(`    ${t.reason ?? "blocked"}  ${stagePill("blocked")}`, "dim"));
+    }
+  }
+
+  const queued = d.tickets.filter((t) => t.stage === "queued");
+  if (queued.length > 0) {
+    body.push("");
+    body.push(line(`QUEUED (${queued.length})`, "dim"));
+    const maxQ = 3;
+    for (const t of queued.slice(0, maxQ)) {
+      const title = t.title && t.title !== t.id ? `  ${t.title}` : "";
+      body.push(line(`${marker(t.id)} ○ ${t.id}${title}`));
+    }
+    if (queued.length > maxQ) body.push(line(`  … +${queued.length - maxQ} more`, "dim"));
+  }
+
+  const ready = d.tickets.filter((t) => t.stage === "ready");
+  if (ready.length > 0) {
+    body.push("");
+    body.push(line(`READY (${ready.length})`, "dim"));
+    for (const t of ready) {
+      const title = t.title && t.title !== t.id ? `  ${t.title}` : "";
+      body.push(line(`${marker(t.id)} ✓ ${t.id}  ${t.pr ?? "ready"}${title}`, "green"));
+    }
+  }
+
+  const rq = d.requests;
+  const rqText = `Requests: ${rq.queued} queued${rq.foundToday > 0 ? ` · ${rq.foundToday} found (${rq.urgent} !)` : ""}`;
+  body.push("");
+  body.push(line(rqText, "dim"));
+
+  const maxBody = Math.max(4, o.height - 2);
+  const drawerMin = 4;
+  const listLines = body.slice(0, Math.max(2, maxBody - drawerMin));
+  const drawerHeight = Math.max(0, maxBody - listLines.length);
+  const drawer: string[] = [];
+  if (drawerHeight >= 2) {
+    const label = selected ? `─ ${selected.id} Log ` : "─ Log ";
+    drawer.push(paint(label + "─".repeat(Math.max(0, w - columns(label))), "dim", o.colour));
+    const logs = o.inspector?.logTail.length ? o.inspector.logTail : ["(no log output)"];
+    for (const l of logs.slice(-(drawerHeight - 1))) drawer.push(line(`  ${l}`, o.inspector?.logTail.length ? undefined : "dim"));
+    while (drawer.length < drawerHeight) drawer.push(line(""));
+  }
+  return [statusBar(d, o), ...listLines, ...drawer, footerBar(w, o.colour)];
 }
 
-/** Render full-screen 3-zone mode (`width >= 95`). */
-function renderFull(d: BoardData, o: FrameOptions): string[] {
+/** Render wide 3-zone mode (`width >= 95`). */
+function renderWide(d: BoardData, o: FrameOptions): string[] {
   const tick = o.tick ?? 0;
-  const inner = o.width - 4;
   const gridWidth = Math.floor(o.width * 0.6);
   const inspWidth = o.width - gridWidth;
-  const midHeight = Math.max(7, o.height - 8);
+  const midHeight = Math.max(7, o.height - 5);
   const selectedIdx = d.tickets.length === 0 ? 0 : Math.min(Math.max(0, o.selectedIndex ?? 0), d.tickets.length - 1);
   const selected = d.tickets[selectedIdx];
 
-  const lines = [rule("╭", "guild board", o.clock, "╮", o.width)];
-  const slots = `slots ${d.runner.used}/${d.runner.slots}  cloud ${d.runner.cloudUsed}/${d.runner.cloudSlots}`;
-  const state = d.runner.live ? "● running" : "○ not running";
-  const gap = " ".repeat(Math.max(1, inner - columns(`Runner ${state}`) - columns(slots)));
-  lines.push(`│ ${paint(padTo(cutTo(`Runner ${state}${gap}${slots}`, inner), inner), d.runner.live ? "green" : "dim", o.colour)} │`);
-
   const cardWidth = Math.floor((gridWidth - 1) / 2);
   const gridLines: string[] = [];
-  for (let i = 0; i < d.tickets.length && gridLines.length + 5 <= midHeight; i += 2) {
+  for (let i = 0; i < d.tickets.length; ) {
     const left = renderGridCard(d.tickets[i], cardWidth, i === selectedIdx, tick, o.colour);
-    const right = i + 1 < d.tickets.length ? renderGridCard(d.tickets[i + 1], cardWidth, i + 1 === selectedIdx, tick, o.colour) : Array.from({ length: 5 }, () => " ".repeat(cardWidth));
-    for (let row = 0; row < 5; row++) gridLines.push(padTo(`${left[row]} ${right[row]}`, gridWidth));
+    const right = i + 1 < d.tickets.length ? renderGridCard(d.tickets[i + 1], cardWidth, i + 1 === selectedIdx, tick, o.colour) : [];
+    const rowH = Math.max(left.length, right.length);
+    if (gridLines.length + rowH > midHeight) break;
+    for (let r = 0; r < rowH; r++) {
+      const l = left[r] ?? " ".repeat(cardWidth);
+      const rt = right[r] ?? " ".repeat(cardWidth);
+      gridLines.push(padTo(`${l} ${rt}`, gridWidth));
+    }
+    i += 2;
   }
   if (d.tickets.length === 0) gridLines.push(padTo("  No active Tickets.", gridWidth));
   while (gridLines.length < midHeight) gridLines.push(" ".repeat(gridWidth));
 
   const inspLines = renderInspector(selected, o.inspector, inspWidth, midHeight, o.colour);
-  for (let i = 0; i < midHeight; i++) lines.push(`${gridLines[i]}${inspLines[i]}`);
+  const middle = Array.from({ length: midHeight }, (_, i) => `${gridLines[i]}${inspLines[i]}`);
 
-  lines.push(rule("├", "Factory Feed & Queue", "", "┤", o.width));
   const feedText = d.outcomes.length > 0 ? d.outcomes.map((x) => `${x.ticket} ${x.state}`).join(" · ") : "none";
   const qText = d.queue.length > 0 ? d.queue.map((q) => `${q.id}(${q.holding ? "verifying" : "wait"})`).join(", ") : "none";
   const rq = d.requests;
   const rqText = `${rq.queued} queued${rq.foundToday > 0 ? ` · ${rq.foundToday} found (${rq.urgent} !)` : ""}`;
-  lines.push(`│ ${paint(padTo(cutTo(`Feed: ${feedText}`, inner), inner), "dim", o.colour)} │`);
-  lines.push(`│ ${padTo(cutTo(`Verifier queue: ${qText}`, inner), inner)} │`);
-  lines.push(`│ ${padTo(cutTo(`Requests: ${rqText}   [↑↓←→/hjkl: select · q: quit]`, inner), inner)} │`);
-  lines.push("╰" + "─".repeat(Math.max(0, o.width - 2)) + "╯");
-  return lines;
+  return [
+    statusBar(d, o),
+    ...middle,
+    paint(padTo(cutTo(`Feed: ${feedText}`, o.width), o.width), "dim", o.colour),
+    padTo(cutTo(`Verifier queue: ${qText}  ·  Requests: ${rqText}`, o.width), o.width),
+    footerBar(o.width, o.colour),
+  ];
 }
 
 /** The frame as lines, each `width` columns wide (before colour codes). */
 export function renderBoard(d: BoardData, o: FrameOptions): string[] {
-  return o.width >= 95 ? renderFull(d, o) : renderNarrow(d, o);
+  return o.width >= 95 ? renderWide(d, o) : renderSide(d, o);
 }

@@ -51,7 +51,7 @@ async function board(args: string[]): Promise<number> {
     const data = gatherBoard();
     if (data.tickets.length > 0) selectedIndex = Math.min(Math.max(0, selectedIndex), data.tickets.length - 1);
     else selectedIndex = 0;
-    const inspector = size.width >= 95 && data.tickets[selectedIndex] ? loadInspector(data.tickets[selectedIndex]) : undefined;
+    const inspector = data.tickets[selectedIndex] ? loadInspector(data.tickets[selectedIndex]) : undefined;
     const currentTick = advance ? tick++ : tick;
     return renderBoard(data, { width: size.width, height: size.height, colour, clock: clock(new Date().toISOString()), tick: currentTick, selectedIndex, inspector });
   };

@@ -4,10 +4,10 @@
  * and pulling its pushed `guild/<ticket>` branch from `origin` into a fresh clone of the Master's copy for the Gate.
  */
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import { issueNumber } from "../delivery/issue.ts";
 import { gitSync, trustedGitDir } from "../git-safe.ts";
-import { HOME_ROOT } from "../home-root.ts";
+import { PACKAGE_ROOT } from "../home-root.ts";
 import { asObject, readJson } from "../json.ts";
 import { stateDir } from "../state.ts";
 import { removeRunnerPath } from "./state.ts";
@@ -21,7 +21,8 @@ const scratch = (ticket: string): string => `refs/guild-cloud/${ticket}`;
 
 /** The Cloud Adapter: $GUILD_CLOUD_ADAPTER (tests), else the agy Cloud Adapter. */
 export function cloudAdapter(): string {
-  return process.env.GUILD_CLOUD_ADAPTER || join(HOME_ROOT, "adapters/agy/cloud-worker.ts");
+  const ext = extname(import.meta.filename);
+  return process.env.GUILD_CLOUD_ADAPTER || join(PACKAGE_ROOT, `adapters/agy/cloud-worker${ext}`);
 }
 
 /** The Cloud Adapter's exits that mean it stopped the Cloud Worker itself: 3 at the time limit, 4 at a checkpoint (cloud-worker.ts). */

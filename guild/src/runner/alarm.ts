@@ -11,7 +11,7 @@
 import { installAgy } from "../../../adapters/agy/install.ts";
 import { InstallLog } from "../../../adapters/install-log.ts";
 import { changedPaths, takeFingerprint, userHome, type Snapshot } from "../fingerprint.ts";
-import { HOME_ROOT } from "../home-root.ts";
+import { PACKAGE_ROOT } from "../home-root.ts";
 import { errorMessage } from "../errors.ts";
 import { notify } from "../notify.ts";
 
@@ -49,7 +49,7 @@ function reinstallPlugin(alarm: Alarm, say: (line: string) => void): void {
   const log = new InstallLog();
   let why: string | undefined;
   try {
-    installAgy({ homeRoot: HOME_ROOT, userHome: userHome() }, log);
+    installAgy({ homeRoot: PACKAGE_ROOT, userHome: userHome() }, log);
   } catch (err) {
     why = errorMessage(err);
   }

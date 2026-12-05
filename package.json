@@ -4,6 +4,10 @@
   "license": "MIT",
   "type": "module",
   "description": "The Home's guild command",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ancure-2004/guildhall.git"
+  },
   "bin": {
     "guild": "dist/guild/bin/guild.js"
   },

@@ -3,7 +3,8 @@
  * The agy Cloud Adapter the Runner runs for each Cloud Worker (Day 6 tickets C2-1b, C2-2, C2-3, C3.1, C3.2; ADR 0008, ADR 0010).
  * Starts one Attempt on a Cloud Worker under a pseudo-terminal (`script`) inside the Box, drives terminal startup prompts
  * via cloud-screen.ts, tracks progress via origin polls and checkpoints (cloud-checks.ts), and exits 0 once the Worker says
- * GUILD-DONE and its branch guild/<ticket> is on origin. Stops the session at the time limit (exit 3) or a failed checkpoint (exit 4),
+ * GUILD-DONE and its branch guild/<ticket> is on origin (waiting up to GUILD_CLOUD_GRACE_MS, default 10_000 ms, before
+ * stopping any hanging child process group). Stops the Attempt at the time limit (exit 3) or a failed checkpoint (exit 4),
  * and writes records via cloud-records.ts.
  */
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -150,6 +151,16 @@ function cloudBoxedCommand(records: string, login: string, model: string, prompt
   return { file: boxed.file, args: boxed.args, env: { ...boxed.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" }, cwd: cloudCwd };
 }
 
+/** Grace period after GUILD-DONE + origin push before terminating hanging processes (10_000 ms default, or GUILD_CLOUD_GRACE_MS). */
+function cloudGraceMs(): number {
+  const raw = process.env.GUILD_CLOUD_GRACE_MS;
+  if (raw !== undefined && raw !== "") {
+    const ms = Number(raw);
+    if (Number.isFinite(ms) && ms >= 0) return ms;
+  }
+  return 10_000;
+}
+
 /** The Cloud Worker Adapter: validate badges, login, prompt, run interactive agy in box, answer screen prompts, verify branch on origin. */
 async function main(): Promise<number> {
   const role = badge("GUILD_ROLE");
@@ -236,6 +247,7 @@ async function main(): Promise<number> {
   const pollMs = cloudPollMs();
   const checkMs = cloudCheckMs();
   const pollInterval = Number(process.env.GUILD_POLL_INTERVAL_MS) || 5000;
+  const graceMs = cloudGraceMs();
 
   let headsAtStart = await remoteHeads(projectDir ?? "");
   let latestHeads = headsAtStart ?? new Map<string, string>();
@@ -255,6 +267,8 @@ async function main(): Promise<number> {
   let pollTimer: NodeJS.Timeout | undefined;
   let checkpointTimer: NodeJS.Timeout | undefined;
   let consentTimer: NodeJS.Timeout | undefined;
+  let graceTimer: NodeJS.Timeout | undefined;
+  let stopPromise: Promise<void> | undefined;
 
   function clearAllTimers(): void {
     if (pollTimer) clearInterval(pollTimer);
@@ -262,7 +276,8 @@ async function main(): Promise<number> {
     if (checkTimer) clearTimeout(checkTimer);
     if (limitTimer) clearTimeout(limitTimer);
     if (consentTimer) clearInterval(consentTimer);
-    pollTimer = checkpointTimer = checkTimer = limitTimer = consentTimer = undefined;
+    if (graceTimer) clearTimeout(graceTimer);
+    pollTimer = checkpointTimer = checkTimer = limitTimer = consentTimer = graceTimer = undefined;
   }
 
   try {
@@ -301,7 +316,9 @@ async function main(): Promise<number> {
         finished = true;
         finishedCommit = commit;
         clearAllTimers();
-        await proc.stop();
+        graceTimer = setTimeout(() => {
+          stopPromise = proc.stop();
+        }, graceMs);
         return;
       }
       if (!finished && !stopped && !timedOut && !checkpointStopped) {
@@ -356,6 +373,7 @@ async function main(): Promise<number> {
     checkpointTimer = setInterval(() => void checkpoint(), checkMs);
 
     const result = await proc.done;
+    if (stopPromise) await stopPromise;
     stopped = true;
     clearAllTimers();
 

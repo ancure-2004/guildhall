@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { test, runGuild, tempDir } from "../harness.ts";
 
 test("guild --version prints the version and exits 0", async () => {
+  const { version } = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../package.json"), "utf8")) as { version: string };
   const r = await runGuild(["--version"]);
   assert.equal(r.code, 0, r.stderr);
-  assert.equal(r.stdout.trim(), "0.1.0");
+  assert.equal(r.stdout.trim(), version);
 });
 
 test("guild --help prints usage and exits 0", async () => {

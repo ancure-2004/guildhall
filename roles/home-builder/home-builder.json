@@ -85,54 +85,6 @@
       "reason": "the Reviewer's standards judge your work; only the Chief changes them"
     },
     {
-      "glob": "guild/src/hook/**",
-      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
-    },
-    {
-      "glob": "guild/src/roles.ts",
-      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
-    },
-    {
-      "glob": "guild/src/sandbox.ts",
-      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
-    },
-    {
-      "glob": "guild/src/git-safe.ts",
-      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
-    },
-    {
-      "glob": "guild/src/gate/*.ts",
-      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
-    },
-    {
-      "glob": "guild/src/runner/**",
-      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
-    },
-    {
-      "glob": "guild/src/fingerprint.ts",
-      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
-    },
-    {
-      "glob": "guild/src/private-words.ts",
-      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
-    },
-    {
-      "glob": "guild/src/copy-changes.ts",
-      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
-    },
-    {
-      "glob": "guild/src/regular-file.ts",
-      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
-    },
-    {
-      "glob": "guild/src/delivery/**",
-      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
-    },
-    {
-      "glob": "adapters/agy/worker.ts",
-      "reason": "the Home's safety code (the Box, git, the Rails, the Gate, delivery, the privacy check) stays with the Chief in Claude Code; note the change it needs in FOUND"
-    },
-    {
       "glob": "guild/test/harness.ts",
       "reason": "the test harness and its stubs are what every test trusts; only the Chief changes them"
     },

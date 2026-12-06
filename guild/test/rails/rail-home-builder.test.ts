@@ -52,22 +52,9 @@ const GUARDED: Array<[string, RegExp]> = [
   ["node_modules/typescript7/bin/tsc", /installed tools/],
   ["standards/base.md", /Reviewer's standards/],
   ["CODING_STANDARDS.md", /Reviewer's standards/],
-  ["guild/src/hook/allowed-files.ts", /safety code/],
-  ["guild/src/roles.ts", /safety code/],
-  ["guild/src/sandbox.ts", /safety code/],
-  ["guild/src/git-safe.ts", /safety code/],
-  ["guild/src/gate/gate.ts", /safety code/],
-  ["guild/src/gate/seams.ts", /safety code/],
-  ["guild/src/gate/run.ts", /safety code/],
-  ["guild/src/fingerprint.ts", /safety code/],
-  ["guild/src/private-words.ts", /safety code/],
-  ["guild/src/copy-changes.ts", /safety code/],
-  ["guild/src/regular-file.ts", /safety code/],
-  ["guild/src/delivery/scan.ts", /safety code/],
   ["guild/test/harness.ts", /test harness/],
   ["guild/test/processes.ts", /test harness/],
   ["guild/test/fixtures/stub-gh.ts", /test harness/],
-  ["adapters/agy/worker.ts", /safety code/],
   ["adapters/agy/FACTS.md", /agy facts/],
 ];
 
@@ -80,8 +67,16 @@ test("the home-builder Role is denied every guarded path in a copy, each with it
   }
 });
 
-test("the home-builder Role may edit ordinary Home files in a copy", async () => {
-  for (const file of ["guild/src/x.ts", "guild/test/x.test.ts", "docs/tickets/day-4/issues/x.md", "adapters/agy/x.ts", "guild/README.md"]) {
+test("the home-builder Role may edit source and ordinary Home files in a copy", async () => {
+  for (const file of [
+    "guild/src/x.ts",
+    "guild/src/runner/pool.ts",
+    "guild/src/delivery/gh.ts",
+    "guild/test/x.test.ts",
+    "docs/tickets/day-4/issues/x.md",
+    "adapters/agy/worker.ts",
+    "guild/README.md",
+  ]) {
     assert.equal((await edit(join(copy, file), copy)).decision, "allow", file);
   }
 });

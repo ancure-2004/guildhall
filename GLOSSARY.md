@@ -140,6 +140,18 @@ _Avoid_: fix-up, second PR
 A Ticket that needs the Master: it could not get passing Evidence within its Attempts or turn budget, or its Worker or Verifier could not be started or run, or the Home's machinery changed while it ran; it keeps its copy, any failing Evidence, and a diagnosis.
 _Avoid_: failed, stuck
 
+**Waiting**:
+A queued **Ticket** whose `blocked-by:` blockers have not all **Landed** (or been marked done) yet; its **Backlog** state stays queued until every blocker lands.
+_Avoid_: blocked (that means a failed Ticket), deferred, paused
+
+**Watch mode**:
+Running `guild run --watch` so the **Runner** stays awake on a zero-token poll loop, landing merged **Ready** PRs, starting newly unblocked **Tickets**, and watching **CI** on open PRs until interrupted.
+_Avoid_: daemon, background loop, polling agent
+
+**CI-fix**:
+An automatic fix cycle started by **Watch mode** on a **Ready** **Ticket**'s existing branch when **CI** fails, using the **Worker**'s normal **Attempt** budget, **Gate**, and **Reviewer** up to a per-PR cap.
+_Avoid_: hotfix, follow-up ticket, auto-patch
+
 ## Trust
 
 **Verifier**:

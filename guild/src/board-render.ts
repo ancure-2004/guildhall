@@ -16,7 +16,7 @@ export type FrameOptions = {
 
 /** 1-line top status bar: `● running` / `○ idle`, slot counts, and right-aligned clock. */
 function statusBar(d: BoardData, o: FrameOptions): string {
-  const left = d.runner.live ? "● running" : "○ idle";
+  const left = d.runner.live ? (d.runner.watching ? `● watching (${d.runner.watching.intervalSeconds}s)` : "● running") : "○ idle";
   const slots = `slots ${d.runner.used}/${d.runner.slots} local · ${d.runner.cloudUsed}/${d.runner.cloudSlots} cloud`;
   const mid = `${left}  ${slots}`;
   const gap = " ".repeat(Math.max(1, o.width - columns(mid) - columns(o.clock)));

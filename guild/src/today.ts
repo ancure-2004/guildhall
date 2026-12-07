@@ -8,6 +8,7 @@ import { HOME_ROOT } from "./home-root.ts";
 import { landedPass } from "./landed.ts";
 import { cleanEvidence } from "./landed-evidence.ts";
 import { runnerLine, verifierLines } from "./runner/status.ts";
+import { liveRunner } from "./runner/state.ts";
 import { readTicket, type TicketHeader } from "./ticket.ts";
 import { doneTicketIds, formatWaiting, waitingOn } from "./waiting.ts";
 
@@ -24,6 +25,14 @@ function formatItem(it: Item, indent: string, extraTag: string, landedNotes: Map
   return lines;
 }
 
+function watchingLine(): string[] {
+  const w = liveRunner()?.watching;
+  if (!w) return [];
+  const secs = Math.max(0, Math.ceil((Date.parse(w.nextPollAt) - Date.now()) / 1000));
+  const next = Number.isNaN(secs) ? "" : `, next check in ${secs}s`;
+  return [`Runner: watching (every ${w.intervalSeconds}s${next})`];
+}
+
 async function today(): Promise<number> {
   /** Active = everything not done: in flight, queued, blocked and held. */
   const all = listItems();
@@ -32,7 +41,7 @@ async function today(): Promise<number> {
   const doneIds = doneTicketIds(latest);
   const items = latest.filter((it) => it.state !== "done");
   const order = ["in_flight", "queued", "blocked", "ready", "held"];
-  const lines = [runnerLine(), ...verifierLines(), copiesLine(), ...landed.lines, ...cleanEvidence(), ""];
+  const lines = [runnerLine(), ...watchingLine(), ...verifierLines(), copiesLine(), ...landed.lines, ...cleanEvidence(), ""];
   if (items.length === 0) {
     lines.push("Nothing active in the Backlog.");
   } else {

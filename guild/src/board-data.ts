@@ -70,7 +70,7 @@ export type InspectorData = {
 export type OutcomeEntry = { at: string; ticket: string; project: string; state: string; pr?: string };
 
 export type BoardData = {
-  runner: { live: boolean; slots: number; used: number; cloudSlots: number; cloudUsed: number };
+  runner: { live: boolean; slots: number; used: number; cloudSlots: number; cloudUsed: number; watching?: { intervalSeconds: number; nextPollAt: string } };
   running: RunningTicket[];
   queue: QueueEntry[];
   ready: Array<{ id: string; pr: string }>;
@@ -227,7 +227,7 @@ export function gatherBoard(): BoardData {
     ...(typeof o.pr === "string" ? { pr: o.pr } : {}),
   }));
   return {
-    runner: { live: live !== undefined, slots: workers, used: running.length - cloudUsed, cloudSlots: cloud.workers, cloudUsed },
+    runner: { live: live !== undefined, slots: workers, used: running.length - cloudUsed, cloudSlots: cloud.workers, cloudUsed, ...(live?.watching ? { watching: live.watching } : {}) },
     running,
     queue,
     ready,

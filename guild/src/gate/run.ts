@@ -208,7 +208,7 @@ function unchangedSince(input: GateInput, before: CopyChanges): GateResult {
   if (after === undefined) return { kind: "blocked", reason: `the Gate could not list what the Worker changed in ${input.copy} after its last step; nothing passes` };
   const moved = changesBetween(before, after);
   if (moved.length === 0) return { kind: "passed", changes: before };
-  return { kind: "failed", failure: { step: TAMPER_STEP, reason: `a Gate step changed the Ticket's files: ${moved.slice(0, 10).join(", ")}${moved.length > 10 ? `, and ${moved.length - 10} more` : ""}` } };
+  return { kind: "blocked", reason: `a Gate step changed the Ticket's files: ${moved.slice(0, 10).join(", ")}${moved.length > 10 ? `, and ${moved.length - 10} more` : ""}` };
 }
 
 /** Why the Seam steps cannot be trusted: they changed a file the Ticket's copy tracks or adds (a lockfile or manifest setup reads, a script), against the list taken before them; undefined when nothing moved. */
@@ -229,7 +229,7 @@ async function projectSteps(input: GateInput, baseline: CopyChanges, binds: Bind
   if (seams.status === "failed") return { kind: "failed", failure: { step: seams.step, reason: seams.reason, output: seams.output } };
 
   const moved = seamsChangedFiles(input, baseline);
-  if (moved !== undefined) return { kind: "failed", failure: { step: TAMPER_STEP, reason: moved } };
+  if (moved !== undefined) return { kind: "blocked", reason: moved };
   const blocked = await reinstallOrBlock(input, say);
   if (blocked !== undefined) return blocked;
   let result = await verify(input, binds, exits, 1);

@@ -118,9 +118,9 @@ async function runClaimed(live: RunnerLive, options: { adapter: string; attempts
       writeRunnerLive(live);
       for (const line of (await landedPass(listItems())).lines) console.log(line);
       const cfg = readConfig();
-      pollCiWatch(typeof cfg === "string" ? 2 : cfg.watch.maxCiFixes);
-      if (queuedTickets().length > 0) {
-        await runPool({ adapter: options.adapter, cloudAdapter: cloudAdapter(), cloudMinutes: options.cloudMinutes, attempts: options.attempts, reviewerModel: options.reviewerModel, reviewerFastModel: options.reviewerFastModel, live, tally, alarm }, { local: options.workers, cloud: options.cloudWorkers }, only);
+      const ciFailures = pollCiWatch(typeof cfg === "string" ? 2 : cfg.watch.maxCiFixes);
+      if (queuedTickets().length > 0 || ciFailures.length > 0) {
+        await runPool({ adapter: options.adapter, cloudAdapter: cloudAdapter(), cloudMinutes: options.cloudMinutes, attempts: options.attempts, reviewerModel: options.reviewerModel, reviewerFastModel: options.reviewerFastModel, live, tally, alarm }, { local: options.workers, cloud: options.cloudWorkers }, only, ciFailures);
         const halt = newTicketsHalt(alarm);
         if (halt !== undefined) {
           console.log(`guild run: ${halt}`);

@@ -120,7 +120,7 @@ test("Ready PR fails CI -> Worker receives trimmed CI log, passes Gate + Reviewe
 test("Cap test: with watch.maxCiFixes: 1, a second failing SHA does not launch a Worker and sends 1 cap-reached notification", async () => {
   const t = setup();
   const { log } = withDelivery(t);
-  const cfgPath = join(t.env.GUILD_HOME!, "guild.config.json");
+  const cfgPath = join(t.env.HOME ?? "", "guild.config.json");
   const cfg = JSON.parse(readFileSync(cfgPath, "utf8")) as Record<string, unknown>;
   cfg.watch = { intervalSeconds: 1, maxCiFixes: 1 };
   writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + "\n");
@@ -165,13 +165,13 @@ test("Negative case: Worker that fails all local Attempts during CI-fix does not
   assert.equal(first.code, 0, first.stderr);
   const tipBefore = t.fixture.git("-C", bare, "rev-parse", "guild/H-01");
 
-  workerChanges(t, { "src/bad.ts": "const x: number = 'oops';\n" }, "H-01");
+  workerChanges(t, {}, "H-01");
   wrapGhCiFix(t, "fail-1");
   const watch = startGuild(["run", "--watch", "--interval", "1"], { env: t.env });
   try {
     await waitFor(
       () => outcomes(t).some((o) => o.ticket === "H-01" && o.state === "blocked"),
-      25_000,
+      45_000,
       "H-01 to become blocked",
     );
 

@@ -29,9 +29,10 @@ import { cloudBadges, cloudStopReason, CLOUD_STOP_EXITS, pullCloudBranch } from 
 import { afterWorker, beforeWorker, beginAttempt, newStopPlan, stopOf, tooBigReason, turnEnv, type StopPlan } from "./hard-stop.ts";
 import { ticketHomes } from "./home.ts";
 import { blocked, markStarted, recordEnd, type Finish, type Seen } from "./lifecycle.ts";
+import { type CiFailure } from "./ci-watch.ts";
 import { prepareCopy } from "./prepare.ts";
 import { newReview, reviewAttempt, writeMustFix, type ReviewState } from "./review.ts";
-import { attemptDir, consumeRetryMustFix, removeDeliveryLeftovers, removeRunnerPath, writeGateReport, writeRunnerLive, type AttemptRecord, type RunnerLive } from "./state.ts";
+import { attemptDir, consumeRetryMustFix, readCiWatch, removeDeliveryLeftovers, removeRunnerPath, writeCiWatch, writeGateReport, writeRunnerLive, type AttemptRecord, type RunnerLive } from "./state.ts";
 import { commitCopyBoxed, inheritedEnv } from "./steps.ts";
 import { hideHooks, loginDir, runBoxedWorker, writeHooks } from "./worker.ts";
 
@@ -109,12 +110,12 @@ function evidenceDir(): string {
 }
 
 /** One Ticket from start to finish: its Attempts and reviews, then the FOUND items of its last Attempt are filed (found.ts). */
-async function work(item: Item, header: TicketHeader, options: RunOptions, say: (line: string) => void): Promise<Finish> {
+async function work(item: Item, header: TicketHeader, options: RunOptions, say: (line: string) => void, ciFix?: CiFailure): Promise<Finish> {
   const found = foundContext(item.id, header.project, options.tally);
   const review = newReview(item.id, options.reviewerModel, options.reviewerFastModel, header.door);
   let finish: Omit<Finish, "review">;
   try {
-    finish = await workTicket(item, header, options, say, found, review);
+    finish = await workTicket(item, header, options, say, found, review, ciFix);
   } finally {
     removeRunnerPath(join(attemptDir(item.id, 1), "..", "cloud-gemini"));
   }
@@ -123,7 +124,7 @@ async function work(item: Item, header: TicketHeader, options: RunOptions, say: 
 }
 
 /** One Ticket's copy, then its Attempts (a Worker, then the Gate each). Says each step as it goes. */
-async function workTicket(item: Item, header: TicketHeader, options: RunOptions, say: (line: string) => void, found: FoundContext, review: ReviewState): Promise<Finish> {
+async function workTicket(item: Item, header: TicketHeader, options: RunOptions, say: (line: string) => void, found: FoundContext, review: ReviewState, ciFix?: CiFailure): Promise<Finish> {
   const id = item.id;
   const ticketFile = resolve(HOME_ROOT, item.body);
   const projectDir = join(projectsDir(), header.project);
@@ -132,7 +133,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
   const stale = await refreshIssue(id, ticketFile, projectDir);
   if (stale !== undefined) return blocked(`issue: ${stale}`);
   const copy = join(projectsDir(), `${header.project}--${id}`);
-  const prepared = await prepareCopy(projectDir, header, id, copy);
+  const prepared = await prepareCopy(projectDir, header, id, copy, ciFix);
   if ("error" in prepared) return blocked(prepared.error);
   const { base, followUp } = prepared;
   say(`copy ${copy} (${prepared.note})`);
@@ -146,7 +147,9 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
   const verifierExits: number[] = [];
   let failure: Failure | undefined;
   const planningMisses: boolean[] = [];
-  let mustFix: string[] | undefined = consumeRetryMustFix(id);
+  let mustFix: string[] | undefined = ciFix
+    ? [`CI failed on ${ciFix.pr} (${ciFix.headRefOid}):\n${ciFix.failedLogs.slice(0, 4000)}`]
+    : consumeRetryMustFix(id);
   let turns = 0;
   const perAttempt: AttemptRecord[] = [];
   const plan = newStopPlan();
@@ -265,7 +268,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
  * Work one Ticket: start it, run it, record its end. Its id leaves runner.json's in-flight list
  * when it ends, even when recording fails.
  */
-export async function runTicket(item: Item, options: RunOptions): Promise<void> {
+export async function runTicket(item: Item, options: RunOptions, ciFix?: CiFailure): Promise<void> {
   const id = item.id;
   const live = options.live;
   const say = (line: string) => console.log(`${id}: ${line}`);
@@ -285,7 +288,7 @@ export async function runTicket(item: Item, options: RunOptions): Promise<void> 
       seen.role = header.role ?? "";
       seen.model = header.model ?? "";
       seen.where = header.where;
-      finish = await work(item, header, options, say);
+      finish = await work(item, header, options, say, ciFix);
     }
   } catch (err) {
     finish = blocked(`the Runner failed: ${errorMessage(err)}`);
@@ -302,6 +305,14 @@ export async function runTicket(item: Item, options: RunOptions): Promise<void> 
   tallyEnd(options.tally, finish.state);
   try {
     recordEnd(item, finish, seen);
+    if (ciFix !== undefined) {
+      const state = readCiWatch();
+      const entry = state[ciFix.pr] ?? { fixCount: 0 };
+      if (finish.state === "ready") entry.fixCount += 1;
+      entry.lastHandledFailSha = ciFix.headRefOid;
+      state[ciFix.pr] = entry;
+      writeCiWatch(state);
+    }
   } finally {
     live.inFlight = live.inFlight.filter((t) => t !== id);
     writeRunnerLive(live);

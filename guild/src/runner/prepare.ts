@@ -17,14 +17,15 @@ export type Prepared = { branch: string; base: string; note: string; followUp?: 
 const preparing = new Map<string, Promise<unknown>>();
 
 /** Make the Ticket's copy at `copy`, after any copy of the same Project still being prepared. */
-export function prepareCopy(projectDir: string, header: TicketHeader, id: string, copy: string): Promise<Prepared> {
-  const next = (preparing.get(projectDir) ?? Promise.resolve()).then(() => prepareNow(projectDir, header, id, copy));
+export function prepareCopy(projectDir: string, header: TicketHeader, id: string, copy: string, ciFix?: { pr: string }): Promise<Prepared> {
+  const next = (preparing.get(projectDir) ?? Promise.resolve()).then(() => prepareNow(projectDir, header, id, copy, ciFix));
   preparing.set(projectDir, next.catch(() => undefined));
   return next;
 }
 
-async function prepareNow(projectDir: string, header: TicketHeader, id: string, copy: string): Promise<Prepared> {
+async function prepareNow(projectDir: string, header: TicketHeader, id: string, copy: string, ciFix?: { pr: string }): Promise<Prepared> {
   if (existsSync(copy)) return { error: `copy ${copy} already exists` };
+  if (ciFix !== undefined) return prepareCiFix(projectDir, id, ciFix.pr, copy);
   if (header.continues !== undefined) return prepareFollowUp(projectDir, header, id, header.continues, copy);
   const branch = `guild/${id}`;
   if (await branchExists(projectDir, branch)) return { error: `branch ${branch} already exists in ${projectDir}` };
@@ -47,4 +48,15 @@ async function prepareFollowUp(projectDir: string, header: TicketHeader, id: str
   const added = await addCopy(projectDir, branch, fetched.tip, copy);
   dropParentTip(projectDir, id);
   return added === undefined ? { branch, base: fetched.tip, note: `base ${fetched.tip.slice(0, 8)} from ${branch} on origin, the tip ${parent} pushed`, followUp: { parent, pr: ready.pr, branch: pushed.branch } } : { error: added };
+}
+
+async function prepareCiFix(projectDir: string, id: string, pr: string, copy: string): Promise<Prepared> {
+  const pushed = pushedOf(id);
+  if ("error" in pushed) return { error: pushed.error };
+  const fetched = await parentTip(projectDir, pushed.branch, pushed.tip, id);
+  if ("error" in fetched) return { error: fetched.error };
+  const branch = `guild/${pushed.branch}`;
+  const added = await addCopy(projectDir, branch, fetched.tip, copy);
+  dropParentTip(projectDir, id);
+  return added === undefined ? { branch, base: fetched.tip, note: `base ${fetched.tip.slice(0, 8)} from ${branch} on origin for CI-fix`, followUp: { parent: id, pr, branch: pushed.branch } } : { error: added };
 }

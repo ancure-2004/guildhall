@@ -199,7 +199,8 @@ export function createScreenDriver(write: (keys: string) => void, onDone: () => 
           const past = rawOutput.length - promptDoneOffset > MATCH_WINDOW
             ? strippedWindow
             : strippedWindow.slice(strippedWindow.indexOf("GUILD-DONE") + "GUILD-DONE".length);
-          if (/(?:^|[\r\n])[ \t]*GUILD-DONE[ \t]*(?:[\r\n]|$)/.test(past)) {
+          const cleaned = past.replace(/^[ \t]*(?:└ Tip:[^\r\n]*|>|─+)[ \t]*[\r\n]*/gm, "");
+          if (/(?:^|[\r\n])[ \t]*GUILD(?:[ \t]*[\r\n]+[ \t]*)?-DONE[ \t]*(?:[\r\n]|$)/.test(cleaned)) {
             doneDetected = true;
             onDone();
           }

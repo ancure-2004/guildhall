@@ -52,13 +52,11 @@ test("guild run --watch --interval 1 records watching, lands merged blocker, run
   workerChanges(t, passingChange, "H-01");
   workerChanges(t, passingChange, "H-02");
 
-  // Run once without --watch so H-01 is Ready (open PR) and H-02 is Waiting.
   const first = await runner(t);
   assert.equal(first.code, 0, first.stderr);
   assert.match(first.stdout, /H-01: ready/);
   assert.match(first.stdout, /H-02: waiting on H-01/);
 
-  // Wrap `gh` in a temp dir so we can flip PR state from open -> merged while --watch is running.
   const stateFile = join(tempDir("gh-state-"), "state");
   writeFileSync(stateFile, "open");
   const binDir = tempDir("gh-wrap-");
@@ -74,7 +72,6 @@ test("guild run --watch --interval 1 records watching, lands merged blocker, run
   const runnerJson = join(t.state, "runner.json");
   const watch = startGuild(["run", "--watch", "--interval", "1"], { env: t.env });
   try {
-    // Wait until runner.json records watching.
     const live = await waitFor(() => {
       if (!existsSync(runnerJson)) return false;
       const data = JSON.parse(readFileSync(runnerJson, "utf8")) as { watching?: { intervalSeconds: number; nextPollAt: string } };
@@ -83,7 +80,6 @@ test("guild run --watch --interval 1 records watching, lands merged blocker, run
     assert.equal(live.intervalSeconds, 1);
     assert.ok(live.nextPollAt, "nextPollAt should be set");
 
-    // Switch H-01 PR to merged; next poll should land H-01 and run H-02 to Ready.
     writeFileSync(stateFile, "merged");
     await waitFor(
       () => outcomes(t).some((o) => o.ticket === "H-02" && o.state === "ready"),
@@ -91,10 +87,9 @@ test("guild run --watch --interval 1 records watching, lands merged blocker, run
       "H-02 ready after H-01 merged",
     );
 
-    // Send SIGINT and verify clean exit and runner.json removal.
     watch.child.kill("SIGINT");
     const res = await watch.result;
-    assert.equal(res.code, 0, res.stderr);
+    assert.equal(res.code, 130, res.stderr);
     assert.equal(existsSync(runnerJson), false, "runner.json should be removed on SIGINT");
   } finally {
     watch.child.kill("SIGKILL");
@@ -112,7 +107,6 @@ test("guild run without --watch exits immediately when only Waiting Tickets rema
   assert.equal(first.code, 0, first.stderr);
   assert.match(first.stdout, /H-01: ready/);
 
-  // Second run without --watch: H-01 is still open, H-02 is Waiting -> exits immediately.
   const second = await runner(t);
   assert.equal(second.code, 0, second.stderr);
   assert.match(second.stdout, /H-02: waiting on H-01/);

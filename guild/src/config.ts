@@ -37,6 +37,8 @@ export type Config = {
   reviewer: { adapter: AdapterName; model?: string; fastModel?: string };
   /** Cloud Workers (Day 6 ticket C4.1, ADR 0010): how many at once, apart from the local `workers`, and each one's time limit in minutes. */
   cloud: { workers: number; minutes: number };
+  /** Watch mode (`guild run --watch`, ADR 0014): poll interval in seconds and max CI-fix attempts per PR. */
+  watch: { intervalSeconds: number; maxCiFixes: number };
 };
 
 export const DEFAULT_CONFIG: Config = {
@@ -46,6 +48,7 @@ export const DEFAULT_CONFIG: Config = {
   turns: { warn: 40, stop: 80 },
   reviewer: { adapter: "agy", model: "gemini-4-hydrogen-medium", fastModel: "gemini-4-hydrogen-low" },
   cloud: { workers: 2, minutes: 30 },
+  watch: { intervalSeconds: 60, maxCiFixes: 2 },
 };
 
 /** The hard stop of Attempt number `index` (0 is the first), counting along `stop` and staying at its last entry. */
@@ -100,6 +103,19 @@ function cloudSettings(value: unknown): Config["cloud"] | string {
   return { workers, minutes };
 }
 
+/** The `watch` settings, defaults filled in; or the reason they are refused. */
+function watchSettings(value: unknown): Config["watch"] | string {
+  const obj = value === undefined ? {} : asObject(value);
+  if (!obj) return "watch must be an object with intervalSeconds and maxCiFixes";
+  const extra = unknownKey(obj, ["intervalSeconds", "maxCiFixes"]);
+  if (extra !== undefined) return `unknown setting watch.${extra}`;
+  const intervalSeconds = obj.intervalSeconds === undefined ? DEFAULT_CONFIG.watch.intervalSeconds : count(obj.intervalSeconds, "watch.intervalSeconds");
+  if (typeof intervalSeconds === "string") return intervalSeconds;
+  const maxCiFixes = obj.maxCiFixes === undefined ? DEFAULT_CONFIG.watch.maxCiFixes : count(obj.maxCiFixes, "watch.maxCiFixes");
+  if (typeof maxCiFixes === "string") return maxCiFixes;
+  return { intervalSeconds, maxCiFixes };
+}
+
 /** The settings, defaults filled in; or the one-line reason the file is refused. */
 export function readConfig(): Config | string {
   const file = configFile();
@@ -112,7 +128,7 @@ export function readConfig(): Config | string {
   }
   const obj = asObject(raw);
   if (!obj) return `${file} must hold a JSON object`;
-  const extra = unknownKey(obj, ["adapter", "workers", "attempts", "turns", "reviewer", "cloud"]);
+  const extra = unknownKey(obj, ["adapter", "workers", "attempts", "turns", "reviewer", "cloud", "watch"]);
   if (extra !== undefined) return `${file}: unknown setting ${extra}`;
 
   const parsedAdapter = obj.adapter === undefined ? { value: DEFAULT_CONFIG.adapter } : parseAdapter(obj.adapter, "adapter");
@@ -154,9 +170,12 @@ export function readConfig(): Config | string {
   const cloud = cloudSettings(obj.cloud);
   if (typeof cloud === "string") return `${file}: ${cloud}`;
 
+  const watch = watchSettings(obj.watch);
+  if (typeof watch === "string") return `${file}: ${watch}`;
+
   const reviewer: Config["reviewer"] = { adapter: reviewerAdapter };
   if (typeof model === "string") reviewer.model = model.trim();
   if (typeof fastModel === "string") reviewer.fastModel = fastModel.trim();
 
-  return { adapter, workers, attempts, turns: { warn, stop }, reviewer, cloud };
+  return { adapter, workers, attempts, turns: { warn, stop }, reviewer, cloud, watch };
 }

@@ -28,7 +28,7 @@ import { newTicketsHalt, startAlarm } from "./alarm.ts";
 import { cloudAdapter } from "./cloud.ts";
 import { blocked, endedHold, outcomeCounts, recordEnd, type Seen } from "./lifecycle.ts";
 import { runPool } from "./pool.ts";
-import { claimRunner, removeRunnerLive, type RunnerLive } from "./state.ts";
+import { claimRunner, removeRunnerLive, writeRunnerLive, type RunnerLive } from "./state.ts";
 import { clock } from "./status.ts";
 
 /**
@@ -56,14 +56,31 @@ function recoverStranded(): void {
   }
 }
 
+/** Sleep for `ms` milliseconds, resolving early if `signal` aborts. */
+function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 /**
  * Run the queued Tickets (or the one named) as this Runner, after its claim; the claim is released at the end.
  * The end-of-run notification is sent once, in the finally, and once more on an interrupt (before the exit) with
  * "interrupted" in its body; whichever comes first sends it, the other does nothing.
  */
-async function runClaimed(live: RunnerLive, options: { adapter: string; attempts: number; workers: number; cloudWorkers: number; cloudMinutes: number; reviewerModel: string; reviewerFastModel: string }, only: string | undefined): Promise<number> {
+async function runClaimed(live: RunnerLive, options: { adapter: string; attempts: number; workers: number; cloudWorkers: number; cloudMinutes: number; reviewerModel: string; reviewerFastModel: string; watch?: { intervalSeconds: number } }, only: string | undefined): Promise<number> {
   const tally = newTally();
   const alarm = startAlarm();
+  const sleepAbort = new AbortController();
   let announced = false;
   const announce = () => {
     if (announced) return;
@@ -72,6 +89,7 @@ async function runClaimed(live: RunnerLive, options: { adapter: string; attempts
   };
   const onSignal = (signal: NodeJS.Signals) => {
     console.error(`guild run: ${signal}: stopping the running processes; the next guild run Blocks the Tickets they held`);
+    sleepAbort.abort();
     void stopAllGroups().then(() => {
       announce();
       removeRunnerLive();
@@ -82,14 +100,35 @@ async function runClaimed(live: RunnerLive, options: { adapter: string; attempts
   process.once("SIGTERM", onSignal);
   try {
     recoverStranded();
-    for (const line of (await landedPass(listItems())).lines) console.log(line);
-    if (queuedTickets().length === 0) {
-      console.log("Nothing queued.");
+    if (!options.watch) {
+      for (const line of (await landedPass(listItems())).lines) console.log(line);
+      if (queuedTickets().length === 0) {
+        console.log("Nothing queued.");
+        return 0;
+      }
+      await runPool({ adapter: options.adapter, cloudAdapter: cloudAdapter(), cloudMinutes: options.cloudMinutes, attempts: options.attempts, reviewerModel: options.reviewerModel, reviewerFastModel: options.reviewerFastModel, live, tally, alarm }, { local: options.workers, cloud: options.cloudWorkers }, only);
+      const halt = newTicketsHalt(alarm);
+      if (halt !== undefined) console.log(`guild run: ${halt}`);
       return 0;
     }
-    await runPool({ adapter: options.adapter, cloudAdapter: cloudAdapter(), cloudMinutes: options.cloudMinutes, attempts: options.attempts, reviewerModel: options.reviewerModel, reviewerFastModel: options.reviewerFastModel, live, tally, alarm }, { local: options.workers, cloud: options.cloudWorkers }, only);
-    const halt = newTicketsHalt(alarm);
-    if (halt !== undefined) console.log(`guild run: ${halt}`);
+    const intervalSeconds = options.watch.intervalSeconds;
+    while (!sleepAbort.signal.aborted) {
+      delete live.watching;
+      writeRunnerLive(live);
+      for (const line of (await landedPass(listItems())).lines) console.log(line);
+      if (queuedTickets().length > 0) {
+        await runPool({ adapter: options.adapter, cloudAdapter: cloudAdapter(), cloudMinutes: options.cloudMinutes, attempts: options.attempts, reviewerModel: options.reviewerModel, reviewerFastModel: options.reviewerFastModel, live, tally, alarm }, { local: options.workers, cloud: options.cloudWorkers }, only);
+        const halt = newTicketsHalt(alarm);
+        if (halt !== undefined) {
+          console.log(`guild run: ${halt}`);
+          break;
+        }
+      }
+      if (sleepAbort.signal.aborted) break;
+      live.watching = { intervalSeconds, nextPollAt: new Date(Date.now() + intervalSeconds * 1000).toISOString() };
+      writeRunnerLive(live);
+      await sleepAbortable(intervalSeconds * 1000, sleepAbort.signal);
+    }
     return 0;
   } finally {
     announce();
@@ -99,9 +138,36 @@ async function runClaimed(live: RunnerLive, options: { adapter: string; attempts
   }
 }
 
+function parseRunArgs(args: string[]): { watch: boolean; interval?: number; only?: string } | string {
+  let watch = false;
+  let interval: number | undefined;
+  let only: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === "--watch") {
+      watch = true;
+    } else if (arg === "--interval") {
+      const raw = args[++i];
+      if (raw === undefined) return "guild run: --interval requires a whole number of seconds";
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < 1) return "guild run: --interval must be a whole number of at least 1";
+      interval = n;
+    } else if (arg.startsWith("-")) {
+      return `guild run: unknown option ${arg}`;
+    } else if (only === undefined) {
+      only = arg;
+    } else {
+      return "guild run: usage: guild run [--watch] [--interval <sec>] [<ticket-id>]";
+    }
+  }
+  if (watch && only !== undefined) return "guild run: --watch cannot be used with a single <ticket-id>";
+  return { watch, interval, only };
+}
+
 async function runQueued(args: string[]): Promise<number> {
-  if (args.length > 1) {
-    console.error("guild run: usage: guild run [<ticket-id>]");
+  const parsed = parseRunArgs(args);
+  if (typeof parsed === "string") {
+    console.error(parsed);
     return 1;
   }
   const config = readConfig();
@@ -114,7 +180,7 @@ async function runQueued(args: string[]): Promise<number> {
   const adapter = override && !(ADAPTER_NAMES as readonly string[]).includes(override)
     ? override
     : resolveAdapterScript(`${adapterName}/worker`, import.meta.filename);
-  const only = args[0];
+  const { only } = parsed;
   if (only !== undefined) {
     const target = queuedTickets().find((it) => it.id === only);
     if (target === undefined) {
@@ -133,12 +199,13 @@ async function runQueued(args: string[]): Promise<number> {
     console.error(`guild run: a Runner is already running since ${clock(held.startedAt)} (pid ${held.pid}); wait for it or stop it`);
     return 1;
   }
-  return runClaimed(live, { adapter, attempts: config.attempts, workers: config.workers, cloudWorkers: config.cloud.workers, cloudMinutes: config.cloud.minutes, reviewerModel: config.reviewer.model ?? "", reviewerFastModel: config.reviewer.fastModel ?? "" }, only);
+  const watch = parsed.watch ? { intervalSeconds: parsed.interval ?? config.watch.intervalSeconds } : undefined;
+  return runClaimed(live, { adapter, attempts: config.attempts, workers: config.workers, cloudWorkers: config.cloud.workers, cloudMinutes: config.cloud.minutes, reviewerModel: config.reviewer.model ?? "", reviewerFastModel: config.reviewer.fastModel ?? "", watch }, only);
 }
 
 export const runCommand: Command = {
   name: "run",
-  usage: "run [<ticket-id>]",
+  usage: "run [--watch] [--interval <sec>] [<ticket-id>]",
   summary: "Work the queued Tickets (or one), up to config.workers at once, in Ticket copies: Worker, Gate, Verifier",
   async run(args) {
     try {

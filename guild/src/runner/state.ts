@@ -23,6 +23,8 @@ export type RunnerLive = {
   inFlight: string[];
   /** Tickets waiting for the Verifier queue, in the order they started waiting. */
   waiting: string[];
+  /** Present while `guild run --watch` is sleeping between polls. */
+  watching?: { intervalSeconds: number; nextPollAt: string };
 };
 
 /** The Verifier queue's lock: the process (the Runner's pid), the Ticket holding the Verifier, and when it took it. */
@@ -78,7 +80,12 @@ export function parseRunner(text: string | undefined): RunnerLive | undefined {
   const pid = data?.pid;
   if (typeof pid !== "number") return undefined;
   const list = (v: unknown) => (Array.isArray(v) ? v.filter((t): t is string => typeof t === "string") : []);
-  return { pid, startedAt: typeof data?.startedAt === "string" ? data.startedAt : "", inFlight: list(data?.inFlight), waiting: list(data?.waiting) };
+  const w = asObject(data?.watching);
+  const watching =
+    w && typeof w.intervalSeconds === "number" && typeof w.nextPollAt === "string"
+      ? { intervalSeconds: w.intervalSeconds, nextPollAt: w.nextPollAt }
+      : undefined;
+  return { pid, startedAt: typeof data?.startedAt === "string" ? data.startedAt : "", inFlight: list(data?.inFlight), waiting: list(data?.waiting), ...(watching ? { watching } : {}) };
 }
 
 /** The live Runner recorded in runner.json, or undefined when there is none or its pid is dead or not guild. */

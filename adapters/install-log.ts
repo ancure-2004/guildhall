@@ -2,7 +2,7 @@
  * Idempotent file writes shared by every Adapter's install: each write records
  * whether it changed anything, so a second install reports "no changes".
  */
-import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { readJson } from "../guild/src/json.ts";
 
@@ -22,7 +22,9 @@ export class InstallLog {
     const before = existsSync(path) ? readFileSync(path, "utf8") : undefined;
     if (before === content) return;
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, content);
+    const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
+    writeFileSync(tmp, content);
+    renameSync(tmp, path);
     this.changes.push({ action: before === undefined ? "created" : "updated", path });
   }
 

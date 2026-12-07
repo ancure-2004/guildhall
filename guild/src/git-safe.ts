@@ -63,19 +63,24 @@ export function checkoutProblem(checkout: string, trusted: string): string | und
   return realpathSync(dotGit) === trusted ? undefined : `${dotGit} is not the Project's git folder, so git is not run there`;
 }
 
-/** Git in `checkout`, outside the box: the program, its arguments (guards first) and environment, or why it must not run. `trusted` is undefined only where the caller is itself inside the box (the Worker's own hooks) or in a folder git itself just made (a fresh copy), which skips the .git check but keeps the settings off. */
-export function safeGitCommand(checkout: string, trusted: string | undefined, args: string[], env: NodeJS.ProcessEnv = process.env): { file: string; args: string[]; env: NodeJS.ProcessEnv } | { refused: string } {
-  const problem = trusted === undefined ? undefined : checkoutProblem(checkout, trusted);
+/** Git in a trusted repo (e.g. a fresh clone or neutral repo), skipping the `.git` check while keeping safety flags. */
+export function gitTrustedRepo(repo: string, args: string[], env: NodeJS.ProcessEnv = process.env): { file: string; args: string[]; env: NodeJS.ProcessEnv } {
+  return { file: "git", args: safeGitArgs(args), env: safeGitEnv(env) };
+}
+
+/** Git in `copy`, outside the box: verifies `copy/.git` is `trustedGitDir` (non-optional) before returning the command. */
+export function gitUntrustedCopy(copy: string, trustedGitDir: string, args: string[], env: NodeJS.ProcessEnv = process.env): { file: string; args: string[]; env: NodeJS.ProcessEnv } | { refused: string } {
+  const problem = checkoutProblem(copy, trustedGitDir);
   if (problem !== undefined) return { refused: problem };
   return { file: "git", args: safeGitArgs(args), env: safeGitEnv(env) };
 }
 
-/** Run git in `checkout` and wait (stdout and stderr as text); a refused checkout comes back as status 1 with the reason in stderr. */
-export function gitSync(checkout: string, trusted: string | undefined, args: string[], maxBuffer?: number): Pick<SpawnSyncReturns<string>, "status" | "stdout" | "stderr"> {
-  const command = safeGitCommand(checkout, trusted, args);
+/** Run git in `checkout` and wait (stdout and stderr as text); a refused checkout comes back as status 1 with the reason in stderr, and spawn errors are surfaced in `error`. */
+export function gitSync(checkout: string, trusted: string | undefined, args: string[], maxBuffer?: number): Pick<SpawnSyncReturns<string>, "status" | "stdout" | "stderr" | "error"> {
+  const command = trusted === undefined ? gitTrustedRepo(checkout, args) : gitUntrustedCopy(checkout, trusted, args);
   if ("refused" in command) return { status: 1, stdout: "", stderr: command.refused };
   const r = spawnSync(command.file, command.args, { cwd: checkout, env: command.env, encoding: "utf8", maxBuffer, timeout: 120_000, killSignal: "SIGKILL" });
-  return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
+  return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", ...(r.error ? { error: r.error } : {}) };
 }
 
 /** Initialize a new git repository at `dir` (before `.git` exists). */

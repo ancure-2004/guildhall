@@ -17,7 +17,7 @@
 import { runSync } from "./runner/steps.ts";
 import { lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { join } from "node:path";
-import { gitSync, safeGitCommand, trustedGitDir } from "./git-safe.ts";
+import { gitSync, gitUntrustedCopy, trustedGitDir } from "./git-safe.ts";
 import { MAX_GIT_OUTPUT, neutralRepo } from "./neutral-repo.ts";
 import { reachableWithoutLinks } from "./regular-file.ts";
 
@@ -122,7 +122,9 @@ function copyEntries(copy: string): Map<string, CopyEntry> | undefined {
 
 /** `git hash-object` in the Master's copy with these arguments and input: the ids it printed, or undefined when it failed or timed out. */
 function hashRun(master: string, args: string[], input: string | Buffer): string[] | undefined {
-  const command = safeGitCommand(master, trustedGitDir(master), args);
+  const trusted = trustedGitDir(master);
+  if (trusted === undefined) throw new Error(`${master}/.git is not a git folder`);
+  const command = gitUntrustedCopy(master, trusted, args);
   if ("refused" in command) return undefined;
   const r = runSync(command.file, command.args, { cwd: master, env: command.env, input, encoding: "utf8", maxBuffer: MAX_GIT_OUTPUT, timeout: HASH_TIMEOUT_MS, killSignal: "SIGKILL" });
   return r.status === 0 ? (r.stdout ?? "").split("\n").filter(Boolean) : undefined;

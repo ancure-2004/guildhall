@@ -8,7 +8,7 @@ import { runSync } from "./runner/steps.ts";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { safeGitCommand } from "./git-safe.ts";
+import { gitTrustedRepo } from "./git-safe.ts";
 
 /** Git output a listing or a diff may fill: large, but bounded. */
 export const MAX_GIT_OUTPUT = 64 * 1024 * 1024;
@@ -25,8 +25,7 @@ export type NeutralRepo = {
 export function neutralRepo(): NeutralRepo {
   const dir = mkdtempSync(join(tmpdir(), "guild-neutral-"));
   const run: NeutralRepo["run"] = (args, input) => {
-    const command = safeGitCommand(dir, undefined, args);
-    if ("refused" in command) return { status: 1, stdout: "" };
+    const command = gitTrustedRepo(dir, args);
     const r = runSync(command.file, command.args, { cwd: dir, env: command.env, input, encoding: "utf8", maxBuffer: MAX_GIT_OUTPUT, timeout: 60_000, killSignal: "SIGKILL" });
     return { status: r.status, stdout: r.stdout ?? "" };
   };

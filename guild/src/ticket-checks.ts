@@ -92,6 +92,7 @@ export function checkWorkerTicket(
   header: TicketHeader,
   text: string,
   masterDir: string,
+  options?: { hasUnmergedBlockers?: boolean },
 ): TicketChecksResult {
   const refusals: string[] = [];
   const warnings: string[] = [];
@@ -158,7 +159,11 @@ export function checkWorkerTicket(
       const matches = [...patternSection.matchAll(/`([^`]+)`/g)].map((m) => m[1].trim());
       for (const p of matches) {
         if (p !== "" && !existsAtOriginMain(masterDir, trusted, p)) {
-          refusals.push(`${p}: pattern file does not exist at origin/main`);
+          if (options?.hasUnmergedBlockers) {
+            warnings.push(`${p}: pattern file does not exist at origin/main (expected from unmerged blocker)`);
+          } else {
+            refusals.push(`${p}: pattern file does not exist at origin/main`);
+          }
         }
       }
     }

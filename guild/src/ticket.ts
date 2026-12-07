@@ -38,6 +38,8 @@ export type TicketHeader = {
   where: "local" | "cloud";
   /** The Ready Ticket this one carries on (a follow-up: same branch, same PR); undefined for an ordinary Ticket (day-4 ticket 11). */
   continues?: string;
+  /** Same-Project Ticket IDs that must land before this Ticket can start. */
+  blockedBy: string[];
   /** One command per Seam test; empty when red-on-base is no. */
   seamTests: string[];
   /** The repo-relative files the Ticket will change or create; empty when it does not say (it then never waits for another Ticket, and none waits for it). */
@@ -87,12 +89,13 @@ export function readTicket(file: string): TicketHeader | string {
   let seamTests: string[] | undefined;
   let touches: string[] | undefined;
   let children: string[] | undefined;
+  let blockedBy: string[] | undefined;
   let current: string[] | undefined;
   for (const line of lines.slice(1, end)) {
     if (line.trim() === "") continue;
     const item = line.match(/^ {2}-(?: (.*))?$/);
     if (item) {
-      if (!current) return `unexpected list item (only seam-tests, touches and children take a list): ${line.trim()}`;
+      if (!current) return `unexpected list item (only seam-tests, touches, children and blocked-by take a list): ${line.trim()}`;
       current.push((item[1] ?? "").trim());
       continue;
     }
@@ -119,6 +122,18 @@ export function readTicket(file: string): TicketHeader | string {
       if (children) return "children: given twice";
       children = [];
       current = children;
+      continue;
+    }
+    if (key === "blocked-by") {
+      if (blockedBy) return "blocked-by: given twice";
+      if (value === "") {
+        blockedBy = [];
+        current = blockedBy;
+      } else {
+        blockedBy = value.split(",").map((s) => s.trim()).filter((s) => s !== "");
+        if (blockedBy.length === 0) return "blocked-by: must not be empty";
+        current = undefined;
+      }
       continue;
     }
     current = undefined;
@@ -154,11 +169,17 @@ export function readTicket(file: string): TicketHeader | string {
     if (badChild !== undefined) return `children: not a Ticket id: ${badChild === "" ? "(empty entry)" : badChild}`;
   }
 
+  if (blockedBy !== undefined) {
+    const badBlocker = blockedBy.find((b) => !isValidTicketId(b));
+    if (badBlocker !== undefined) return `blocked-by: not a Ticket id: ${badBlocker === "" ? "(empty entry)" : badBlocker}`;
+  }
+
   if (kind === "parent") {
     if (children === undefined || children.length === 0) return "children: required on a Parent Ticket";
     if (parent !== undefined) return "parent: not allowed on a Parent Ticket";
     if (seamTests !== undefined) return "seam-tests: not allowed on a Parent Ticket";
     if (touches !== undefined) return "touches: not allowed on a Parent Ticket";
+    if (blockedBy !== undefined) return "blocked-by: not allowed on a Parent Ticket";
     if (scalars.has("where")) return "where: not allowed on a Parent Ticket";
   } else {
     if (children !== undefined) return `children: not allowed on a ${kind} Ticket`;
@@ -197,6 +218,9 @@ export function readTicket(file: string): TicketHeader | string {
   if (where !== "local" && where !== "cloud") return `where: must be local or cloud, not ${where}`;
   const continues = scalars.get("continues");
   if (continues !== undefined && !isSafeRefPart(continues)) return `continues: not a Ticket id: ${continues}`;
+  if (continues !== undefined && (blockedBy?.length ?? 0) > 0) {
+    return "blocked-by: cannot be combined with continues";
+  }
   const badTouch = (touches ?? []).find((t) => t === "" || t.startsWith("/") || t.split("/").includes(".."));
   if (badTouch !== undefined) return `touches: not a relative path inside the repo: ${badTouch === "" ? "(empty entry)" : badTouch}`;
   const tests = seamTests ?? [];
@@ -221,6 +245,7 @@ export function readTicket(file: string): TicketHeader | string {
     visual: visual === "yes",
     where,
     ...(continues === undefined ? {} : { continues }),
+    blockedBy: blockedBy ?? [],
     seamTests: tests,
     touches: touches ?? [],
     title,

@@ -46,7 +46,7 @@ test("accepts child ticket with blocked-by pointing to landed ticket, but refuse
   mkdirSync(dirname(outcomesPath), { recursive: true });
   writeFileSync(
     outcomesPath,
-    JSON.stringify({ ticket: "H-00", project: "herald", outcome: "landed", at: "2026-01-01T00:00:00Z" }) + "\n",
+    JSON.stringify({ ticket: "H-00", project: "herald", state: "landed", at: "2026-01-01T00:00:00Z" }) + "\n",
   );
 
   const okChild = writeTicket(t.state, "herald", "H-01.md", [
@@ -149,6 +149,15 @@ test("refuses 2-node dependency cycle", async () => {
   const a = writeTicket(t.state, "herald", "H-01.md", [...WORKER_HEADER, "touches:", "  - src/a.ts"]);
   await runGuild(["ticket", "add", a], { env: t.env });
 
+  // Simulate H-01 edited to depend on H-02, then adding H-02 depending on H-01
+  writeTicket(t.state, "herald", "H-01.md", [
+    ...WORKER_HEADER,
+    "blocked-by:",
+    "  - H-02",
+    "touches:",
+    "  - src/a.ts",
+  ]);
+
   const b = writeTicket(t.state, "herald", "H-02.md", [
     ...WORKER_HEADER,
     "blocked-by:",
@@ -156,17 +165,7 @@ test("refuses 2-node dependency cycle", async () => {
     "touches:",
     "  - src/b.ts",
   ]);
-  const rB = await runGuild(["ticket", "add", b], { env: t.env });
-  assert.equal(rB.code, 0, rB.stderr);
-
-  const aCycle = writeTicket(t.state, "herald", "H-01.md", [
-    ...WORKER_HEADER,
-    "blocked-by:",
-    "  - H-02",
-    "touches:",
-    "  - src/a.ts",
-  ]);
-  const rCycle = await runGuild(["ticket", "add", aCycle], { env: t.env });
+  const rCycle = await runGuild(["ticket", "add", b], { env: t.env });
   assert.equal(rCycle.code, 1, rCycle.stderr);
   assert.match(rCycle.stderr, /cycle|circular/i);
 });

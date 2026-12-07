@@ -126,7 +126,7 @@ function cloudBoxedCommand(records: string, login: string, model: string, prompt
   const cloudCwd = join(records, "cloud-cwd");
   mkdirSync(cloudCwd, { recursive: true });
   const darwin = boxPlatform() === "darwin";
-  const agyArgs = ["agy", "--remote-agent", "--project", cloudProject, "--mode", "auto", "--model", model];
+  const agyArgs = ["agy", "--remote-agent", "--project", cloudProject, "--mode", "auto", "--dangerously-skip-permissions", "--model", model];
   if (conversationId) agyArgs.push("--conversation", conversationId);
   agyArgs.push("--prompt-interactive", prompt);
   const innerCmd = agyArgs.map(shellQuote).join(" ");
@@ -321,6 +321,7 @@ async function main(): Promise<number> {
       void cancelThenStop(proc);
     }, limitMs);
 
+    let startSha: string | undefined;
     let lastCheckedCommit: string | undefined;
     let idlePromptSince: number | undefined;
 
@@ -352,13 +353,16 @@ async function main(): Promise<number> {
       const heads = await remoteHeads(projectDir ?? "");
       if (finished || stopped || timedOut || checkpointStopped) return false;
       if (heads !== undefined) {
-        headsAtStart ??= heads;
+        if (headsAtStart === undefined) {
+          headsAtStart = heads;
+          startSha = heads.get(`guild/${ticket}`);
+        }
         latestHeads = heads;
         const commit = heads.get(`guild/${ticket}`);
         progress = afterPoll(progress, commit);
         writeProgressRecord(records ?? "", progress);
         writeScreenRecord(records ?? "", screen.stripped());
-        if (commit !== undefined && commit !== lastCheckedCommit) {
+        if (commit !== undefined && commit !== startSha && commit !== lastCheckedCommit) {
           lastCheckedCommit = commit;
           if (await branchHasDoneCommit(projectDir ?? "", `guild/${ticket}`)) {
             markFinished(commit);
@@ -379,7 +383,7 @@ async function main(): Promise<number> {
       const since = stripped.slice(lastStrippedLength);
       const newOutput = since.length > 0;
       lastStrippedLength = stripped.length;
-      if (branchCommit !== undefined && waitingForInput(stripped) && !newOutput) {
+      if (branchCommit !== undefined && branchCommit !== startSha && waitingForInput(stripped) && !newOutput) {
         idlePromptSince ??= Date.now();
         if (Date.now() - idlePromptSince >= idleDoneMs) {
           markFinished(branchCommit);
@@ -440,7 +444,8 @@ async function main(): Promise<number> {
     return 1;
   } finally {
     clearAllTimers();
-    saveConversationId(records ?? "", join(dirname(records ?? ""), "cloud-gemini"));
+    const cloudGemini = boxPlatform() === "darwin" ? join(records ?? "", "home", ".gemini") : join(dirname(records ?? ""), "cloud-gemini");
+    saveConversationId(records ?? "", cloudGemini);
     removeAgyCopies(records ?? "");
   }
 }

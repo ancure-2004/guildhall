@@ -12,6 +12,7 @@ import { HOME_ROOT } from "./home-root.ts";
 import { stateDir } from "./state.ts";
 import { readyParent } from "./follow-up.ts";
 import { issueFor, privateProblem } from "./issue-body.ts";
+import { readOutcomes } from "./outcomes-read.ts";
 import { checkTicketFile, readTicket } from "./ticket.ts";
 import { checkWorkerTicket } from "./ticket-checks.ts";
 import { fetchOrigin } from "./runner/steps.ts";
@@ -116,19 +117,63 @@ async function addTicket(args: string[]): Promise<number> {
 
   const id = basename(path, ".md");
   const body = ticketFileRef(path);
+  let items: Item[];
   try {
-    const existing = listItems().find((it) => it.id === id || it.body === body);
+    items = listItems();
+    const existing = items.find((it) => it.id === id || it.body === body);
     if (existing) return refuse(`already added as Ticket ${existing.id}: ${body}`);
   } catch (e) {
     if (e instanceof BacklogError) return refuse(e.message);
     throw e;
   }
+
+  let hasUnmergedBlockers = false;
+  if (header.blockedBy.length > 0) {
+    if (header.blockedBy.includes(id)) {
+      return refuse(`blocked-by: Ticket ${id} cannot block itself`);
+    }
+    const landedIds = new Set(
+      readOutcomes()
+        .filter((o) => o.project === header.project && o.state === "landed" && typeof o.ticket === "string")
+        .map((o) => o.ticket as string),
+    );
+    const sameProjectTickets = new Map(
+      items.filter((it) => it.kind === "ticket" && it.project === header.project).map((it) => [it.id, it]),
+    );
+    for (const blockerId of header.blockedBy) {
+      if (!sameProjectTickets.has(blockerId) && !landedIds.has(blockerId)) {
+        return refuse(`blocked-by: ${blockerId} is not a Ticket for ${header.project} in the Backlog or landed`);
+      }
+      if (!landedIds.has(blockerId)) {
+        hasUnmergedBlockers = true;
+      }
+    }
+    const visited = new Set<string>();
+    const queue = [...header.blockedBy];
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      if (cur === id) {
+        return refuse(`blocked-by: circular dependency detected involving ${id}`);
+      }
+      if (visited.has(cur)) continue;
+      visited.add(cur);
+      const item = sameProjectTickets.get(cur);
+      if (item === undefined) continue;
+      const curHeader = readTicket(resolve(HOME_ROOT, item.body));
+      if (typeof curHeader !== "string") {
+        for (const next of curHeader.blockedBy) {
+          if (!visited.has(next)) queue.push(next);
+        }
+      }
+    }
+  }
+
   if (header.who === "worker" && header.kind !== "parent") {
     const text = readFileSync(path, "utf8");
     const masterDir = join(projectsDir(), header.project);
     const fetched = await fetchOrigin(masterDir);
     if (fetched.error !== undefined) return refuse(fetched.error);
-    const checks = checkWorkerTicket(header, text, masterDir);
+    const checks = checkWorkerTicket(header, text, masterDir, { hasUnmergedBlockers });
     if (checks.refusals.length > 0) {
       for (const r of checks.refusals) {
         console.error(`guild ticket add: ${r}`);

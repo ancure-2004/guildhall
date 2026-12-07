@@ -19,3 +19,20 @@ test("an indented GUILD-DONE line after the push is done: exit 0", () => {
   const r = runCloudWorker(f);
   assert.equal(r.status, 0, r.stderr);
 });
+
+test("a bare CR before GUILD-DONE after the push is done: exit 0", () => {
+  const f = fixture({
+    extra: { GUILD_CLOUD_CHECK_MS: "5000", GUILD_CLOUD_LIMIT_MS: "8000" },
+    customAgyBody: `
+      node -e '
+        const { execSync } = require("node:child_process");
+        process.stdout.write("prompt GUILD-DONE\\n");
+        execSync("git -C " + process.env.GUILD_PROJECT_DIR + " push origin HEAD:refs/heads/guild/H-02", { stdio: "ignore" });
+        process.stdout.write("working...\\r  GUILD-DONE\\r");
+        setTimeout(() => {}, 10000);
+      '
+    `,
+  });
+  const r = runCloudWorker(f);
+  assert.equal(r.status, 0, r.stderr);
+});

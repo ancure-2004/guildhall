@@ -61,12 +61,23 @@ async function remoteHeads(projectDir: string): Promise<Map<string, string> | un
   return heads;
 }
 
+/** True when `origin/<branch>` tip commit message has `GUILD-DONE` on its own line. */
+async function branchHasDoneCommit(dir: string, branch: string): Promise<boolean> {
+  if (dir === "") return false;
+  const gitDir = trustedGitDir(dir);
+  const fetched = await gitIn(dir, gitDir, ["fetch", "origin", branch]);
+  if (fetched.status !== 0) return false;
+  const log = await gitIn(dir, gitDir, ["log", "-1", "--format=%B", "FETCH_HEAD"]);
+  return log.status === 0 && /(?:^|[\r\n])[ \t]*GUILD-DONE[ \t]*(?:[\r\n]|$)/.test(log.output);
+}
+
 /** The prompt a Cloud Worker starts with (Role, Playbook, the Issue to read, and on a later Attempt the Gate report). */
 function buildPrompt(roleText: string, playbookText: string, issue: string, repo: string, ticket: string, reportText?: string): string {
   const instructions = [
     `Read Issue #${issue} of ${repo} and do what it says.`,
     `Work on branch guild/${ticket} from main. Push after each working step. Push no other branch.`,
     "Start with the Seam test: once it fails for the right reason, commit and push it, within your first 10 minutes.",
+    "When finished, push a commit whose message has GUILD-DONE on its own line (e.g. git commit --allow-empty -m \"GUILD-DONE\").",
     "End with your FOUND section, then the line GUILD-DONE.",
   ].join("\n");
   const sections = [roleText.trim(), playbookText.trim(), instructions];
@@ -248,6 +259,8 @@ async function main(): Promise<number> {
   const checkMs = cloudCheckMs();
   const pollInterval = Number(process.env.GUILD_POLL_INTERVAL_MS) || 5000;
   const graceMs = cloudGraceMs();
+  const idleRaw = Number(process.env.GUILD_CLOUD_IDLE_DONE_MS);
+  const idleDoneMs = Number.isFinite(idleRaw) && idleRaw >= 0 ? idleRaw : 45_000;
 
   let headsAtStart = await remoteHeads(projectDir ?? "");
   let latestHeads = headsAtStart ?? new Map<string, string>();
@@ -308,17 +321,24 @@ async function main(): Promise<number> {
       void cancelThenStop(proc);
     }, limitMs);
 
+    let lastCheckedCommit: string | undefined;
+    let idlePromptSince: number | undefined;
+
+    function markFinished(commit: string): void {
+      finished = true;
+      finishedCommit = commit;
+      clearAllTimers();
+      graceTimer = setTimeout(() => {
+        stopPromise = proc.stop();
+      }, graceMs);
+    }
+
     async function pollBranch(): Promise<void> {
       if (finished || stopped || timedOut || checkpointStopped) return;
       const commit = (await remoteHeads(projectDir ?? ""))?.get(`guild/${ticket}`);
       if (stopped || timedOut || checkpointStopped) return;
       if (commit !== undefined) {
-        finished = true;
-        finishedCommit = commit;
-        clearAllTimers();
-        graceTimer = setTimeout(() => {
-          stopPromise = proc.stop();
-        }, graceMs);
+        markFinished(commit);
         return;
       }
       if (!finished && !stopped && !timedOut && !checkpointStopped) {
@@ -334,9 +354,17 @@ async function main(): Promise<number> {
       if (heads !== undefined) {
         headsAtStart ??= heads;
         latestHeads = heads;
-        progress = afterPoll(progress, heads.get(`guild/${ticket}`));
+        const commit = heads.get(`guild/${ticket}`);
+        progress = afterPoll(progress, commit);
         writeProgressRecord(records ?? "", progress);
         writeScreenRecord(records ?? "", screen.stripped());
+        if (commit !== undefined && commit !== lastCheckedCommit) {
+          lastCheckedCommit = commit;
+          if (await branchHasDoneCommit(projectDir ?? "", `guild/${ticket}`)) {
+            markFinished(commit);
+            return true;
+          }
+        }
       }
       return heads !== undefined;
     }
@@ -345,15 +373,25 @@ async function main(): Promise<number> {
       if (finished || stopped || timedOut || checkpointStopped || screen.hasDone()) return;
       if (!(await pollProgress())) return;
       if (finished || stopped || timedOut || checkpointStopped || screen.hasDone()) return;
-      shas.push(latestHeads.get(`guild/${ticket}`));
+      const branchCommit = latestHeads.get(`guild/${ticket}`);
+      shas.push(branchCommit);
       const stripped = screen.stripped();
       const since = stripped.slice(lastStrippedLength);
       const newOutput = since.length > 0;
       lastStrippedLength = stripped.length;
+      if (branchCommit !== undefined && waitingForInput(stripped) && !newOutput) {
+        idlePromptSince ??= Date.now();
+        if (Date.now() - idlePromptSince >= idleDoneMs) {
+          markFinished(branchCommit);
+          return;
+        }
+      } else {
+        idlePromptSince = undefined;
+      }
       const reason =
         (headsAtStart === undefined ? undefined : otherBranch(headsAtStart, latestHeads)) ??
         looping(commandLines(since)) ??
-        idle(newOutput, waitingForInput(stripped), lastNonEmptyLines(stripped)) ??
+        (branchCommit !== undefined ? undefined : idle(newOutput, waitingForInput(stripped), lastNonEmptyLines(stripped))) ??
         noProgress(shas);
       if (reason !== undefined) {
         checkpointStopped = true;

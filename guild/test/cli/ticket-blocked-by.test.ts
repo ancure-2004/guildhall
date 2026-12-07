@@ -149,7 +149,6 @@ test("refuses 2-node dependency cycle", async () => {
   const a = writeTicket(t.state, "herald", "H-01.md", [...WORKER_HEADER, "touches:", "  - src/a.ts"]);
   await runGuild(["ticket", "add", a], { env: t.env });
 
-  // Simulate H-01 edited to depend on H-02, then adding H-02 depending on H-01
   writeTicket(t.state, "herald", "H-01.md", [
     ...WORKER_HEADER,
     "blocked-by:",

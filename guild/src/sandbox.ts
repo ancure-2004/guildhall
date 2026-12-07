@@ -11,7 +11,7 @@
  * The Home is $GUILD_BOX_HOME when set (the tests' temp Home), else HOME_ROOT. The box's environment drops secrets
  * (boxEnv). The network stays on. The binary is $GUILD_BWRAP, else `bwrap` on PATH. This module writes nothing itself.
  */
-import { accessSync, constants, existsSync, realpathSync } from "node:fs";
+import { accessSync, constants, existsSync, realpathSync, statSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { HOME_ROOT } from "./home-root.ts";
 import { sandboxExecBinary, seatbeltCommand } from "./sandbox-seatbelt.ts";
@@ -55,23 +55,32 @@ export const HOME_DIRS = ["backlog", "cards", "state", "evidence", "projects"];
 /** The Home's private files the box hides with /dev/null when they exist. */
 export const HOME_FILES = ["ABOUT_ME.md", ".env", ".private-words"];
 
-/** Environment names that are secrets or agent sockets: the box never gets them (boxEnv). */
-const SECRET_NAME = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_KEY|PRIVATE_KEY|ACCESS_KEY|(^|_)(KEY|DSN)($|_)|DATABASE_URL|CONNECTION_STRING|(^|_)(PAT|COOKIE|SESSION)$|^npm_config_.*auth/i;
+/** Baseline environment keys allowed inside the sandbox (ADR 0015). */
+const BOX_ENV_ALLOW = new Set([
+  "PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TERM",
+  "NO_COLOR", "FORCE_COLOR", "CI", "TZ", "USER", "LOGNAME", "SHELL",
+  "XDG_CACHE_HOME", "PIP_CACHE_DIR", "UV_CACHE_DIR", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE",
+  "PYTHONPATH", "PYTHONDONTWRITEBYTECODE",
+  "SIGNAL_FIXTURE_DIR", "STALE_FIXTURE_DIR", "STRAY_FIXTURE_DIR",
+]);
 
-/** Environment name prefixes of cloud and forge credentials. */
-const SECRET_PREFIX = /^(AWS_|GH_|GITHUB_)/i;
+/** Safe environment key prefixes allowed inside the sandbox. */
+const BOX_ENV_PREFIX = /^(GUILD_|VERIFY_|FAKE_|FIXTURE_|STUB_)/;
 
-/** Names that match SECRET_NAME but are no secret: agy's switch that keeps its login in a file (day-4 ticket 17; the name says TOKEN, its value is a flag). */
-const SECRET_NAME_EXCEPT = new Set(["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"]);
+/** Secret substrings never allowed in npm_config_* variables. */
+const NPM_CONFIG_SECRET = /auth|token|secret|password/i;
 
-/** Environment names of agent and keyring sockets, and the GnuPG home. */
-const SECRET_EXACT = new Set(["SSH_AUTH_SOCK", "SSH_AGENT_PID", "GPG_AGENT_INFO", "GNUPGHOME"]);
+function boxEnvAllowed(key: string): boolean {
+  if (BOX_ENV_ALLOW.has(key) || BOX_ENV_PREFIX.test(key)) return true;
+  return /^npm_config_/i.test(key) && !NPM_CONFIG_SECRET.test(key);
+}
 
 /** Whether `file` is an executable file. */
 export function executable(file: string): boolean {
   try {
+    if (!statSync(file).isFile()) return false;
     accessSync(file, constants.X_OK);
-    return existsSync(file);
+    return true;
   } catch {
     return false;
   }
@@ -167,7 +176,7 @@ export function boxOptions(binds: Bind[], cwd: string, opts: BoxOptions = {}): s
 
 /** The environment a box gets: `env` without secrets, tokens, credential names, agent sockets and cloud or forge keys (ADR 0008). PATH, HOME, XDG_*, LANG and the GUILD_* badges stay. */
 export function boxEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(env).filter(([key]) => SECRET_NAME_EXCEPT.has(key) || !(SECRET_NAME.test(key) || SECRET_PREFIX.test(key) || SECRET_EXACT.has(key))));
+  return Object.fromEntries(Object.entries(env).filter(([key]) => boxEnvAllowed(key)));
 }
 
 /**
@@ -199,6 +208,11 @@ export function boxedCommand(argv: string[], binds: Bind[], cwd: string, env: No
   }
   const boxed = opts.home === undefined ? clean : { ...Object.fromEntries(Object.entries(clean).filter(([key]) => !key.startsWith("XDG_"))), HOME: opts.home, ...(opts.cache === undefined ? {} : { npm_config_cache: opts.npmCache ?? join(opts.cache, "npm"), PIP_CACHE_DIR: join(opts.cache, "pip"), ...(opts.npmCacheReadOnly === true ? { npm_config_prefer_offline: "true", npm_config_logs_dir: join(opts.home, ".npm-logs") } : {}) }) };
   if (boxPlatform() === "darwin") {
+    for (const b of binds) {
+      if (b.target !== undefined && b.target !== b.source) {
+        throw new Error(`Darwin sandbox-exec does not support bind.target differing from bind.source (${b.source} -> ${b.target})`);
+      }
+    }
     const realHome = process.env.HOME ?? "";
     const tmpdir = opts.home !== undefined ? join(opts.home, "tmp") : (boxed.TMPDIR ?? "/tmp");
     const readableRoots = [

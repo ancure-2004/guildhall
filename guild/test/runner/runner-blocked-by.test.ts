@@ -40,7 +40,9 @@ test("guild run skips Waiting Ticket, logs waiting on, guild today shows it, gui
   await queue(t, "H-01");
   await queueBlocked(t, "H-02", ["H-01"]);
   await queue(t, "H-03");
-  workerChanges(t, passingChange);
+  workerChanges(t, passingChange, "H-01");
+  workerChanges(t, passingChange, "H-02");
+  workerChanges(t, passingChange, "H-03");
 
   const first = await runner(t);
   assert.equal(first.code, 0, first.stderr);

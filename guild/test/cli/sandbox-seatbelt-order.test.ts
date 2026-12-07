@@ -68,14 +68,21 @@ test("SBPL emits sensitive deny rules after all allow rules and resolves symlink
   assert.equal(r.code, 0, `stderr: ${r.stderr}\nstdout: ${r.stdout}`);
   const logged = readFileSync(seatbeltLog, "utf8");
 
-  const denyIdx = logged.indexOf("(deny file-read* file-write*");
-  const lastAllowReadIdx = logged.lastIndexOf("(allow file-read*");
-  const lastAllowWriteIdx = logged.lastIndexOf("(allow file-write*");
-  const lastAllowIdx = Math.max(lastAllowReadIdx, lastAllowWriteIdx);
+  const invocations = logged
+    .split(/\n---\n/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+  assert.ok(invocations.length > 0, "expected at least one sandbox-exec invocation");
+  for (const inv of invocations) {
+    const denyIdx = inv.indexOf("(deny file-read* file-write*");
+    const lastAllowReadIdx = inv.lastIndexOf("(allow file-read*");
+    const lastAllowWriteIdx = inv.lastIndexOf("(allow file-write*");
+    const lastAllowIdx = Math.max(lastAllowReadIdx, lastAllowWriteIdx);
 
-  assert.ok(denyIdx !== -1, "expected (deny file-read* file-write* in profile");
-  assert.ok(lastAllowIdx !== -1, "expected (allow file-read*/file-write* in profile");
-  assert.ok(denyIdx > lastAllowIdx, "sensitive (deny ...) rules must appear after all (allow ...) rules");
+    assert.ok(denyIdx !== -1, "expected (deny file-read* file-write* in profile");
+    assert.ok(lastAllowIdx !== -1, "expected (allow file-read*/file-write* in profile");
+    assert.ok(denyIdx > lastAllowIdx, "sensitive (deny ...) rules must appear after all (allow ...) rules");
+  }
 
   const canonicalBoxHome = realpathSync(realBoxHome);
   const canonicalUserHome = realpathSync(realUserHome);

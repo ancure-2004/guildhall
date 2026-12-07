@@ -5,7 +5,7 @@
  * Writes nothing to disk itself.
  */
 import { existsSync, realpathSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 import { executable, HOME_DIRS, HOME_FILES } from "./sandbox.ts";
 
 /** The `mktemp` shim for a Box's bin dir: Apple's mktemp ignores TMPDIR and picks the host's per-user temp dir, which the profile denies. */
@@ -165,12 +165,16 @@ export type SeatbeltProfile = {
   params: readonly (readonly [string, string])[];
 };
 
-/** Resolves symlinks for Seatbelt `-D` params (`/tmp` -> `/private/tmp`), falling back to `p` if missing. */
+/** Resolves symlinks for Seatbelt `-D` params (`/tmp` -> `/private/tmp`), falling back to parent `realpathSync` if missing. */
 function resolveReal(p: string): string {
   try {
     return realpathSync(p);
   } catch {
-    return p;
+    try {
+      return join(realpathSync(dirname(p)), basename(p));
+    } catch {
+      return p;
+    }
   }
 }
 
@@ -203,11 +207,11 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): SeatbeltProfi
     denySubpaths.push(params.ref("DENY_PRIV", resolveReal(join(input.homeRoot, dir))));
   }
   for (const file of HOME_FILES) {
-    denyLiterals.push(params.ref("DENY_PRIV_FILE", join(input.homeRoot, file)));
+    denyLiterals.push(params.ref("DENY_PRIV_FILE", resolveReal(join(input.homeRoot, file))));
   }
   if (input.realHome !== "") {
     for (const dir of ENGINE_HOME_DIRS) {
-      denySubpaths.push(params.ref("DENY_ENGINE", join(input.realHome, dir)));
+      denySubpaths.push(params.ref("DENY_ENGINE", resolveReal(join(input.realHome, dir))));
     }
   }
   for (const sock of ENGINE_SOCKETS) {
@@ -221,9 +225,9 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): SeatbeltProfi
 
   const profile = [
     SBPL_BASE,
-    `(deny file-read* file-write*\n${denyFilters})`,
     ...allowSubpaths("file-read* file-map-executable", readRefs),
     ...allowSubpaths("file-read* file-write* file-map-executable", writeRefs),
+    `(deny file-read* file-write*\n${denyFilters})`,
     "",
   ].join("\n");
 

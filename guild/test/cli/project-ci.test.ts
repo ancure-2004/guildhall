@@ -29,7 +29,8 @@ test("guild project ci writes .github/workflows/ci.yml with safety defaults and 
   const content = readFileSync(ciPath, "utf8");
   assert.match(content, /permissions:\s*\n\s*contents:\s*read/);
   assert.match(content, /cancel-in-progress:\s*true/);
-  assert.match(content, /github\.event_name\s*!=\s*'pull_request'/);
+  assert.match(content, /push:\s*\n\s*branches:\s*\[main\]/);
+  assert.doesNotMatch(content, /github\.event_name/);
   assert.match(content, /\.\/setup/);
   assert.match(content, /\.\/verify/);
 });

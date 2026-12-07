@@ -20,9 +20,6 @@ const CHECK_MS = 100;
 /** Every child started in its own group that has not ended yet. */
 const running = new Set<ChildProcess>();
 
-/** PIDs of tracked children that have already exited (prevents 7s zombie stall in stopGroup). */
-const exited = new Set<number>();
-
 /** Set once `guild run` is interrupted: no group starts after it. */
 let stopping = false;
 
@@ -35,7 +32,6 @@ export function trackGroup(child: ChildProcess): void {
   }
   running.add(child);
   const markExited = (): void => {
-    if (child.pid !== undefined) exited.add(child.pid);
     running.delete(child);
   };
   child.once("exit", markExited);
@@ -45,14 +41,12 @@ export function trackGroup(child: ChildProcess): void {
 /** Stop tracking a child whose group has ended. */
 export function untrackGroup(child: ChildProcess): void {
   running.delete(child);
-  if (child.pid !== undefined) exited.delete(child.pid);
 }
 
 /** Reset process-group tracking state (for test isolation). */
 export function resetProcessGroups(): void {
   stopping = false;
   running.clear();
-  exited.clear();
 }
 
 /** The reason a Ticket is Blocked with when the Runner stopped while it was in flight (an interrupt, or a Runner that died). */
@@ -89,13 +83,12 @@ function groupAlive(pid: number): boolean {
  */
 export async function stopGroup(pid: number): Promise<void> {
   signalGroup(pid, "SIGTERM");
-  if (exited.has(pid)) return;
   const deadline = Date.now() + KILL_AFTER_MS;
-  while (!exited.has(pid) && groupAlive(pid)) {
+  while (groupAlive(pid)) {
     if (Date.now() >= deadline) {
       signalGroup(pid, "SIGKILL");
       const reaped = Date.now() + KILL_WAIT_MS;
-      while (!exited.has(pid) && groupAlive(pid) && Date.now() < reaped) await new Promise((done) => setTimeout(done, CHECK_MS));
+      while (groupAlive(pid) && Date.now() < reaped) await new Promise((done) => setTimeout(done, CHECK_MS));
       return;
     }
     await new Promise((done) => setTimeout(done, CHECK_MS));

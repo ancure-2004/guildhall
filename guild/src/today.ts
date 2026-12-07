@@ -9,6 +9,7 @@ import { landedPass } from "./landed.ts";
 import { cleanEvidence } from "./landed-evidence.ts";
 import { runnerLine, verifierLines } from "./runner/status.ts";
 import { readTicket, type TicketHeader } from "./ticket.ts";
+import { doneTicketIds, formatWaiting, waitingOn } from "./waiting.ts";
 
 /** Format one item's line and any reason or landed note lines. */
 function formatItem(it: Item, indent: string, extraTag: string, landedNotes: Map<string, string>): string[] {
@@ -27,7 +28,9 @@ async function today(): Promise<number> {
   /** Active = everything not done: in flight, queued, blocked and held. */
   const all = listItems();
   const landed = await landedPass(all);
-  const items = (landed.changed ? listItems() : all).filter((it) => it.state !== "done");
+  const latest = landed.changed ? listItems() : all;
+  const doneIds = doneTicketIds(latest);
+  const items = latest.filter((it) => it.state !== "done");
   const order = ["in_flight", "queued", "blocked", "ready", "held"];
   const lines = [runnerLine(), ...verifierLines(), copiesLine(), ...landed.lines, ...cleanEvidence(), ""];
   if (items.length === 0) {
@@ -63,9 +66,15 @@ async function today(): Promise<number> {
       const topLevel = group.filter((it) => !activeChildIds.has(it.id));
       topLevel.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
 
+      const waitingTag = (it: Item) => {
+        if (it.state !== "queued") return "";
+        const text = formatWaiting(waitingOn(it, doneIds), latest);
+        return text === "" ? "" : ` (${text})`;
+      };
+
       for (const it of topLevel) {
         const parentId = headers.get(it.id)?.parent;
-        const extraTag = parentId !== undefined ? ` (parent ${parentId})` : "";
+        const extraTag = `${parentId !== undefined ? ` (parent ${parentId})` : ""}${waitingTag(it)}`;
         lines.push(...formatItem(it, "  ", extraTag, landed.notes));
 
         const children = childrenByParent.get(it.id);
@@ -82,7 +91,7 @@ async function today(): Promise<number> {
           }
           const notInList = children.filter((c) => remaining.has(c.id));
           for (const child of [...inList, ...notInList]) {
-            lines.push(...formatItem(child, "    ", "", landed.notes));
+            lines.push(...formatItem(child, "    ", waitingTag(child), landed.notes));
           }
         }
       }

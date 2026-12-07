@@ -12,6 +12,7 @@ import { liveRunner } from "./runner/state.ts";
 import { verifierQueue } from "./runner/status.ts";
 import { stateDir } from "./state.ts";
 import { readTicket } from "./ticket.ts";
+import { doneTicketIds, formatWaiting, waitingOn } from "./waiting.ts";
 import { readTurns } from "./turn-budget.ts";
 
 /** A Ticket a Worker is working on now. `role` is "?" when its Ticket file cannot be read. */
@@ -208,11 +209,15 @@ export function gatherBoard(): BoardData {
     const meta = ticketMeta(it);
     return { id, stage, title: it?.title ?? id, ...meta, attempt: 1, attempts, turns: 0, turnStop: stopFor(turns.stop, 0), ...extra };
   };
+  const doneIds = doneTicketIds(items);
   const tickets: BoardTicket[] = [
     ...running.map((r) => toCard(ticketItems.find((it) => it.id === r.id), r.id, inferRunningStage(r.id, queueIds), { ...r })),
     ...blocked.map((b) => toCard(ticketItems.find((it) => it.id === b.id), b.id, "blocked", { reason: b.reason })),
     ...ready.map((r) => toCard(ticketItems.find((it) => it.id === r.id), r.id, "ready", { pr: r.pr })),
-    ...ticketItems.filter((it) => it.state === "queued" && !runningIds.has(it.id)).map((it) => toCard(it, it.id, "queued", {})),
+    ...ticketItems.filter((it) => it.state === "queued" && !runningIds.has(it.id)).map((it) => {
+      const wait = formatWaiting(waitingOn(it, doneIds), items);
+      return toCard(it, it.id, "queued", wait ? { reason: wait } : {});
+    }),
   ];
   const outcomes: OutcomeEntry[] = allOutcomes.slice(-4).map((o) => ({
     at: typeof o.at === "string" ? o.at : "",

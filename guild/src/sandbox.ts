@@ -60,10 +60,12 @@ const BOX_ENV_ALLOW = new Set([
   "PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TERM",
   "NO_COLOR", "FORCE_COLOR", "CI", "TZ", "USER", "LOGNAME", "SHELL",
   "XDG_CACHE_HOME", "PIP_CACHE_DIR", "UV_CACHE_DIR", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE",
+  "PYTHONPATH", "PYTHONDONTWRITEBYTECODE",
+  "SIGNAL_FIXTURE_DIR", "STALE_FIXTURE_DIR", "STRAY_FIXTURE_DIR",
 ]);
 
 /** Safe environment key prefixes allowed inside the sandbox. */
-const BOX_ENV_PREFIX = /^(GUILD_|VERIFY_|FAKE_)/;
+const BOX_ENV_PREFIX = /^(GUILD_|VERIFY_|FAKE_|FIXTURE_|STUB_)/;
 
 /** Secret substrings never allowed in npm_config_* variables. */
 const NPM_CONFIG_SECRET = /auth|token|secret|password/i;

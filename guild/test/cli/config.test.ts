@@ -20,6 +20,7 @@ test("no settings file means the defaults: 2 Workers, 3 Attempts, turns 40 and 8
     turns: { warn: 40, stop: 80 },
     reviewer: { adapter: "agy", model: "gemini-4-hydrogen-medium", fastModel: "gemini-4-hydrogen-low" },
     cloud: { workers: 2, minutes: 30 },
+    watch: { intervalSeconds: 60, maxCiFixes: 2 },
   });
 });
 
@@ -33,6 +34,7 @@ test("the Home's own guild.config.json holds the pilot's numbers", async () => {
     turns: { warn: 40, stop: 80 },
     reviewer: { adapter: "agy", model: "gemini-4-hydrogen-medium", fastModel: "gemini-4-hydrogen-low" },
     cloud: { workers: 2, minutes: 30 },
+    watch: { intervalSeconds: 60, maxCiFixes: 2 },
   });
 });
 
@@ -46,6 +48,7 @@ test("a key left out takes its default; the others are kept", async () => {
     turns: { warn: 40, stop: 60 },
     reviewer: { adapter: "agy", model: "gemini-4-hydrogen-medium", fastModel: "gemini-4-hydrogen-low" },
     cloud: { workers: 2, minutes: 30 },
+    watch: { intervalSeconds: 60, maxCiFixes: 2 },
   });
 });
 

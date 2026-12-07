@@ -23,6 +23,7 @@ import { readOutcomes } from "../outcomes-read.ts";
 import { interrupted, STOPPED_REASON, stopAllGroups } from "../process-group.ts";
 import { readTicket } from "../ticket.ts";
 import { holdTicket, inFlightTickets, queuedTickets } from "../tickets.ts";
+import { doneTicketIds, waitingOn } from "../waiting.ts";
 import { newTicketsHalt, startAlarm } from "./alarm.ts";
 import { cloudAdapter } from "./cloud.ts";
 import { blocked, endedHold, outcomeCounts, recordEnd, type Seen } from "./lifecycle.ts";
@@ -114,9 +115,17 @@ async function runQueued(args: string[]): Promise<number> {
     ? override
     : resolveAdapterScript(`${adapterName}/worker`, import.meta.filename);
   const only = args[0];
-  if (only !== undefined && !queuedTickets().some((it) => it.id === only)) {
-    console.error(`guild run: ${only} is not a queued Ticket (see guild today)`);
-    return 1;
+  if (only !== undefined) {
+    const target = queuedTickets().find((it) => it.id === only);
+    if (target === undefined) {
+      console.error(`guild run: ${only} is not a queued Ticket (see guild today)`);
+      return 1;
+    }
+    const blockers = waitingOn(target, doneTicketIds(listItems()));
+    if (blockers.length > 0) {
+      console.error(`guild run: ${only} is waiting on ${blockers.join(", ")}`);
+      return 1;
+    }
   }
   const live: RunnerLive = { pid: process.pid, startedAt: new Date().toISOString(), inFlight: [], waiting: [] };
   const held = claimRunner(live);

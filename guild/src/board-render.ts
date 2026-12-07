@@ -78,7 +78,8 @@ function renderSide(d: BoardData, o: FrameOptions): string[] {
     const maxQ = 3;
     for (const t of queued.slice(0, maxQ)) {
       const title = t.title && t.title !== t.id ? `  ${t.title}` : "";
-      body.push(line(`${marker(t.id)} ○ ${t.id}${title}`));
+      const wait = t.reason ? ` (${t.reason})` : "";
+      body.push(line(`${marker(t.id)} ○ ${t.id}${wait}${title}`));
     }
     if (queued.length > maxQ) body.push(line(`  … +${queued.length - maxQ} more`, "dim"));
   }

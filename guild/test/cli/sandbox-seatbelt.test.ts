@@ -4,7 +4,7 @@
  * and verifies `GUILD_BOX_PLATFORM=linux` still invokes `GUILD_BWRAP`.
  */
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runGuild, runSync, tempDir, test } from "../harness.ts";
 
@@ -69,8 +69,8 @@ test("GUILD_BOX_PLATFORM=darwin dispatches to GUILD_SANDBOX_EXEC with -p, -D par
   assert.match(logged, /\(subpath \(param "DENY_PRIV_\d+"\)\)/);
   assert.match(logged, /^-D$/m);
   assert.match(logged, /DENY_HOME_\d+=\/.+guild-home-/);
-  assert.match(logged, new RegExp(`DENY_PRIV_\\d+=${join(boxHome, "backlog").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
-  assert.ok(logged.indexOf("(deny file-read* file-write*") < logged.indexOf("(allow file-read* file-map-executable"), "deny rules must precede allow rules");
+  assert.match(logged, new RegExp(`DENY_PRIV_\\d+=${join(realpathSync(boxHome), "backlog").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+  assert.ok(logged.indexOf("(deny file-read* file-write*") > logged.indexOf("(allow file-read* file-map-executable"), "deny rules must follow allow rules");
   assert.doesNotMatch(logged, /\(deny file-read\* file-write\* network-outbound/);
   assert.match(logged, /\/bin\/sh\n-c\ncd "\$1" && shift && exec "\$@"/);
 });

@@ -15,6 +15,7 @@ import { readTicket } from "../ticket.ts";
 import { queuedTickets } from "../tickets.ts";
 import { doneTicketIds, waitingOn } from "../waiting.ts";
 import { newTicketsHalt } from "./alarm.ts";
+import { type CiFailure } from "./ci-watch.ts";
 import { runTicket, type RunOptions } from "./ticket.ts";
 
 /** What a Ticket will change: its Project and the files it lists, and where its Worker runs (C4.3: local and cloud slots are counted apart). */
@@ -42,9 +43,9 @@ export function blocker(next: Footprint | undefined, flying: Map<string, Footpri
 }
 
 /** One Ticket's run, whose own errors are printed and never reach the loop. */
-async function runOne(item: Item, options: RunOptions): Promise<void> {
+async function runOne(item: Item, options: RunOptions, ciFix?: CiFailure): Promise<void> {
   try {
-    await runTicket(item, options);
+    await runTicket(item, options, ciFix);
   } catch (err) {
     console.error(`${item.id}: could not finish: ${errorMessage(err)}`);
   }
@@ -79,26 +80,47 @@ export type Slots = { local: number; cloud: number };
 /** Where a queued Ticket's Worker runs: its header's `where`, local when the header cannot be read (runTicket Blocks that one). */
 const whereOf = (footprint: Footprint | undefined): "local" | "cloud" => footprint?.where ?? "local";
 
-/** Run the queued Tickets, up to the slots of each kind at once, until none is left to start and none is in flight. */
-export async function runPool(options: RunOptions, slots: Slots, only: string | undefined): Promise<void> {
+/** Run the queued Tickets (and any CI-fix cycles), up to the slots of each kind at once, until none is left to start and none is in flight. */
+export async function runPool(options: RunOptions, slots: Slots, only: string | undefined, ciFailures: CiFailure[] = []): Promise<void> {
   const tried = new Set<string>();
+  const triedCi = new Set<string>();
   const running = new Map<string, Promise<void>>();
   const flying = new Map<string, Footprint | undefined>();
   const said = new Set<string>();
   const used = (kind: "local" | "cloud") => [...flying.values()].filter((f) => whereOf(f) === kind).length;
   const free = (kind: "local" | "cloud") => used(kind) < slots[kind];
   for (;;) {
-    const doneIds = doneTicketIds(listItems());
+    const items = listItems();
+    const doneIds = doneTicketIds(items);
     while ((free("local") || free("cloud")) && !interrupted() && newTicketsHalt(options.alarm) === undefined) {
       const next = queuedTickets().find((it) => !tried.has(it.id) && (only === undefined || it.id === only) && free(whereOf(footprintOf(it))) && !waitsOnBlockers(it, doneIds, said) && !waits(it, flying, said));
-      if (!next) break;
-      tried.add(next.id);
-      flying.set(next.id, footprintOf(next));
+      if (next) {
+        tried.add(next.id);
+        flying.set(next.id, footprintOf(next));
+        running.set(
+          next.id,
+          runOne(next, options).finally(() => {
+            running.delete(next.id);
+            flying.delete(next.id);
+          }),
+        );
+        continue;
+      }
+      const nextCi = ciFailures.find((f) => {
+        if (triedCi.has(f.ticket) || (only !== undefined && f.ticket !== only)) return false;
+        const item = items.find((it) => it.id === f.ticket && it.state === "ready");
+        if (!item) return false;
+        return free(whereOf(footprintOf(item))) && !waits(item, flying, said);
+      });
+      if (!nextCi) break;
+      const ciItem = items.find((it) => it.id === nextCi.ticket && it.state === "ready")!;
+      triedCi.add(nextCi.ticket);
+      flying.set(ciItem.id, footprintOf(ciItem));
       running.set(
-        next.id,
-        runOne(next, options).finally(() => {
-          running.delete(next.id);
-          flying.delete(next.id);
+        ciItem.id,
+        runOne(ciItem, options, nextCi).finally(() => {
+          running.delete(ciItem.id);
+          flying.delete(ciItem.id);
         }),
       );
     }

@@ -374,3 +374,43 @@ export function moveInstallFolder(src: string, dst: string): void {
 export function claimFileExclusive(file: string, text: string): boolean {
   return claimFile(file, text);
 }
+
+/** Per-PR CI watch state persisted in `$GUILD_STATE/ci-watch.json`. */
+export type CiWatchEntry = {
+  notifiedGreenSha?: string;
+  lastHandledFailSha?: string;
+  fixCount: number;
+};
+
+export type CiWatchState = Record<string, CiWatchEntry>;
+
+const ciWatchFile = () => join(stateDir(), "ci-watch.json");
+
+/** Read `$GUILD_STATE/ci-watch.json`, returning `{}` when missing or unparseable. */
+export function readCiWatch(): CiWatchState {
+  const text = readText(ciWatchFile());
+  if (text === undefined) return {};
+  try {
+    const parsed = asObject(JSON.parse(text) as unknown);
+    if (!parsed) return {};
+    const out: CiWatchState = {};
+    for (const [url, raw] of Object.entries(parsed)) {
+      const obj = asObject(raw);
+      if (!obj) continue;
+      const fixCount = typeof obj.fixCount === "number" ? obj.fixCount : 0;
+      const entry: CiWatchEntry = { fixCount };
+      if (typeof obj.notifiedGreenSha === "string") entry.notifiedGreenSha = obj.notifiedGreenSha;
+      if (typeof obj.lastHandledFailSha === "string") entry.lastHandledFailSha = obj.lastHandledFailSha;
+      out[url] = entry;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** Atomically write `$GUILD_STATE/ci-watch.json`. */
+export function writeCiWatch(state: CiWatchState): void {
+  replaceFile(ciWatchFile(), JSON.stringify(state, null, 2) + "\n");
+}
+

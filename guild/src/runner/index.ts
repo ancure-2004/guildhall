@@ -12,6 +12,7 @@
  * (process-group.ts) and starts nothing new.
  */
 import { resolve } from "node:path";
+import { pollCiWatch } from "./ci-watch.ts";
 import { listItems } from "../backlog.ts";
 import type { Command } from "../cli.ts";
 import { ADAPTER_NAMES, readConfig } from "../config.ts";
@@ -116,6 +117,8 @@ async function runClaimed(live: RunnerLive, options: { adapter: string; attempts
       delete live.watching;
       writeRunnerLive(live);
       for (const line of (await landedPass(listItems())).lines) console.log(line);
+      const cfg = readConfig();
+      pollCiWatch(typeof cfg === "string" ? 2 : cfg.watch.maxCiFixes);
       if (queuedTickets().length > 0) {
         await runPool({ adapter: options.adapter, cloudAdapter: cloudAdapter(), cloudMinutes: options.cloudMinutes, attempts: options.attempts, reviewerModel: options.reviewerModel, reviewerFastModel: options.reviewerFastModel, live, tally, alarm }, { local: options.workers, cloud: options.cloudWorkers }, only);
         const halt = newTicketsHalt(alarm);

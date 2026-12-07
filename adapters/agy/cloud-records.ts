@@ -61,8 +61,37 @@ export function readConversationId(records: string): string | undefined {
   }
 }
 
-/** Find the newest conversation ID in `<cloudGemini>/antigravity-cli/conversations/*.db` and save it for Attempt 2+. */
+/** Read the newest `conversationId` from `<cloudGemini>/antigravity-cli/history.jsonl`, or undefined. */
+function conversationIdFromHistory(cloudGemini: string): string | undefined {
+  const historyPath = join(cloudGemini, "antigravity-cli", "history.jsonl");
+  if (!existsSync(historyPath)) return undefined;
+  try {
+    const lines = readFileSync(historyPath, "utf8").split("\n");
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const line = lines[i].trim();
+      if (!line) continue;
+      try {
+        const entry = JSON.parse(line) as { conversationId?: unknown };
+        if (typeof entry.conversationId === "string" && entry.conversationId.trim() !== "") {
+          return entry.conversationId.trim();
+        }
+      } catch {
+        continue;
+      }
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+/** Find the newest conversation ID in `history.jsonl` or `<cloudGemini>/antigravity-cli/conversations/*.db` and save it for Attempt 2+. */
 export function saveConversationId(records: string, cloudGemini: string): void {
+  const fromHistory = conversationIdFromHistory(cloudGemini);
+  if (fromHistory !== undefined) {
+    writeFileSync(join(dirname(records), "cloud-conversation.txt"), `${fromHistory}\n`);
+    return;
+  }
   const convDir = join(cloudGemini, "antigravity-cli", "conversations");
   if (!existsSync(convDir)) return;
   try {

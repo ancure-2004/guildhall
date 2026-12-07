@@ -3,7 +3,7 @@
  * and commits, without changing anything the Project tracks. Shared by every
  * Adapter that writes per-Worker files.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { gitSync } from "../guild/src/git-safe.ts";
 import type { InstallLog } from "./install-log.ts";
@@ -29,25 +29,30 @@ export function checkoutRoot(dir: string, trusted?: string): string {
 
 /**
  * Hide `rel` (relative to the checkout root `dir`) from git:
- * - untracked: a `/<rel>` line in the checkout's `info/exclude` (the checkout's own
- *   git folder when `trusted` names it, as for a Ticket's copy; else where
- *   `git rev-parse --git-path info/exclude` resolves).
- * - tracked by the Project: `skip-worktree` in this checkout's own index, so
- *   guild's additions never show as a change or get staged, and the Project's
- *   other checkouts are untouched.
+ * - untracked (or a directory that may contain untracked files): a `/<rel>` line
+ *   in the checkout's `info/exclude` (the checkout's own git folder when `trusted`
+ *   names it, as for a Ticket's copy; else where `git rev-parse --git-path info/exclude`
+ *   resolves).
+ * - tracked by the Project: `skip-worktree` in this checkout's own index for each
+ *   tracked file under `rel`, so guild's additions never show as a change or get
+ *   staged, and the Project's other checkouts are untouched.
  */
 export function hideFromGit(dir: string, rel: string, log: InstallLog, trusted?: string): void {
   const tracked = git(dir, ["ls-files", "-v", "--", rel], trusted).trim();
   if (tracked) {
-    if (tracked.startsWith("S ")) return;
-    git(dir, ["update-index", "--skip-worktree", "--", rel], trusted);
-    log.note("hid", `${join(dir, rel)} (git skip-worktree)`);
-    return;
+    for (const entry of tracked.split(/\r?\n/)) {
+      if (!entry || entry.startsWith("S ")) continue;
+      const filePath = entry.slice(2);
+      git(dir, ["update-index", "--skip-worktree", "--", filePath], trusted);
+      log.note("hid", `${join(dir, filePath)} (git skip-worktree)`);
+    }
+    const target = join(dir, rel);
+    if (!existsSync(target) || !statSync(target).isDirectory()) return;
   }
   const exclude = trusted === undefined ? resolve(dir, git(dir, ["rev-parse", "--git-path", "info/exclude"]).trim()) : join(trusted, "info", "exclude");
   const before = existsSync(exclude) ? readFileSync(exclude, "utf8") : "";
   const line = `/${rel}`;
-  if (before.split("\n").includes(line)) return;
+  if (before.split(/\r?\n/).map((l) => l.trim()).includes(line)) return;
   const sep = before === "" || before.endsWith("\n") ? "" : "\n";
   log.writeFile(exclude, `${before}${sep}${line}\n`);
 }

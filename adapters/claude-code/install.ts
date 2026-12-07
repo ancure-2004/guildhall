@@ -3,14 +3,61 @@
  * - `installClaudeCode`: links Home skills into `~/.claude/skills/` via `adapters/claude-code/skills.ts` (never writes `~/.claude/agents/`).
  * - `writeClaudeCodeHomeHooks` / `writeClaudeCodeWorkerHooks`: writes git-hidden `.claude/settings.local.json`.
  */
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { InstallContext, WorkerHooksContext } from "../agy/install.ts";
 import { InstallLog } from "../install-log.ts";
 import { linkClaudeCodeSkills } from "./skills.ts";
 
-function writeSettings(dir: string, hooks: Record<string, unknown>, log: InstallLog): void {
+type HookEntry = Record<string, unknown>;
+type HooksMap = Record<string, HookEntry[]>;
+
+function readExistingSettings(file: string): Record<string, unknown> {
+  if (!existsSync(file)) return {};
+  const raw = readFileSync(file, "utf8");
+  if (raw.trim() === "") return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    throw new Error(`Invalid JSON in ${file}: ${msg}`, { cause: err });
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error(`Invalid settings in ${file}: expected a JSON object`);
+  }
+  return parsed as Record<string, unknown>;
+}
+
+function mergeHooks(existingHooks: unknown, guildHooks: HooksMap): HooksMap {
+  const base: Record<string, unknown> =
+    existingHooks !== null && typeof existingHooks === "object" && !Array.isArray(existingHooks)
+      ? { ...(existingHooks as Record<string, unknown>) }
+      : {};
+  for (const [event, entries] of Object.entries(guildHooks)) {
+    const prev = Array.isArray(base[event]) ? [...(base[event] as HookEntry[])] : [];
+    const seen = new Set(prev.map((e) => JSON.stringify(e)));
+    for (const entry of entries) {
+      const key = JSON.stringify(entry);
+      if (!seen.has(key)) {
+        prev.push(entry);
+        seen.add(key);
+      }
+    }
+    base[event] = prev;
+  }
+  return base as HooksMap;
+}
+
+function writeSettings(dir: string, hooks: HooksMap, log: InstallLog): void {
   const file = join(dir, ".claude", "settings.local.json");
-  log.writeFile(file, JSON.stringify({ hooks }, null, 2) + "\n");
+  const data = readExistingSettings(file);
+  const next: Record<string, unknown> = {
+    ...data,
+    hooks: mergeHooks(data.hooks, hooks),
+  };
+  const content = JSON.stringify(next, null, 2) + "\n";
+  log.writeFile(file, content);
 }
 
 /** Install Home skills into `~/.claude/skills/` (no `~/.claude/agents/`). */

@@ -102,9 +102,15 @@ async function redOnBase(input: SeamInput): Promise<SeamStep> {
   try {
     const notMade = await makeBaseCheckout(input, checkout);
     if (notMade !== undefined) return { status: "blocked", reason: `the base checkout for red-on-base could not be made: ${notMade}` };
+    const store = installStoreBinds(input.project, checkout);
+    const baseBinds = [...input.binds, { source: checkout }, ...(store?.binds ?? [])];
     for (const command of input.seamTests) {
-      if ((await runCommand(command, checkout, [...input.binds, { source: checkout }], input.homes)).status === 0) {
+      const e = await runCommand(command, checkout, baseBinds, input.homes, store?.env);
+      if (e.status === 0) {
         return { status: "failed", step: RED_STEP, reason: `\`${command}\` passes on the old code, so it doesn't catch the problem; fix the test` };
+      }
+      if (e.status === null || e.status === 2 || e.status === 5 || e.status >= 126) {
+        return { status: "blocked", reason: `red-on-base could not certify \`${command}\` on the base checkout: ${howItEnded(e)}` };
       }
     }
     return { status: "passed" };

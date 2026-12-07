@@ -83,16 +83,37 @@ const REPORT_CHARS = 8 * 1024;
 /** How often a waiting Ticket looks at the Verifier queue lock again. */
 const QUEUE_POLL_MS = 200;
 
+/** Default Verifier queue timeout (30 minutes), overridable via GUILD_QUEUE_TIMEOUT_MS. */
+const DEFAULT_QUEUE_TIMEOUT_MS = 30 * 60 * 1000;
+
+function queueTimeoutMs(): number {
+  const raw = process.env.GUILD_QUEUE_TIMEOUT_MS;
+  if (raw !== undefined && /^\d+$/.test(raw)) {
+    const parsed = Number(raw);
+    if (parsed > 0) return parsed;
+  }
+  return DEFAULT_QUEUE_TIMEOUT_MS;
+}
+
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 /**
  * Wait for the Verifier queue for `ticket`, then resolve with the release function the Gate calls when its
- * Project-code steps are over. While the Ticket waits it is in `live.waiting`.
+ * Project-code steps are over, or a blocked GateResult if `queueTimeoutMs()` is exceeded. While the Ticket waits it is in `live.waiting`.
  */
-async function enterVerifierQueue(ticket: string, live: RunnerLive): Promise<() => void> {
+async function enterVerifierQueue(ticket: string, live: RunnerLive): Promise<(() => void) | GateResult> {
   const lock: VerifierLock = { pid: process.pid, ticket, since: new Date().toISOString() };
+  const timeoutMs = queueTimeoutMs();
+  const startedAt = Date.now();
   let waiting = false;
   while (!createVerifierLock(lock)) {
+    if (Date.now() - startedAt >= timeoutMs) {
+      if (waiting) {
+        live.waiting = live.waiting.filter((t) => t !== ticket);
+        writeRunnerLive(live);
+      }
+      return { kind: "blocked", reason: `Verifier queue timeout after ${timeoutMs}ms waiting for lock` };
+    }
     if (!waiting) {
       waiting = true;
       live.waiting.push(ticket);
@@ -146,7 +167,9 @@ export async function runGate(input: GateInput, exits: number[], say: (line: str
   const switched = findSwitchedOffChecks(changes, input.role);
   if (switched !== undefined) return { kind: "failed", failure: { step: SWITCHED_OFF_STEP, reason: switched } };
 
-  const release = await enterVerifierQueue(input.ticket, live);
+  const entered = await enterVerifierQueue(input.ticket, live);
+  if (typeof entered !== "function") return entered;
+  const release = entered;
   try {
     const blocked = await reinstallOrBlock(input, say);
     if (blocked !== undefined) return blocked;
@@ -185,7 +208,7 @@ function unchangedSince(input: GateInput, before: CopyChanges): GateResult {
   if (after === undefined) return { kind: "blocked", reason: `the Gate could not list what the Worker changed in ${input.copy} after its last step; nothing passes` };
   const moved = changesBetween(before, after);
   if (moved.length === 0) return { kind: "passed", changes: before };
-  return { kind: "failed", failure: { step: TAMPER_STEP, reason: `a Gate step changed the Ticket's files: ${moved.slice(0, 10).join(", ")}${moved.length > 10 ? `, and ${moved.length - 10} more` : ""}` } };
+  return { kind: "blocked", reason: `a Gate step changed the Ticket's files: ${moved.slice(0, 10).join(", ")}${moved.length > 10 ? `, and ${moved.length - 10} more` : ""}` };
 }
 
 /** Why the Seam steps cannot be trusted: they changed a file the Ticket's copy tracks or adds (a lockfile or manifest setup reads, a script), against the list taken before them; undefined when nothing moved. */
@@ -199,11 +222,11 @@ function seamsChangedFiles(input: GateInput, before: CopyChanges): string | unde
 /** The steps that run Project code, held inside the Verifier queue, each inside the Box: the Seam steps, then ./verify. */
 async function projectSteps(input: GateInput, baseline: CopyChanges, binds: Bind[], exits: number[], say: (line: string) => void): Promise<GateResult> {
   if (boxBinary() === undefined) return { kind: "blocked", reason: boxMissingMessage() };
+  if (!existsSync(join(input.copy, "verify"))) return { kind: "blocked", reason: "the Project has no ./verify" };
   mkdirSync(input.evidence, { recursive: true });
   const seams: SeamStep = await judgeSeams({ project: input.project, master: input.projectDir, copy: input.copy, base: input.base, changed: baseline.files, records: input.records, homes: input.homes, binds, seamTests: input.seamTests, redOnBase: input.redOnBase });
   if (seams.status === "blocked") return { kind: "blocked", reason: seams.reason };
   if (seams.status === "failed") return { kind: "failed", failure: { step: seams.step, reason: seams.reason, output: seams.output } };
-  if (!existsSync(join(input.copy, "verify"))) return { kind: "blocked", reason: "the Project has no ./verify" };
 
   const moved = seamsChangedFiles(input, baseline);
   if (moved !== undefined) return { kind: "blocked", reason: moved };
@@ -221,7 +244,10 @@ async function projectSteps(input: GateInput, baseline: CopyChanges, binds: Bind
     }
   }
   if (result.status === 0) {
-    if (input.visual) await runBeforeRun({ project: input.project, master: input.projectDir, base: input.base, evidence: input.evidence, records: input.records, homes: input.homes, say });
+    if (input.visual) {
+      const before = await runBeforeRun({ project: input.project, master: input.projectDir, base: input.base, evidence: input.evidence, records: input.records, homes: input.homes, say });
+      if (before !== undefined) return { kind: "blocked", reason: before };
+    }
     return { kind: "passed" };
   }
   const failure: Failure = { step: VERIFIER_STEP, reason: howItEnded(result), output: result.output };
@@ -243,8 +269,10 @@ export function gateReport(ticket: string, failedAttempt: number, failure: Failu
   ];
   if (failure.note !== undefined) lines.push(failure.note);
   if (failure.output !== undefined) {
-    const tail = failure.output.split("\n").slice(-REPORT_LINES).join("\n").slice(-REPORT_CHARS);
-    lines.push("", `## Output of ${failure.step} (last ${REPORT_LINES} lines)`, "```", tail.replace(/\n+$/, ""), "```");
+    const tail = failure.output.split("\n").slice(-REPORT_LINES).join("\n").slice(-REPORT_CHARS).replace(/\n+$/, "");
+    const maxRun = Math.max(2, ...(tail.match(/`+/g) ?? []).map((m) => m.length));
+    const fence = "`".repeat(maxRun + 1);
+    lines.push("", `## Output of ${failure.step} (last ${REPORT_LINES} lines)`, fence, tail, fence);
   }
   return lines.join("\n") + "\n";
 }

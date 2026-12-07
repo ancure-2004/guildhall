@@ -3,7 +3,7 @@
  * Runs adapters/agy/cloud-worker.ts with a fake agy on PATH and bare origin repo.
  */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test, tempDir } from "../harness.ts";
 import { fixture, recordedPrompt, runCloudWorker } from "../agy-cloud-fixture.ts";
@@ -120,4 +120,26 @@ test("Attempt 2 resumes the saved conversation with --conversation and sends onl
   assert.equal(args[convIdx + 1], "conv-1234-5678", "passes saved conversation ID");
   const prompt = recordedPrompt(f);
   assert.equal(prompt, "# Gate report\nFailing at Seam tests\n\nEnd with your FOUND section, then the line GUILD-DONE.", "sends only the Gate report, not a fresh Role/Playbook prompt");
+});
+
+test("saveConversationId extracts newest conversationId from history.jsonl when conversations/*.db is empty", () => {
+  const f = fixture({
+    extra: { GUILD_CLOUD_CHECK_MS: "5000", GUILD_CLOUD_LIMIT_MS: "8000" },
+    customAgyBody: `
+      git -C "$GUILD_PROJECT_DIR" push origin HEAD:refs/heads/guild/H-02 >/dev/null 2>&1
+      echo "prompt GUILD-DONE"
+      echo "GUILD-DONE"
+      sleep 10
+    `,
+  });
+  const historyDir = join(dirname(f.attemptDir), "cloud-gemini", "antigravity-cli");
+  mkdirSync(historyDir, { recursive: true });
+  writeFileSync(
+    join(historyDir, "history.jsonl"),
+    '{"display":"first","conversationId":"old-conv-111"}\n{"display":"second","conversationId":"remote-conv-999"}\n',
+  );
+  const r = runCloudWorker(f);
+  assert.equal(r.status, 0, r.stderr);
+  const saved = readFileSync(join(dirname(f.attemptDir), "cloud-conversation.txt"), "utf8").trim();
+  assert.equal(saved, "remote-conv-999");
 });

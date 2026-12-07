@@ -27,3 +27,36 @@ export function ghApi(args: string[], timeoutMs: number, input?: string): SpawnS
     env: { ...process.env, GH_PROMPT_DISABLED: "1" },
   });
 }
+
+/** Run `gh pr view <url> --json statusCheckRollup,headRefOid,headRefName` non-interactively. */
+export function ghPrChecks(url: string, timeoutMs: number): SpawnSyncReturns<string> {
+  return runSync("gh", ["pr", "view", url, "--json", "statusCheckRollup,headRefOid,headRefName"], {
+    cwd: tmpdir(),
+    encoding: "utf8",
+    timeout: timeoutMs,
+    killSignal: "SIGKILL",
+    env: { ...process.env, GH_PROMPT_DISABLED: "1" },
+  });
+}
+
+const MAX_LOG_LINES = 200;
+const MAX_LOG_BYTES = 12 * 1024;
+
+/** Fetch trimmed failing workflow logs for a GitHub Actions run ID, bounded to ~200 lines / ~12 KB. */
+export function ghFailedRunLog(runId: string, timeoutMs: number): string | undefined {
+  const res = runSync("gh", ["run", "view", runId, "--log-failed"], {
+    cwd: tmpdir(),
+    encoding: "utf8",
+    timeout: timeoutMs,
+    killSignal: "SIGKILL",
+    env: { ...process.env, GH_PROMPT_DISABLED: "1" },
+  });
+  if (res.status !== 0 || !res.stdout) return undefined;
+  const lines = res.stdout.trimEnd().split("\n");
+  let trimmed = lines.slice(-MAX_LOG_LINES).join("\n");
+  if (Buffer.byteLength(trimmed, "utf8") > MAX_LOG_BYTES) {
+    trimmed = trimmed.slice(-MAX_LOG_BYTES);
+  }
+  return trimmed;
+}
+

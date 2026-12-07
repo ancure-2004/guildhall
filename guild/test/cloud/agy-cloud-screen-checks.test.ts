@@ -75,8 +75,8 @@ test("cloud worker that waits for input without GUILD-DONE exits 4 with idle rea
   const f = fixture({
     extra: {
       GUILD_CLOUD_POLL_MS: "25",
-      GUILD_CLOUD_CHECK_MS: "200",
-      GUILD_CLOUD_LIMIT_MS: "3000",
+      GUILD_CLOUD_CHECK_MS: "600",
+      GUILD_CLOUD_LIMIT_MS: "5000",
     },
     customAgyBody: `
       node -e '

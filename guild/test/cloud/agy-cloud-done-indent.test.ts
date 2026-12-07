@@ -72,14 +72,13 @@ test("idle-at-prompt with branch on origin triggers exit 0 after GUILD_CLOUD_IDL
   const f = fixture({
     extra: {
       GUILD_CLOUD_POLL_MS: "25",
-      GUILD_CLOUD_CHECK_MS: "100",
+      GUILD_CLOUD_CHECK_MS: "400",
       GUILD_CLOUD_IDLE_DONE_MS: "50",
       GUILD_CLOUD_LIMIT_MS: "5000",
     },
     customAgyBody: `
+      git -C "$GUILD_PROJECT_DIR" push origin HEAD:refs/heads/guild/H-02 >/dev/null 2>&1
       node -e '
-        const { execSync } = require("node:child_process");
-        execSync("git -C " + process.env.GUILD_PROJECT_DIR + " push origin HEAD:refs/heads/guild/H-02", { stdio: "ignore" });
         process.stdout.write("All done.\\n? for shortcutsremote · Gemini 3.8 Flash · low\\n");
         setTimeout(() => {}, 10000);
       '

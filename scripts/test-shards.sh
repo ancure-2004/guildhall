@@ -6,15 +6,11 @@
 set -u
 shards="${TEST_SHARDS:-4}"
 case "$shards" in
-  ''|*[!0-9]*)
+  ''|0*|*[!0-9]*)
     echo "TEST_SHARDS must be an integer >= 1 (got: $shards)" >&2
     exit 1
     ;;
 esac
-if [ "$shards" -lt 1 ]; then
-  echo "TEST_SHARDS must be >= 1 (got: $shards)" >&2
-  exit 1
-fi
 
 out=$(mktemp -d)
 pids=""
@@ -24,7 +20,9 @@ cleanup() {
   done
   rm -rf "$out"
 }
-trap cleanup INT TERM EXIT
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 
 : > "$out/heavy"
 : > "$out/light"

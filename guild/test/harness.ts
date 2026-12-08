@@ -20,7 +20,7 @@ export const BACKLOG_TOOL_BIN = join(HOME_ROOT, "node_modules/.bin/tasks-axi");
 export { alive, beforeEach, runSync, startProcess, test, until } from "./processes.ts";
 
 let boxAnswer: boolean | undefined;
-/** Whether the real Box (bwrap) can start here: never inside a Gate step's own Box (no nested namespaces), so tests that run it skip there and run in the full suite before every push. */
+/** Whether the real Box (`bwrap` on Linux, `/usr/bin/sandbox-exec` on Darwin) can start here: never inside a Gate step's own Box (no nested namespaces), so tests that run it skip there and run in the full suite before every push. */
 export function boxCanStart(): boolean {
   boxAnswer ??=
     process.platform === "darwin"

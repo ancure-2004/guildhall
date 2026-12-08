@@ -112,3 +112,18 @@ test("the Home's .claude/settings.json runs the Rail before every edit and shell
     assert.ok(new RegExp(`^(?:${entry.matcher ?? ""})$`).test(tool), `matcher covers ${tool}`);
   }
 });
+
+test("home-rail supports --harness claude-code and --harness opencode", async () => {
+  const target = join(HOME_ROOT, "backlog/backlog.json");
+  const cc = await runGuild(["home-rail", "--harness", "claude-code"], {
+    input: JSON.stringify({ tool_name: "Write", tool_input: { file_path: target } }),
+  });
+  assert.equal(cc.code, 0, cc.stderr);
+  assert.match(cc.stdout, /deny/);
+
+  const oc = await runGuild(["home-rail", "--harness", "opencode"], {
+    input: JSON.stringify({ tool: "write", args: { filePath: target } }),
+  });
+  assert.equal(oc.code, 0, oc.stderr);
+  assert.match(oc.stdout, /deny/);
+});

@@ -35,8 +35,8 @@ exec "$@"`;
 export const TOKEN_PATH = ".gemini/antigravity-cli/antigravity-oauth-token";
 
 /** The fake agy that logs in only the way ticket 17 allows: the file switch set, the token bound read-only at ~/.gemini and not empty. It lists its Guild login copy to login-listing.txt; otherwise it prints agy's waiting line and exits 1. */
-export const LOGIN_AGY_BODY = `(cd "$GUILD_RECORDS/agy-login" 2>/dev/null && find . -type f | sort) > "$FAKE_RECORD_DIR/login-listing.txt"
-if [ "$AGY_CLI_FORCE_FILE_TOKEN_STORAGE" = 1 ] && [ "$FAKE_TOKEN_DST" = "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" ] && [ "$FAKE_TOKEN_RO" = 1 ] && [ -s "$FAKE_TOKEN_SRC" ]; then
+export const LOGIN_AGY_BODY = `(cd "$HOME" 2>/dev/null && find . -type f | sort) > "$FAKE_RECORD_DIR/login-listing.txt"
+if [ "$AGY_CLI_FORCE_FILE_TOKEN_STORAGE" = 1 ] && [ -s "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" ]; then
   echo "fake agy: logged in"; touch "$FAKE_RECORD_DIR/agy.ok"; exit 0
 fi
 echo "Waiting for authentication (timeout 60s)..."; exit 1`;

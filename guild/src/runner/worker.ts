@@ -8,11 +8,16 @@ import type { ChildProcess } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { removeThrowawayCopies } from "../../../adapters/shared/throwaway-home.ts";
+import { hideFromGit } from "../../../adapters/git-hide.ts";
 import { hideWorkerHooks, writeAgyWorkerHooks } from "../../../adapters/agy/install.ts";
+import { writeClaudeCodeWorkerHooks } from "../../../adapters/claude-code/install.ts";
+import { writeOpencodeWorkerHooks } from "../../../adapters/opencode/install.ts";
 import { loginExpired, loginFolder, loginLine, LOGIN_MISSING_EXIT, tokenProblem } from "../../../adapters/agy/login.ts";
 import { InstallLog } from "../../../adapters/install-log.ts";
+import type { AdapterName } from "../config/config.ts";
 import { errorMessage } from "../config/errors.ts";
 import { trustedGitDir } from "../sandbox/git-safe.ts";
+import { reachableWithoutLinks } from "../sandbox/regular-file.ts";
 import { HOME_ROOT } from "../config/home-root.ts";
 import { interrupted, stopGroup, STOPPED_REASON } from "../sandbox/process-group.ts";
 import { stateDir } from "../config/state.ts";
@@ -35,10 +40,24 @@ export function hardStopGraceMs(): number {
 }
 
 /** Put the Rails into the Ticket's copy (no git runs there); the reason it could not, or undefined. */
-export function writeHooks(copy: string): string | undefined {
+export function writeHooks(copy: string, adapter: AdapterName = "agy"): string | undefined {
   const log = new InstallLog();
   try {
-    writeAgyWorkerHooks({ homeRoot: HOME_ROOT, copy: true }, copy, log);
+    if (adapter === "agy") {
+      writeAgyWorkerHooks({ homeRoot: HOME_ROOT, copy: true }, copy, log);
+    } else if (adapter === "claude-code") {
+      if (!reachableWithoutLinks(copy, ".claude/settings.local.json", false)) {
+        return ".claude/settings.local.json is not reachable without symlinks";
+      }
+      writeClaudeCodeWorkerHooks({ homeRoot: HOME_ROOT, copy: true }, copy, log);
+    } else {
+      for (const rel of [".opencode/plugin/guildhall.ts", ".opencode/opencode.json"]) {
+        if (!reachableWithoutLinks(copy, rel, false)) {
+          return `${rel} is not reachable without symlinks`;
+        }
+      }
+      writeOpencodeWorkerHooks({ homeRoot: HOME_ROOT, copy: true }, copy, log);
+    }
   } catch (err) {
     return errorMessage(err);
   }
@@ -46,11 +65,19 @@ export function writeHooks(copy: string): string | undefined {
 }
 
 /** Hide the Rails file from git in a copy just made, before any boxed code has touched it; the reason it could not, or undefined. */
-export function hideHooks(copy: string): string | undefined {
+export function hideHooks(copy: string, adapter: AdapterName = "agy"): string | undefined {
   const gitDir = trustedGitDir(copy);
   if (gitDir === undefined) return `${copy}/.git is not a folder`;
   try {
-    hideWorkerHooks(copy, gitDir, new InstallLog());
+    const log = new InstallLog();
+    if (adapter === "agy") {
+      hideWorkerHooks(copy, gitDir, log);
+    } else if (adapter === "claude-code") {
+      hideFromGit(copy, ".claude/settings.local.json", log, gitDir);
+    } else {
+      hideFromGit(copy, ".opencode/plugin/guildhall.ts", log, gitDir);
+      hideFromGit(copy, ".opencode/opencode.json", log, gitDir);
+    }
   } catch (err) {
     return errorMessage(err);
   }
@@ -108,6 +135,7 @@ export async function runWorker(file: string, cwd: string, env: NodeJS.ProcessEn
 /** Inputs to run one boxed Worker (Ticket Attempt or Review round). */
 export type BoxedWorkerInput = {
   adapter: string;
+  adapterName: AdapterName;
   copy: string;
   dir: string;
   env: NodeJS.ProcessEnv;
@@ -140,7 +168,9 @@ export async function runBoxedWorker(input: BoxedWorkerInput): Promise<BoxedWork
   if (alarm !== undefined) return { kind: "stopped", end: "alarm", reason: alarm, budget, logFile };
   if (interrupted()) return { kind: "stopped", end: "interrupted", reason: STOPPED_REASON, budget, logFile };
   if (worker.error !== undefined) return { kind: "stopped", end: "adapter could not start", reason: `the Adapter could not start: ${worker.error}`, budget, logFile };
-  const login = loginProblem(worker.status, logFile);
-  if (login !== undefined) return { kind: "stopped", end: "login", reason: login, budget, logFile };
+  if (input.adapterName === "agy") {
+    const login = loginProblem(worker.status, logFile);
+    if (login !== undefined) return { kind: "stopped", end: "login", reason: login, budget, logFile };
+  }
   return { kind: "exited", worker, budget, logFile };
 }

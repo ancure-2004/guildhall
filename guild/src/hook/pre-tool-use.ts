@@ -40,9 +40,9 @@ const DENIED_COMMANDS: Array<{ pattern: RegExp; reason: string }> = [
      * Paths under `.agents/` such as `.agents/skills/` are left alone.
      */
     pattern: new RegExp(
-      `${component(".gemini").source}|${component(".agents/hooks.json").source}|(^|[\\s'"=:/~}])\\.agents/?([\\s'";&|)]|$)|\\bagy\\s+plugins?\\b`,
+      `${component(".gemini").source}|${component(".agents/hooks.json").source}|${component(".claude/settings.local.json").source}|${component(".opencode").source}|(^|[\\s'"=:/~}])\\.agents/?([\\s'";&|)]|$)|\\bagy\\s+plugins?\\b`,
     ),
-    reason: "the Worker hooks file .agents/hooks.json and agy's config (~/.gemini) hold the Rails on your work; no Worker may touch them",
+    reason: "the Worker hooks files (.agents/hooks.json, .claude/settings.local.json, .opencode/) and agy's config (~/.gemini) hold the Rails on your work; no Worker may touch them",
   },
 ];
 

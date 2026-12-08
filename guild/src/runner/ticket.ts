@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { Item } from "../tickets/backlog.ts";
-import { configFile } from "../config/config.ts";
+import { configFile, type AdapterName } from "../config/config.ts";
 import { projectsDir } from "../tickets/copies.ts";
 import { deliver, type DeliveryInput } from "../delivery/index.ts";
 import { commentIssueMustFix, refreshIssue } from "../delivery/issue.ts";
@@ -40,7 +40,7 @@ import { hideHooks, loginDir, runBoxedWorker, writeHooks } from "./worker.ts";
 const PLANNING_FLAG = "; likely a planning mistake: check the Seam";
 
 /** What one Ticket's run needs from the Runner: the Adapter, the Attempts per Ticket, the live state the Verifier queue lists waiting Tickets in, the run's tally and its fingerprint alarm. */
-export type RunOptions = { adapter: string; cloudAdapter: string; cloudMinutes: number; attempts: number; reviewerModel: string; reviewerFastModel: string; live: RunnerLive; tally: RunTally; alarm: Alarm };
+export type RunOptions = { adapter: string; adapterName: AdapterName; reviewerAdapter: string; reviewerAdapterName: AdapterName; cloudAdapter: string; cloudMinutes: number; attempts: number; reviewerModel: string; reviewerFastModel: string; live: RunnerLive; tally: RunTally; alarm: Alarm };
 
 /** How a passed Ticket ended: Blocked (with the Attempt's end), held (no PR possible) or Ready (the PR's link). */
 type Handed = { kind: "blocked"; reason: string; end: string } | { kind: "held"; reason: string } | { kind: "ready"; pr: string };
@@ -137,7 +137,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
   if ("error" in prepared) return blocked(prepared.error);
   const { base, followUp } = prepared;
   say(`copy ${copy} (${prepared.note})`);
-  const hidden = hideHooks(copy);
+  const hidden = hideHooks(copy, options.adapterName);
   if (hidden !== undefined) return blocked(`worker hooks: ${hidden}`);
 
   const homes = ticketHomes(id, header.project);
@@ -159,7 +159,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     const lint = await baseLint(projectDir, base);
     if (lint.error !== undefined) return blocked(lint.error, verifierExits, attempt - 1, turns, perAttempt);
     if (servers.error !== undefined) return blocked(servers.error, verifierExits, attempt - 1, turns, perAttempt);
-    const hooks = writeHooks(copy);
+    const hooks = writeHooks(copy, options.adapterName);
     if (hooks !== undefined) return blocked(`worker hooks: ${hooks}`, verifierExits, attempt - 1, turns, perAttempt);
     const dir = attemptDir(id, attempt);
     const env = attemptEnv({ header, id, base, copy, ticketFile, dir, attempt, plan, servers: servers.env, lint: lint.env, mustFix, failure });
@@ -175,6 +175,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     beforeWorker(plan, projectDir, copy, base);
     const res = await runBoxedWorker({
       adapter: header.where === "cloud" ? options.cloudAdapter : options.adapter,
+      adapterName: options.adapterName,
       copy,
       dir,
       env,
@@ -223,7 +224,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
           return blocked(committed, verifierExits, attempt, turns, perAttempt);
         }
       }
-      const verdict = await reviewAttempt(review, { adapter: options.adapter, ticket: id, ticketFile, projectDir, copy, base, attempt, builderLog: found.lastLog, alarm: options.alarm, say });
+      const verdict = await reviewAttempt(review, { adapter: options.reviewerAdapter, adapterName: options.reviewerAdapterName, ticket: id, ticketFile, projectDir, copy, base, attempt, builderLog: found.lastLog, alarm: options.alarm, say });
       if (verdict.kind === "must-fix" || (verdict.kind === "blocked" && verdict.end === "must-fix")) {
         const findings = verdict.kind === "must-fix" ? verdict.findings : (review.records.rounds.at(-1)?.mustFix ?? []);
         const commented = await commentIssueMustFix(projectDir, id, review.round, attempt, findings);
@@ -296,7 +297,7 @@ export async function runTicket(item: Item, options: RunOptions, ciFix?: CiFailu
 
   /** After an interrupt nothing is recorded: the Ticket stays in flight, and the next guild run Blocks it. */
   if (interrupted()) return;
-  const alarm = raiseAlarmIfChanged(options.alarm, id, say, "while this Ticket ran");
+  const alarm = raiseAlarmIfChanged(options.alarm, id, say, "while this Ticket ran", options.adapterName);
   if (alarm !== undefined && finish.state === "held") {
     const last = finish.perAttempt[finish.perAttempt.length - 1];
     if (last !== undefined) last.end = "alarm";

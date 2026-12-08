@@ -15,7 +15,7 @@ import { resolve } from "node:path";
 import { pollCiWatch } from "./ci-watch.ts";
 import { listItems } from "../tickets/backlog.ts";
 import type { Command } from "../cli.ts";
-import { ADAPTER_NAMES, readConfig } from "../config/config.ts";
+import { ADAPTER_NAMES, readConfig, type AdapterName } from "../config/config.ts";
 import { errorMessage } from "../config/errors.ts";
 import { newTally, notifyRunEnd } from "../tickets/found.ts";
 import { HOME_ROOT, resolveAdapterScript } from "../config/home-root.ts";
@@ -78,9 +78,9 @@ function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
  * The end-of-run notification is sent once, in the finally, and once more on an interrupt (before the exit) with
  * "interrupted" in its body; whichever comes first sends it, the other does nothing.
  */
-async function runClaimed(live: RunnerLive, options: { adapter: string; attempts: number; workers: number; cloudWorkers: number; cloudMinutes: number; reviewerModel: string; reviewerFastModel: string; watch?: { intervalSeconds: number } }, only: string | undefined): Promise<number> {
+async function runClaimed(live: RunnerLive, options: { adapter: string; adapterName: AdapterName; reviewerAdapter: string; reviewerAdapterName: AdapterName; attempts: number; workers: number; cloudWorkers: number; cloudMinutes: number; reviewerModel: string; reviewerFastModel: string; watch?: { intervalSeconds: number } }, only: string | undefined): Promise<number> {
   const tally = newTally();
-  const alarm = startAlarm();
+  const alarm = startAlarm(options.adapterName === "agy" || options.reviewerAdapterName === "agy" ? "agy" : options.adapterName);
   const sleepAbort = new AbortController();
   let announced = false;
   const announce = () => {
@@ -107,7 +107,7 @@ async function runClaimed(live: RunnerLive, options: { adapter: string; attempts
         console.log("Nothing queued.");
         return 0;
       }
-      await runPool({ adapter: options.adapter, cloudAdapter: cloudAdapter(), cloudMinutes: options.cloudMinutes, attempts: options.attempts, reviewerModel: options.reviewerModel, reviewerFastModel: options.reviewerFastModel, live, tally, alarm }, { local: options.workers, cloud: options.cloudWorkers }, only);
+      await runPool({ adapter: options.adapter, adapterName: options.adapterName, reviewerAdapter: options.reviewerAdapter, reviewerAdapterName: options.reviewerAdapterName, cloudAdapter: cloudAdapter(), cloudMinutes: options.cloudMinutes, attempts: options.attempts, reviewerModel: options.reviewerModel, reviewerFastModel: options.reviewerFastModel, live, tally, alarm }, { local: options.workers, cloud: options.cloudWorkers }, only);
       const halt = newTicketsHalt(alarm);
       if (halt !== undefined) console.log(`guild run: ${halt}`);
       return 0;
@@ -120,7 +120,7 @@ async function runClaimed(live: RunnerLive, options: { adapter: string; attempts
       const cfg = readConfig();
       const ciFailures = pollCiWatch(typeof cfg === "string" ? 2 : cfg.watch.maxCiFixes);
       if (queuedTickets().length > 0 || ciFailures.length > 0) {
-        await runPool({ adapter: options.adapter, cloudAdapter: cloudAdapter(), cloudMinutes: options.cloudMinutes, attempts: options.attempts, reviewerModel: options.reviewerModel, reviewerFastModel: options.reviewerFastModel, live, tally, alarm }, { local: options.workers, cloud: options.cloudWorkers }, only, ciFailures);
+        await runPool({ adapter: options.adapter, adapterName: options.adapterName, reviewerAdapter: options.reviewerAdapter, reviewerAdapterName: options.reviewerAdapterName, cloudAdapter: cloudAdapter(), cloudMinutes: options.cloudMinutes, attempts: options.attempts, reviewerModel: options.reviewerModel, reviewerFastModel: options.reviewerFastModel, live, tally, alarm }, { local: options.workers, cloud: options.cloudWorkers }, only, ciFailures);
         const halt = newTicketsHalt(alarm);
         if (halt !== undefined) {
           console.log(`guild run: ${halt}`);
@@ -179,10 +179,15 @@ async function runQueued(args: string[]): Promise<number> {
     return 1;
   }
   const override = process.env.GUILD_ADAPTER;
-  const adapterName = override && (ADAPTER_NAMES as readonly string[]).includes(override) ? override : config.adapter;
-  const adapter = override && !(ADAPTER_NAMES as readonly string[]).includes(override)
+  const isKnownOverride = override !== undefined && (ADAPTER_NAMES as readonly string[]).includes(override);
+  const adapterName: AdapterName = isKnownOverride ? (override as AdapterName) : config.adapter;
+  const adapter = override && !isKnownOverride
     ? override
     : resolveAdapterScript(`${adapterName}/worker`, import.meta.filename);
+  const reviewerAdapterName: AdapterName = config.reviewer.adapter;
+  const reviewerAdapter = override && !isKnownOverride
+    ? override
+    : resolveAdapterScript(`${reviewerAdapterName}/worker`, import.meta.filename);
   const { only } = parsed;
   if (only !== undefined) {
     const target = queuedTickets().find((it) => it.id === only);
@@ -203,7 +208,7 @@ async function runQueued(args: string[]): Promise<number> {
     return 1;
   }
   const watch = parsed.watch ? { intervalSeconds: parsed.interval ?? config.watch.intervalSeconds } : undefined;
-  return runClaimed(live, { adapter, attempts: config.attempts, workers: config.workers, cloudWorkers: config.cloud.workers, cloudMinutes: config.cloud.minutes, reviewerModel: config.reviewer.model ?? "", reviewerFastModel: config.reviewer.fastModel ?? "", watch }, only);
+  return runClaimed(live, { adapter, adapterName, reviewerAdapter, reviewerAdapterName, attempts: config.attempts, workers: config.workers, cloudWorkers: config.cloud.workers, cloudMinutes: config.cloud.minutes, reviewerModel: config.reviewer.model ?? "", reviewerFastModel: config.reviewer.fastModel ?? "", watch }, only);
 }
 
 export const runCommand: Command = {

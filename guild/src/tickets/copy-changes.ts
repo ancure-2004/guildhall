@@ -22,7 +22,7 @@ import { MAX_GIT_OUTPUT, neutralRepo } from "../project/neutral-repo.ts";
 import { reachableWithoutLinks } from "../sandbox/regular-file.ts";
 
 /** Files the Runner writes into a Ticket's copy itself (the Rails): never judged as the Worker's change. */
-export const RUNNER_FILES = [".agents/hooks.json"];
+export const RUNNER_FILES = [".agents/hooks.json", ".claude/settings.local.json", ".opencode/plugin/guildhall.ts", ".opencode/opencode.json"];
 
 /** A file bigger than this (50 MB) is never hashed: it counts as changed, and size and mtime stand for its content. */
 export const HASH_CAP = 50 * 1024 * 1024;

@@ -8,7 +8,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { configFile } from "../config/config.ts";
+import { configFile, type AdapterName } from "../config/config.ts";
 import { copyChanges } from "../tickets/copy-changes.ts";
 import { baselineText } from "../review/review-baseline.ts";
 import { reviewDiff } from "../review/review-diff.ts";
@@ -40,6 +40,7 @@ export type Verdict = { kind: "passed" } | { kind: "must-fix"; findings: string[
 /** What the review of one Gate-passed Attempt needs. */
 export type ReviewInput = {
   adapter: string;
+  adapterName: AdapterName;
   ticket: string;
   ticketFile: string;
   projectDir: string;
@@ -108,10 +109,11 @@ type Ran = { kind: "text"; text: string; turns: number } | { kind: "failed"; why
 
 /** Run the Reviewer Worker once in the Ticket's copy, its output streaming to worker.log. */
 async function runReviewer(input: ReviewInput, state: ReviewState, dir: string): Promise<Ran> {
-  const hooks = writeHooks(input.copy);
+  const hooks = writeHooks(input.copy, input.adapterName);
   if (hooks !== undefined) return { kind: "stop", verdict: { kind: "blocked", reason: `worker hooks: ${hooks}`, end: "gate blocked" } };
   const res = await runBoxedWorker({
     adapter: input.adapter,
+    adapterName: input.adapterName,
     copy: input.copy,
     dir,
     env: reviewEnv(input, state.records.model, state.round, dir),

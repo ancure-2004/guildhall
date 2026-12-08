@@ -116,7 +116,7 @@ test("refuses a Seam test file present at origin/main even when deleted in the w
   assert.match(r.stderr, /origin\/main/);
 });
 
-test("refuses a Project with no origin/main ref with one clear line naming origin/main", async () => {
+test("accepts a local-only Project with main branch and no origin remote", async () => {
   const root = tempDir("guild-no-origin-");
   const state = join(root, "state");
   const projects = join(root, "projects");
@@ -133,10 +133,7 @@ test("refuses a Project with no origin/main ref with one clear line naming origi
   const r = await runGuild(["ticket", "add", file], {
     env: { GUILD_STATE: state, GUILD_BACKLOG: backlog, GUILD_PROJECTS_DIR: projects },
   });
-  assert.equal(r.code, 1, r.stderr);
-  const lines = r.stderr.trimEnd().split("\n");
-  assert.equal(lines.length, 1, r.stderr);
-  assert.match(lines[0], /^guild ticket add: .*origin\/main/);
+  assert.equal(r.code, 0, r.stderr);
 });
 
 test("fetches origin before checking origin/main so a newly merged Copy-from pattern file passes", async () => {

@@ -99,12 +99,19 @@ export function checkWorkerTicket(
 
   const hasMasterDir = lstatSync(masterDir, { throwIfNoEntry: false }) !== undefined;
   const trusted = hasMasterDir ? trustedGitDir(masterDir) : undefined;
-  const originReady = trusted !== undefined && hasOriginMain(masterDir, trusted);
-  if (hasMasterDir && !originReady) {
+  const hasOrigin = trusted !== undefined && gitSync(masterDir, trusted, ["remote", "get-url", "origin"]).status === 0;
+  const mainReady =
+    trusted !== undefined &&
+    (hasOrigin
+      ? hasOriginMain(masterDir, trusted)
+      : gitSync(masterDir, trusted, ["rev-parse", "--verify", "refs/heads/main"]).status === 0);
+  if (hasMasterDir && !mainReady) {
     refusals.push(
       trusted === undefined
         ? `${header.project}: not a trusted git repository with an origin/main ref at ${masterDir}`
-        : `${header.project}: no origin/main ref at ${masterDir}`,
+        : hasOrigin
+          ? `${header.project}: no origin/main ref at ${masterDir}`
+          : `${header.project}: no main branch at ${masterDir}`,
     );
   }
 
@@ -125,7 +132,7 @@ export function checkWorkerTicket(
         }
       }
 
-      if (trusted !== undefined && originReady) {
+      if (trusted !== undefined && mainReady) {
         const content = readAtOriginMain(masterDir, trusted, touch);
         if (content !== undefined) {
           const lines = countLines(content);
@@ -136,7 +143,7 @@ export function checkWorkerTicket(
       }
     }
 
-    if (trusted !== undefined && originReady) {
+    if (trusted !== undefined && mainReady) {
       const newOutsideTests = header.touches.filter(
         (t) => !t.startsWith("guild/test/") && !t.startsWith("tests/") && !existsAtOriginMain(masterDir, trusted, t),
       );
@@ -153,7 +160,7 @@ export function checkWorkerTicket(
     }
   }
 
-  if (trusted !== undefined && originReady) {
+  if (trusted !== undefined && mainReady) {
     const patternSection = findPatternSection(text);
     if (patternSection !== undefined && !/^none\b/i.test(patternSection)) {
       const matches = [...patternSection.matchAll(/`([^`]+)`/g)].map((m) => m[1].trim());

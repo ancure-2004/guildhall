@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { test } from "../harness.ts";
+import { boxCanStart, test } from "../harness.ts";
 import { queue, runner, setup } from "../runner-setup.ts";
 
 /** Writes an executable stub for `claude` or `opencode` that records its invocation and behaves as Builder or Reviewer. */
@@ -43,7 +43,7 @@ fi
 }
 
 test("claude-code adapter runs end-to-end with hidden hooks, real prompt, tightened binds, and cleanup", async () => {
-  if (process.platform !== "linux") return;
+  if (!boxCanStart()) return;
   const t = setup();
   const relBin = join(t.fixture.dir, ".test-bin");
   mkdirSync(relBin, { recursive: true });
@@ -67,6 +67,7 @@ test("claude-code adapter runs end-to-end with hidden hooks, real prompt, tighte
   const args = readFileSync(join(attemptState, "claude-builder-args.txt"), "utf8");
   assert.ok(!args.includes("Complete the assigned Ticket."), "stub should receive real prompt");
   assert.ok(args.includes("MH-01.md"), "prompt should include real Ticket file path");
+  assert.ok(args.includes("Playbook"), "prompt should include inlined Playbook text");
   assert.equal(readFileSync(join(attemptState, "git-status.txt"), "utf8").trim(), "", ".claude/settings.local.json should be hidden from git status");
 
   const attemptDir = join(t.state, "runs", "MH-01", "attempt-1");
@@ -74,7 +75,7 @@ test("claude-code adapter runs end-to-end with hidden hooks, real prompt, tighte
 });
 
 test("opencode builder with claude-code reviewer invokes opencode for builder and claude for reviewer", async () => {
-  if (process.platform !== "linux") return;
+  if (!boxCanStart()) return;
   const t = setup();
   const relBin = join(t.fixture.dir, ".test-bin");
   mkdirSync(relBin, { recursive: true });
@@ -97,9 +98,13 @@ test("opencode builder with claude-code reviewer invokes opencode for builder an
   assert.ok(existsSync(join(attemptState, "git-status.txt")), res.stdout + res.stderr);
   assert.equal(readFileSync(join(attemptState, "git-status.txt"), "utf8").trim(), "", ".opencode files should be hidden from git status");
   assert.ok(existsSync(join(attemptState, "opencode-builder-args.txt")), "opencode should run as builder");
+  const builderArgs = readFileSync(join(attemptState, "opencode-builder-args.txt"), "utf8");
+  assert.ok(builderArgs.includes("MH-02.md") && builderArgs.includes("Playbook"), "opencode builder should receive Ticket file and inlined Playbook");
 
   const reviewState = join(t.state, "runs", "MH-02", "review-1", "state");
   const rlog = join(t.state, "runs", "MH-02", "review-1", "worker.log");
   assert.ok(existsSync(join(reviewState, "claude-reviewer-args.txt")), `claude should run as reviewer:\n${res.stdout}\n${existsSync(rlog) ? readFileSync(rlog, "utf8") : "no rlog"}`);
+  const reviewerArgs = readFileSync(join(reviewState, "claude-reviewer-args.txt"), "utf8");
+  assert.ok(reviewerArgs.includes("MH-02.md") && reviewerArgs.includes("review"), "claude reviewer should receive Ticket file and inlined review Playbook");
   assert.ok(!existsSync(join(t.state, "runs", "MH-02", "review-1", "home")), "reviewer <records>/home should be cleaned up");
 });

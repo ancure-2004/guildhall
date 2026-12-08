@@ -49,7 +49,7 @@ while [ "$i" -lt "$shards" ]; do
       while IFS= read -r f; do
         set -- "$@" "$f"
       done < "$out/list$i"
-      exec node --test "$@"
+      exec node --test --test-concurrency=1 "$@"
     ) > "$out/out$i" 2>&1 &
     pids="$pids $i:$!"
   fi

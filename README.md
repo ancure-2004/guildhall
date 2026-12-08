@@ -241,8 +241,12 @@ See [docs/built.md](docs/built.md) for the running log of what is built and prov
 
 ## Contributing
 
-Read [CODING_STANDARDS.md](CODING_STANDARDS.md) and [docs/adr/](docs/adr/) before opening a PR, or file bugs and feedback at [github.com/ancure-2004/guildhall/issues](https://github.com/ancure-2004/guildhall/issues).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup instructions and [SECURITY.md](SECURITY.md) for security reporting:
+
+- **Standards & Architecture:** Read [CODING_STANDARDS.md](CODING_STANDARDS.md), [GLOSSARY.md](GLOSSARY.md), and [docs/adr/](docs/adr/) before making changes.
+- **Local Verification:** Keep `npm run typecheck`, `npm run lint`, and `npm run test:quick` green (run `npm run test:full` for `runner/`, `gate/`, `sandbox/`, or `adapters/` changes).
+- **Issues & Security:** File bugs and feature requests at [github.com/ancure-2004/guildhall/issues](https://github.com/ancure-2004/guildhall/issues), and report vulnerabilities privately via GitHub Security Advisories (see [SECURITY.md](SECURITY.md)).
 
 ## License
 
-[MIT](LICENSE)
+Guildhall is open-source software licensed under the MIT License - see [LICENSE](LICENSE).

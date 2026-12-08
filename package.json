@@ -36,11 +36,13 @@
     "test:full": "npm run typecheck && npm run lint && sh scripts/test-shards.sh $(npm run --silent test:full:files)",
     "test:full:files": "find guild/test checks -name '*.test.ts'"
   },
+  "dependencies": {
+    "tasks-axi": "^0.2.6"
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
     "@types/node": "^26.6.6",
     "eslint": "^10.15.0",
-    "tasks-axi": "^0.2.6",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.73.0",
     "typescript7": "npm:typescript@^7.0.2"

@@ -175,14 +175,31 @@ export default defineConfig(
   })),
   {
     files: ["adapters/*/**/*.ts"],
-    ignores: ["adapters/shared/**"],
+    ignores: ["adapters/shared/**", ...Object.keys(FILE_OWNERS)],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: oneWriterRule[1].paths,
+          patterns: [
+            {
+              regex: "^(\\.\\./)+(?!shared/)(agy|claude-code|opencode)/",
+              message: "Adapters may not import from another vendor adapter; share code via adapters/shared/.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: Object.keys(FILE_OWNERS).filter((f) => f.startsWith("adapters/") && !f.startsWith("adapters/shared/")),
     rules: {
       "no-restricted-imports": [
         "error",
         {
           patterns: [
             {
-              regex: "^\\.\\./(?!shared/|\\.\\./)[^/]+/",
+              regex: "^(\\.\\./)+(?!shared/)(agy|claude-code|opencode)/",
               message: "Adapters may not import from another vendor adapter; share code via adapters/shared/.",
             },
           ],

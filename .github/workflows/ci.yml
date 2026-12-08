@@ -53,7 +53,7 @@ jobs:
           project: smoke-app
           door: two-way
           role: builder
-          playbook: build
+          playbook: feature
           red-on-base: no
           touches:
             - README.md
@@ -61,6 +61,7 @@ jobs:
           # Smoke ticket
           EOF
           guild ticket add state/tickets/smoke-app/S-01.md
+          guild today
 
   verify:
     runs-on: ubuntu-latest

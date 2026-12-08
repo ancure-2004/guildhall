@@ -7,6 +7,8 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { installAgy, writeAgyHomeHooks } from "../../../adapters/agy/install.ts";
+import { installClaudeCode, writeClaudeCodeHomeHooks } from "../../../adapters/claude-code/install.ts";
+import { installOpencode, writeOpencodeHomeHooks } from "../../../adapters/opencode/install.ts";
 import { InstallLog } from "../../../adapters/install-log.ts";
 import type { Command } from "../cli.ts";
 import { reviewerDefaultsFor, type AdapterName } from "../config/config.ts";
@@ -37,7 +39,7 @@ This is your Guildhall Home.
 
 const STARTER_ABOUT_ME_MD = `# About Me
 
-Private (gitignored). Add your preferences for the Chief here.
+Private (gitignored). Add your preferences for your planning agent here.
 
 ## Talking to me
 
@@ -185,15 +187,19 @@ function writeHomePointer(target: string): void {
 
 function installAdapter(adapter: AdapterChoice, target: string, hasGit: boolean): void {
   if (adapter === "none") return;
+  const log = new InstallLog();
   if (adapter === "agy") {
-    const log = new InstallLog();
     installAgy({ homeRoot: target, userHome: userHome() }, log);
-    if (hasGit) {
-      writeAgyHomeHooks({ homeRoot: target }, target, log);
-    }
+    if (hasGit) writeAgyHomeHooks({ homeRoot: target }, target, log);
     return;
   }
-  console.log(`Note: ${adapter} adapter setup is manual; skills are in ${join(target, "skills")}.`);
+  if (adapter === "claude-code") {
+    installClaudeCode({ homeRoot: target, userHome: userHome() }, log);
+    if (hasGit) writeClaudeCodeHomeHooks({ homeRoot: target }, target, log);
+    return;
+  }
+  installOpencode({ homeRoot: target, userHome: userHome() }, log);
+  if (hasGit) writeOpencodeHomeHooks({ homeRoot: target }, target, log);
 }
 
 const initCommand: Command = {

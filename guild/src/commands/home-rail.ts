@@ -66,9 +66,20 @@ function answerAgy(reason: string | undefined): string {
   return JSON.stringify(reason === undefined ? { decision: "ask" } : { decision: "deny", reason }) + "\n";
 }
 
+function readOpencode(stdin: string): Call {
+  const d = JSON.parse(stdin) as { tool?: string; args?: Record<string, unknown> };
+  const name = (d.tool ?? "").toLowerCase();
+  const args = d.args ?? {};
+  const cwd = process.cwd();
+  if (name === "bash") return { files: [], command: typeof args.command === "string" ? args.command : "", cwd };
+  const file = typeof args.filePath === "string" ? args.filePath : typeof args.path === "string" ? args.path : "";
+  return { files: file ? [file] : [], cwd };
+}
+
 /** Per harness: how to read a call and how to answer; a call that can't be read gets the no-deny answer (fail open). */
 const HARNESSES: Record<string, { read(stdin: string): Call; answer(reason: string | undefined): string }> = {
   "claude-code": { read: readClaudeCode, answer: answerClaudeCode },
+  opencode: { read: readOpencode, answer: answerAgy },
   agy: { read: readAgy, answer: answerAgy },
 };
 
@@ -80,12 +91,13 @@ async function readStdin(): Promise<string> {
 
 const homeRail: Command = {
   name: "home-rail",
-  usage: "home-rail <harness>",
+  usage: "home-rail [--harness] <harness>",
   summary: `Keep the Chief out of the Backlog: a PreToolUse hook (${Object.keys(HARNESSES).join(", ")})`,
   async run(args) {
-    const harness = HARNESSES[args[0] ?? ""];
+    const harnessName = args[0] === "--harness" ? args[1] : args[0];
+    const harness = HARNESSES[harnessName ?? ""];
     if (!harness) {
-      console.error(`guild home-rail: unknown harness: ${args[0] ?? "(none)"}. Known: ${Object.keys(HARNESSES).join(", ")}`);
+      console.error(`guild home-rail: unknown harness: ${harnessName ?? "(none)"}. Known: ${Object.keys(HARNESSES).join(", ")}`);
       return 1;
     }
     /** Fail open: a broken guard must not lock the Master out of the Home. */

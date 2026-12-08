@@ -9,7 +9,7 @@ import { gitSync } from "../guild/src/sandbox/git-safe.ts";
 import type { InstallLog } from "./install-log.ts";
 
 /**
- * Git in `dir`, outside any box, through the one door (guild/src/git-safe.ts). `trusted` is the Project's real git folder when
+ * Git in `dir`, outside any box, through the one door (guild/src/sandbox/git-safe.ts). `trusted` is the Project's real git folder when
  * `dir` is a Worker's folder made by hand, whose `.git` boxed code could have rewritten; the Home's own install passes none.
  */
 function git(dir: string, args: string[], trusted?: string): string {

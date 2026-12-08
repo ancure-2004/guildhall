@@ -1,6 +1,6 @@
 # guild
 
-The Home's one command (`guildhall-cli` on npm, TypeScript on Node 26). For normal use, install globally with `npm install -g guildhall-cli@beta` and run `guild init` to set up your Home. When developing `guildhall-source` itself, run from the repo with `npm exec guild -- --help` (or `./guild/bin/guild.ts --help`); run the whole test suite with `npm test`, which type-checks first (`npm run typecheck`, `tsc` with no emit). Run `npm install` once for the dev dependencies.
+The Home's one command (`guildhall-cli` on npm, TypeScript on Node >= 22; see [README.md](../README.md) and [docs/built.md](../docs/built.md)). For normal use, install globally with `npm install -g guildhall-cli@beta` and run `guild init` to set up your Home. When developing `guildhall-source` itself, run from the repo with `npm exec guild -- --help` (or `./guild/bin/guild.ts --help`); run the whole test suite with `npm test`, which type-checks first (`npm run typecheck`, `tsc` with no emit). Run `npm install` once for the dev dependencies.
 
 Each top-level command is one file, `guild/src/commands/<name>.ts`, whose default export is the Command named `<name>`; `guild` finds them in that folder, so adding a command adds a file and edits no shared list (ADR 0006). A file that isn't one is skipped with a stderr line naming it, so it never breaks the other commands or the Rails; set `GUILD_COMMANDS_DIR=<dir>` to use another folder (tests do).
 

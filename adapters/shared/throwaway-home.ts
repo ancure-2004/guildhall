@@ -1,7 +1,7 @@
 /**
  * Shared throwaway home and copy-cleanup helpers for isolated Workers (ADR 0006, eslint.config.js FILE_OWNERS).
  */
-import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { MKTEMP_SHIM } from "../../guild/src/sandbox/sandbox-seatbelt.ts";
 
@@ -22,7 +22,7 @@ export function makeThrowawayHome(records: string): string {
 /** Copy `relPath` from `realHome` into `boxHome` when it exists (for example, OAuth credentials). */
 export function seedThrowawayHomeFile(boxHome: string, realHome: string, relPath: string): void {
   const src = join(realHome, relPath);
-  if (!existsSync(src)) return;
+  if (!existsSync(src) || !lstatSync(src).isFile()) return;
   const dst = join(boxHome, relPath);
   mkdirSync(dirname(dst), { recursive: true });
   copyFileSync(src, dst);

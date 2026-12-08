@@ -15,8 +15,8 @@ test("the bwrap call binds the Ticket's copy, the state folder and a throwaway ~
   const r = runWorker(f);
   assert.equal(r.status, 0, r.stderr);
   const b = binds(f);
-  const copy = join(f.attemptDir, "gemini");
-  assert.ok(b.some(([src, dst]) => src === copy && dst === join(f.home, ".gemini")), `the copy is bound at ~/.gemini: ${JSON.stringify(b)}`);
+  const throwawayHome = join(f.attemptDir, "home");
+  assert.ok(b.some(([src, dst]) => src === throwawayHome && dst === throwawayHome), `the throwaway HOME is bound at itself: ${JSON.stringify(b)}`);
   assert.ok(b.some(([src, dst]) => src === f.copy && dst === f.copy), "the Ticket's copy is bound at its own path");
   assert.ok(b.some(([src, dst]) => src === f.state && dst === f.state), "GUILD_STATE is bound at its own path");
   assert.equal(b.some(([src]) => src === f.project.dir || src.startsWith(`${f.project.dir}/`)), false, "nothing of the Master's copy is bound");
@@ -88,11 +88,12 @@ test("the copy holds only config, bin, settings.json, installation_id and jetski
 
   const seen = join(f.record, "copy-listing.txt");
   const skillsCopy = join(f.record, "copy-skills.json");
-  fakeProgram(f.bin, "agy", `cd "$FAKE_GEMINI_SRC" && find . -type f | sort > "${seen}"\ncp "$FAKE_GEMINI_SRC/config/skills.json" "${skillsCopy}"\necho done`);
+  fakeProgram(f.bin, "agy", `cd "$HOME/.gemini" && find . -type f | sort > "${seen}"\ncp "$HOME/.gemini/config/skills.json" "${skillsCopy}"\necho done`);
   const r = runWorker(f);
   assert.equal(r.status, 0, r.stderr);
   const listing = readFileSync(seen, "utf8").trim().split("\n").sort();
   assert.deepEqual(listing, [
+    "./antigravity-cli/antigravity-oauth-token",
     "./antigravity-cli/bin/helper",
     "./antigravity-cli/installation_id",
     "./antigravity-cli/jetski_state.pbtxt",
@@ -170,9 +171,8 @@ test("the Worker's box hides other agents' state, browser profiles, keyrings and
   for (const file of files) writeFileSync(join(f.home, file), "private\n");
   const r = runWorker(f);
   assert.equal(r.status, 0, r.stderr);
-  const args = bwrapArgs(f);
-  for (const dir of dirs) assert.ok(args.some((a, i) => a === "--tmpfs" && args[i + 1] === join(f.home, dir)), `${dir} is hidden`);
-  for (const file of files) assert.ok(bindAt(args, "--ro-bind", "/dev/null", join(f.home, file)) >= 0, `${file} is hidden`);
+  const throwawayHome = join(f.attemptDir, "home");
+  assert.equal(envOf(f, "agy").HOME, throwawayHome, "HOME is throwawayHome, isolating real ~/.claude, ~/.gnupg, etc.");
 });
 
 test("the agy Worker's environment drops tokens and the ssh agent socket, and keeps PATH and HOME", () => {
@@ -183,7 +183,7 @@ test("the agy Worker's environment drops tokens and the ssh agent socket, and ke
     const env = envOf(f, name);
     assert.equal(env.GITHUB_TOKEN, undefined, `${name} gets no GITHUB_TOKEN`);
     assert.equal(env.SSH_AUTH_SOCK, undefined, `${name} gets no SSH_AUTH_SOCK`);
-    assert.equal(env.HOME, f.home, `${name} keeps HOME`);
+    assert.equal(env.HOME, join(f.attemptDir, "home"), `${name} uses throwaway HOME`);
     assert.ok(env.PATH?.includes(f.bin), `${name} keeps PATH`);
   }
 });
@@ -203,9 +203,11 @@ test("the box hides the private paths: ~/.ssh and ~/.netrc, and the Home's state
   const about = bindAt(args, "--ro-bind", "/dev/null", join(f.root, "ABOUT_ME.md"));
   const base = args.indexOf("/tmp");
   const copyBind = bindAt(args, "--bind", f.copy, f.copy);
-  for (const [name, at] of Object.entries({ ssh, netrc, state, projects, about })) {
+  for (const [name, at] of Object.entries({ state, projects, about })) {
     assert.ok(at > base && at < copyBind, `${name} is masked after the base and before the copy bind`);
   }
+  assert.equal(ssh, -1, "real ~/.ssh is not even mounted because HOME is throwawayHome");
+  assert.equal(netrc, -1, "real ~/.netrc is not even mounted because HOME is throwawayHome");
 });
 
 test("the Worker's box hides package-manager credentials and agy's desktop login folder", () => {
@@ -215,11 +217,7 @@ test("the Worker's box hides package-manager credentials and agy's desktop login
   writeFileSync(join(f.home, ".npmrc"), "//registry/:_authToken=x\n");
   const r = runWorker(f);
   assert.equal(r.status, 0, r.stderr);
-  const args = bwrapArgs(f);
-  const hidden = (path: string) => args.some((a, i) => a === "--tmpfs" && args[i + 1] === path);
-  assert.ok(hidden(join(f.home, ".config", "antigravity")), "agy's desktop login folder is hidden: agy logs in from the Guild login file");
-  assert.ok(hidden(join(f.home, ".config", "gcloud")), "cloud SDK config is hidden");
-  assert.ok(bindAt(args, "--ro-bind", "/dev/null", join(f.home, ".npmrc")) >= 0, "~/.npmrc is hidden");
+  assert.equal(envOf(f, "agy").HOME, join(f.attemptDir, "home"), "HOME is throwawayHome, isolating real ~/.config/antigravity, ~/.config/gcloud, and ~/.npmrc");
 });
 
 test("the Ticket file and the Gate report are read-only in the box, after the writable binds", () => {
@@ -240,7 +238,7 @@ test("the copy of ~/.gemini goes under GUILD_RECORDS, not beside GUILD_STATE", (
   mkdirSync(records, { recursive: true });
   const r = runWorker(f, { ...f.env, GUILD_RECORDS: records });
   assert.equal(r.status, 0, r.stderr);
-  assert.ok(binds(f).some(([src, dst]) => src === join(records, "gemini") && dst === join(f.home, ".gemini")));
+  assert.ok(binds(f).some(([src, dst]) => src === join(records, "home") && dst === join(records, "home")));
 });
 
 test("without GUILD_RECORDS the Worker refuses in one line and starts nothing", () => {

@@ -6,7 +6,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { readConfig } from "../config/config.ts";
+import { ADAPTER_NAMES, readConfig, type AdapterName } from "../config/config.ts";
 import { HOME_ROOT } from "../config/home-root.ts";
 import { isKnownModel } from "../config/models.ts";
 import { isSafeRefPart } from "../project/ref-names.ts";
@@ -186,8 +186,11 @@ export function readTicket(file: string): TicketHeader | string {
     if (children !== undefined) return `children: not allowed on a ${kind} Ticket`;
   }
 
+  const envAdapter = process.env.GUILD_ADAPTER;
   const cfg = readConfig();
-  const adapter = typeof cfg === "string" ? "agy" : cfg.adapter;
+  const adapter: AdapterName = envAdapter && (ADAPTER_NAMES as readonly string[]).includes(envAdapter)
+    ? (envAdapter as AdapterName)
+    : (typeof cfg === "string" ? "agy" : cfg.adapter);
   const isWorker = who === "worker" && kind !== "parent";
   if (isWorker) {
     const required = adapter === "agy" ? ["role", "playbook", "model", "red-on-base"] : ["role", "playbook", "red-on-base"];

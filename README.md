@@ -152,14 +152,18 @@ Configure `adapter` and optional `reviewer.adapter` in `guild.config.json`, or s
 ## Project Structure
 
 ```text
-guild/       # Core CLI, Runner, Gate, Reviewer, Delivery, and Rails
-adapters/    # Thin harness adapters (agy, claude-code, opencode)
+guild/src/   # Core CLI, organized by domain:
+             #   board/, tickets/, review/, project/, sandbox/, config/,
+             #   commands/, delivery/, gate/, hook/, runner/, and cli.ts
+adapters/    # Thin harness adapters (agy/, claude-code/, opencode/) + shared/
 roles/       # Worker and Reviewer role definitions and file-scope rules
 playbooks/   # Step-by-step execution playbooks (feature, bug-fix, review)
 skills/      # Reusable agent skills (tickets, onboarding, TDD, verification)
 standards/   # Base engineering standards applied across Projects
 checks/      # Repo-level lint and structural guard tests
 docs/adr/    # Architecture Decision Records
+SECURITY.md  # Threat model (Box filesystem/env isolation & network scope)
+CONTRIBUTING.md
 ```
 
 ---
@@ -179,7 +183,59 @@ docs/adr/    # Architecture Decision Records
 
 ---
 
-## Status & Roadmap
+## What Is Built
+
+```text
+  Request ──▶ Ticket ──▶ Worker (Box + Rails) ──▶ Gate (neutral repo) ──▶ Reviewer ──▶ PR
+                │                │                       │                    │
+                └─ guild ticket  └─ turn budget &        └─ typecheck, lint,  └─ must-fix loop
+                   add              hard-stop grace         ./verify, red-       & PR summary
+                                                            on-base check
+```
+
+### Backlog & Planning
+- **Requests & Tickets (`guild request`, `guild ticket`)**: Capture verbatim Requests, validate Tickets (touches, `blocked-by`, `continues`, pattern files, line-count limits), and open/sync GitHub Issues.
+- **Parent Auto-Close & Close (`guild today`, `guild ticket close`)**: Automatically close Parent Tickets and their GitHub Issues when all child Tickets land; close Blocked/held Tickets and clean up their copies.
+- **Project Onboarding (`guild project init`, `guild project check`)**: Scaffold `setup`, `verify`, `checks/lint.json`, `checks/servers.json`, `AGENTS.md`, `GLOSSARY.md`, and CI workflows, and verify Projects in a clean clone.
+
+### Runner & Workers
+- **Runner (`guild run`)**: Execute queued Tickets in isolated copies with dependency ordering (`blocked-by`), `--watch` mode, and `SIGTERM`/`SIGINT` process-group cleanup.
+- **Turn Budget & Hard Stop**: Enforce per-Ticket turn limits with a warning before the hard stop and a grace period before killing runaway Workers.
+- **Retries & Red-on-Base**: Retry failed Attempts with Gate reports, and verify red-on-base Tickets fail on the base commit before running the Worker.
+
+### Sandboxing & Rails
+```text
+  ┌─ Host (Master's Home, ~/.ssh, ~/.gnupg, ~/.aws, main Project) ─────────┐
+  │                                                                        │
+  │  ┌─ Box (bwrap on Linux / sandbox-exec on macOS) ───────────────────┐  │
+  │  │  • Writable: Ticket copy, throwaway HOME/cache, /tmp             │  │
+  │  │  • Stripped: GUILD_* control vars & host credentials             │  │
+  │  │  • Rails: guild hook (Worker) & guild home-rail (Chief)          │  │
+  │  └──────────────────────────────────────────────────────────────────┘  │
+  └────────────────────────────────────────────────────────────────────────┘
+```
+- **OS Sandboxing (`bwrap` / `sandbox-exec`)**: Isolate Workers and Gate steps in a Linux bubblewrap namespace or macOS Seatbelt profile with throwaway `HOME` and npm caches.
+- **Tool Rails (`guild hook`, `guild home-rail`)**: Enforce workspace/Backlog boundaries on edit and shell tool calls for both Workers and the Chief.
+- **Privacy Check (`guild privacy-check`)**: Scan staged files, Ticket titles/bodies, Reviewer findings, and screenshots for private words before committing or posting to GitHub.
+
+### Gate & Verification
+- **Neutral-Repo Gate**: Apply the Worker's diff onto a clean neutral repo and run `typecheck`, `lint`, and `./verify` without `.gitignore` leakage.
+- **Visual Evidence**: Capture Playwright/journeys screenshots and upload them to the configured Evidence repo via `gh api` (never committed to the Project repo).
+
+### Reviewer & PR Delivery
+- **Read-Only Reviewer**: Run a read-only Reviewer against the diff and Gate report, looping `must-fix.md` rounds back to the Builder when needed.
+- **PR Delivery**: Push the branch, open the PR with summary and Evidence links, and mark landed Tickets on `guild run` / `guild today`.
+
+### Harnesses & Cloud Workers
+- **Multi-Harness Adapters (`adapters/`)**: Support `agy`, `claude-code`, and `opencode` Workers and installer hooks.
+- **Cloud Workers (`agy`)**: Run remote Cloud Workers with idle/completion detection (`GUILD-DONE`), loop detection, and `screen.txt` / `cloud-done.json` capture.
+
+### Shared Install Stores & Diagnostics
+- **Home Init & Sync (`guild init`, `guild sync`, `guild adapter`)**: Initialize a Home repo, sync starter roles/playbooks/skills/standards, and install adapter plugins/hooks/skills.
+- **Config & Stats (`guild config`, `guild stats`)**: Inspect resolved adapter/model defaults and local/cloud Landed vs. Blocked statistics.
+
+### CLI & Live TUI
+- **Today, Board & Peek (`guild today`, `guild board`, `guild peek`)**: View active Requests, Tickets, Ready PRs, disk usage, live Runner TUI (`--once` or interactive), and stream Worker logs.
 
 See [docs/built.md](docs/built.md) for the running log of what is built and proven, [docs/adr/](docs/adr/) for architecture decisions, and [GLOSSARY.md](GLOSSARY.md) for domain vocabulary.
 

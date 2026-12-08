@@ -142,7 +142,7 @@ function copyDirIfPresent(src: string, dest: string): void {
 }
 
 function starterConfig(adapter: AdapterChoice): Record<string, unknown> {
-  const resolved: AdapterName = adapter === "none" ? "agy" : adapter;
+  const resolved: AdapterName = adapter === "none" ? "claude-code" : adapter;
   const reviewer = reviewerDefaultsFor(resolved);
   return {
     adapter: resolved,
@@ -220,7 +220,7 @@ const initCommand: Command = {
     }
 
     try {
-      const adapter = opts.adapter ?? "agy";
+      const adapter = opts.adapter ?? "claude-code";
       scaffoldHome(target, adapter);
       let hasGit = existsSync(join(target, ".git"));
       if (opts.git && !hasGit) {
@@ -231,7 +231,7 @@ const initCommand: Command = {
         }
         hasGit = true;
       }
-      installAdapter(opts.adapter ?? "agy", target, hasGit);
+      installAdapter(opts.adapter ?? "claude-code", target, hasGit);
       writeHomePointer(target);
     } catch (err) {
       console.error(`guild init: ${errorMessage(err)}`);

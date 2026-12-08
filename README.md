@@ -125,9 +125,9 @@ When `guild run` finishes, it opens a PR containing:
 
 | Harness | Init command | Auth / Notes |
 | --- | --- | --- |
-| `claude-code` | `guild init --adapter claude-code` | Official Claude Code CLI |
+| `claude-code` | `guild init --adapter claude-code` | Default; official Claude Code CLI |
 | `opencode` | `guild init --adapter opencode` | Provider API keys or zero-login free/local models |
-| `agy` | `guild init --adapter agy` | Default; Antigravity CLI |
+| `agy` | `guild init --adapter agy` | Antigravity CLI |
 
 Configure `adapter` and optional `reviewer.adapter` in `guild.config.json`, or see [adapters/README.md](adapters/README.md).
 

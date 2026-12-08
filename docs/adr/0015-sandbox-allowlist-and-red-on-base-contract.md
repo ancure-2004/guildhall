@@ -1,6 +1,6 @@
 # Strict `boxEnv` allowlist and `redOnBase` exit-code contract
 
-Guildhall's Box currently strips credentials using a regex denylist (`*_TOKEN`, `*_KEY`, `*_SECRET`, `*_PASSWORD`) and its Red-on-Base Gate treats any non-zero exit code (including `127` command not found or `null` timeout) as a passing red-on-base proof. We decided to replace `boxEnv`'s denylist with a strict allowlist of safe baseline variables (plus explicit `opts.allowEnv` for Worker API keys), define an explicit `redOnBase` exit-code contract (`0` = failed, `1` = passed, `null | 2 | 5 | >= 126` = blocked), and keep Box outbound networking enabled (with the threat model documented in `SECURITY.md`) rather than adding `--unshare-net` to `./verify`.
+Guildhall's Box currently strips credentials using a regex denylist (`*_TOKEN`, `*_KEY`, `*_SECRET`, `*_PASSWORD`) and its Red-on-Base Gate treats any non-zero exit code (including `127` command not found or `null` timeout) as a passing red-on-base proof. We decided to replace `boxEnv`'s denylist with a strict allowlist of safe baseline variables (plus explicit `opts.allowEnv` for Worker API keys), define an explicit `redOnBase` exit-code contract (`0` = failed, `1` = passed, any other exit code `!== 1` = blocked), and keep Box outbound networking enabled (with the threat model documented in `SECURITY.md`) rather than adding `--unshare-net` to `./verify`.
 
 ## Considered Options
 
@@ -11,5 +11,5 @@ Guildhall's Box currently strips credentials using a regex denylist (`*_TOKEN`, 
 ## Consequences
 
 - `boxEnv` passes only safe baseline OS/locale/toolchain variables (`PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_*`, `TERM`, `NO_COLOR`, `FORCE_COLOR`, `CI`, `TZ`, `USER`, `LOGNAME`, `SHELL`, and standard non-secret cache vars) plus explicit `opts.allowEnv` keys.
-- `redOnBase` runs with the same `installStoreBinds` and `store?.env` as `seamsOnBranch`, and classifies exit codes strictly: `0` fails (test passed on base), `1` passes (genuine assertion failure), and `null | 2 | 5 | >= 126` blocks (infrastructure/CLI/timeout error).
+- `redOnBase` runs with the same `installStoreBinds` and `store?.env` as `seamsOnBranch`, and classifies exit codes strictly: `0` fails (test passed on base), `1` passes (genuine assertion failure), and any other exit code (`!== 1`, including `null | 2 | 5 | >= 126`) blocks (infrastructure/CLI/timeout error).
 - `SECURITY.md` explicitly documents what the Box protects against (host filesystem, secrets, git config tampering) and what remains in scope (outbound network for LLM inference and local loopback servers).

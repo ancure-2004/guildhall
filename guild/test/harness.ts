@@ -22,7 +22,10 @@ export { alive, beforeEach, runSync, startProcess, test, until } from "./process
 let boxAnswer: boolean | undefined;
 /** Whether the real Box (bwrap) can start here: never inside a Gate step's own Box (no nested namespaces), so tests that run it skip there and run in the full suite before every push. */
 export function boxCanStart(): boolean {
-  boxAnswer ??= runSync("bwrap", ["--ro-bind", "/", "/", "--dev", "/dev", "--unshare-pid", "true"], { encoding: "utf8" }).status === 0;
+  boxAnswer ??=
+    process.platform === "darwin"
+      ? runSync("/usr/bin/sandbox-exec", ["-p", "(version 1)(allow default)", "true"], { encoding: "utf8" }).status === 0
+      : runSync("bwrap", ["--ro-bind", "/", "/", "--dev", "/dev", "--unshare-pid", "true"], { encoding: "utf8" }).status === 0;
   return boxAnswer;
 }
 
@@ -193,8 +196,10 @@ export function createFixtureProject(opts: { files?: Record<string, string> } = 
  * The fixture is left as it was.
  */
 export function makeDiff(project: FixtureProject, files: Record<string, string>): string {
+  const paths = Object.keys(files);
+  if (paths.length === 0) return "\n";
   for (const [path, content] of Object.entries(files)) project.write(path, content);
-  project.git("add", "-A");
+  project.git("add", "--", ...paths);
   const diff = project.git("diff", "--cached", "--binary") + "\n";
   project.git("reset", "-q", "--hard", "HEAD");
   return diff;

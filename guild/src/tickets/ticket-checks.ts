@@ -49,20 +49,20 @@ function hasOriginMain(masterDir: string, trusted: string): boolean {
   return gitSync(masterDir, trusted, ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]).status === 0;
 }
 
-/** Whether `path` exists at `origin/main` in `masterDir`. */
-function existsAtOriginMain(masterDir: string, trusted: string, path: string): boolean {
+/** Whether `path` exists at `baseRef` in `masterDir`. */
+function existsAtRef(masterDir: string, trusted: string, path: string, baseRef: string): boolean {
   const gitPath = gitPathOf(path);
   if (gitPath === undefined) return false;
-  return gitSync(masterDir, trusted, ["cat-file", "-e", `origin/main:${gitPath}`]).status === 0;
+  return gitSync(masterDir, trusted, ["cat-file", "-e", `${baseRef}:${gitPath}`]).status === 0;
 }
 
-/** Read a file blob's UTF-8 text at `origin/main` in `masterDir`, or undefined when absent or not a blob. */
-function readAtOriginMain(masterDir: string, trusted: string, path: string): string | undefined {
+/** Read a file blob's UTF-8 text at `baseRef` in `masterDir`, or undefined when absent or not a blob. */
+function readAtRef(masterDir: string, trusted: string, path: string, baseRef: string): string | undefined {
   const gitPath = gitPathOf(path);
   if (gitPath === undefined) return undefined;
-  const typeCheck = gitSync(masterDir, trusted, ["cat-file", "-t", `origin/main:${gitPath}`]);
+  const typeCheck = gitSync(masterDir, trusted, ["cat-file", "-t", `${baseRef}:${gitPath}`]);
   if (typeCheck.status !== 0 || typeCheck.stdout.trim() !== "blob") return undefined;
-  const content = gitSync(masterDir, trusted, ["cat-file", "-p", `origin/main:${gitPath}`], MAX_BLOB_BYTES);
+  const content = gitSync(masterDir, trusted, ["cat-file", "-p", `${baseRef}:${gitPath}`], MAX_BLOB_BYTES);
   return content.status === 0 ? content.stdout : undefined;
 }
 
@@ -100,6 +100,7 @@ export function checkWorkerTicket(
   const hasMasterDir = lstatSync(masterDir, { throwIfNoEntry: false }) !== undefined;
   const trusted = hasMasterDir ? trustedGitDir(masterDir) : undefined;
   const hasOrigin = trusted !== undefined && gitSync(masterDir, trusted, ["remote", "get-url", "origin"]).status === 0;
+  const baseRef = hasOrigin ? "origin/main" : "main";
   const mainReady =
     trusted !== undefined &&
     (hasOrigin
@@ -133,7 +134,7 @@ export function checkWorkerTicket(
       }
 
       if (trusted !== undefined && mainReady) {
-        const content = readAtOriginMain(masterDir, trusted, touch);
+        const content = readAtRef(masterDir, trusted, touch, baseRef);
         if (content !== undefined) {
           const lines = countLines(content);
           if (lines >= 420) {
@@ -145,7 +146,7 @@ export function checkWorkerTicket(
 
     if (trusted !== undefined && mainReady) {
       const newOutsideTests = header.touches.filter(
-        (t) => !t.startsWith("guild/test/") && !t.startsWith("tests/") && !existsAtOriginMain(masterDir, trusted, t),
+        (t) => !t.startsWith("guild/test/") && !t.startsWith("tests/") && !existsAtRef(masterDir, trusted, t, baseRef),
       );
       if (newOutsideTests.length > 1) {
         warnings.push(`more than one touches: path that does not exist yet outside test folders (${newOutsideTests.length} files)`);
@@ -165,11 +166,11 @@ export function checkWorkerTicket(
     if (patternSection !== undefined && !/^none\b/i.test(patternSection)) {
       const matches = [...patternSection.matchAll(/`([^`]+)`/g)].map((m) => m[1].trim());
       for (const p of matches) {
-        if (p !== "" && !existsAtOriginMain(masterDir, trusted, p)) {
+        if (p !== "" && !existsAtRef(masterDir, trusted, p, baseRef)) {
           if (options?.hasUnmergedBlockers) {
-            warnings.push(`${p}: pattern file does not exist at origin/main (expected from unmerged blocker)`);
+            warnings.push(`${p}: pattern file does not exist at ${baseRef} (expected from unmerged blocker)`);
           } else {
-            refusals.push(`${p}: pattern file does not exist at origin/main`);
+            refusals.push(`${p}: pattern file does not exist at ${baseRef}`);
           }
         }
       }
@@ -179,8 +180,8 @@ export function checkWorkerTicket(
       for (const cmd of header.seamTests) {
         const matches = [...cmd.matchAll(/([^\s'"]+?\.(?:test\.ts)|(?:[^\s'"]*\/)?test_[^\s'"]+?\.py)/g)].map((m) => m[1]);
         for (const testFile of matches) {
-          if (existsAtOriginMain(masterDir, trusted, testFile)) {
-            refusals.push(`${testFile}: Seam test file already exists at origin/main`);
+          if (existsAtRef(masterDir, trusted, testFile, baseRef)) {
+            refusals.push(`${testFile}: Seam test file already exists at ${baseRef}`);
           }
         }
       }

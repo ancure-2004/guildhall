@@ -129,6 +129,10 @@ test("accepts a local-only Project with main branch and no origin remote", async
     ...WORKER_HEADER,
     "touches:",
     "  - src/a.ts",
+    "---",
+    "",
+    "## Follow the pattern in",
+    "`src/a.ts`",
   ]);
   const r = await runGuild(["ticket", "add", file], {
     env: { GUILD_STATE: state, GUILD_BACKLOG: backlog, GUILD_PROJECTS_DIR: projects },

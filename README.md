@@ -56,9 +56,11 @@ Most agent orchestrators keep a supervisor LLM awake to babysit workers, burning
 
 ```bash
 npm install -g guildhall-cli@beta
-guild init --adapter claude-code   # or opencode / agy
-cd your-project && guild project init
-guild ticket add <ticket.md>
+guild init --adapter claude-code                  # or opencode / agy
+guild project init my-app --from <path-or-url>    # auto-scaffolds setup, verify, card
+# Open claude / opencode / agy in ~/guild-work and say:
+#   "Plan a ticket for my-app: <what you want built>"
+# (the guild-tickets skill writes and queues the ticket for you)
 guild run
 ```
 
@@ -84,9 +86,9 @@ guild run
 
 | Concept | Role |
 | --- | --- |
-| **Master & Chief** | You and your planning agent break asks into small vertical-slice Tickets. |
+| **You & Planner** | You and your planning agent break asks into small vertical-slice Tickets. |
 | **Ticket & Seam** | A scoped unit of work with named tests that prove the change fails on `main` and passes on the branch. |
-| **Worker & Box** | A headless agent running inside a sandboxed git clone (`bwrap` / Seatbelt) with a hard turn budget. |
+| **Worker & Sandbox** | A headless agent running inside a sandboxed git clone (`bwrap` / Seatbelt) with Hooks enforcing a hard turn budget. |
 | **Gate & Evidence** | A deterministic script that verifies red-on-base Seams, runs `./verify`, and captures proof. |
 | **Reviewer & PR** | A read-only diff review followed by an automated PR with Evidence; only the Master merges. |
 
@@ -123,9 +125,9 @@ When `guild run` finishes, it opens a PR containing:
 
 | Harness | Init command | Auth / Notes |
 | --- | --- | --- |
-| `claude-code` | `guild init --adapter claude-code` | Official Claude Code CLI |
+| `claude-code` | `guild init --adapter claude-code` | Default; official Claude Code CLI |
 | `opencode` | `guild init --adapter opencode` | Provider API keys or zero-login free/local models |
-| `agy` | `guild init --adapter agy` | Default; Antigravity CLI |
+| `agy` | `guild init --adapter agy` | Antigravity CLI |
 
 Configure `adapter` and optional `reviewer.adapter` in `guild.config.json`, or see [adapters/README.md](adapters/README.md).
 

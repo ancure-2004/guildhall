@@ -4,7 +4,7 @@ Thank you for contributing!
 
 ## Prerequisites
 
-- Node.js `>= 22` (CI tests on Node 22 and 26)
+- Node.js `>= 22` for the compiled CLI (`>= 22.18` to run `.ts` tests directly; CI tests on Node 22 and 26)
 - `git`
 - `bwrap` (bubblewrap) on Linux for full sandboxed Gate/Runner tests
 

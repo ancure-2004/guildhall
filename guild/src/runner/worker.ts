@@ -122,7 +122,8 @@ function watchStop(workerStateDir: string, child: ChildProcess): { stop(): Promi
 /** Run one Worker (an Adapter) in `cwd` with `env`, in its own process group, its output going to `log` as it arrives. */
 export async function runWorker(file: string, cwd: string, env: NodeJS.ProcessEnv, workerStateDir: string, log: (text: string) => void): Promise<Exec> {
   const watches: Array<{ stop(): Promise<void> }> = [];
-  const worker = await exec(file, [], cwd, env, {
+  const isScript = file.endsWith(".js") || file.endsWith(".ts");
+  const worker = await exec(isScript ? process.execPath : file, isScript ? [file] : [], cwd, env, {
     detached: true,
     stopGroupOnExit: true,
     log,

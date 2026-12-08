@@ -41,6 +41,48 @@ jobs:
       - run: npm run test:full
         env:
           TEST_SHARDS: 4
+      - name: npm pack smoke test
+        run: |
+          npm run build
+          TARBALL="$(npm pack --silent)"
+          PREFIX="$(mktemp -d)"
+          npm install -g --prefix "$PREFIX" "./$TARBALL"
+          export PATH="$PREFIX/bin:$PATH"
+          SMOKE_HOME="$(mktemp -d)"
+          STUB_BIN="$(mktemp -d)"
+          cat > "$STUB_BIN/claude" <<'STUB'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          echo "smoke" >> README.md
+          git add README.md
+          git commit -m "S-01: smoke edit"
+          STUB
+          chmod +x "$STUB_BIN/claude"
+          export PATH="$STUB_BIN:$PATH"
+          export ANTHROPIC_API_KEY="sk-ant-smoke"
+          guild init "$SMOKE_HOME" --adapter claude-code
+          cd "$SMOKE_HOME"
+          guild project init smoke-app --no-ci --no-verify
+          git -C projects/smoke-app config user.email "ci@example.com"
+          git -C projects/smoke-app config user.name "CI"
+          git -C projects/smoke-app branch -M main
+          git -C projects/smoke-app add -A
+          git -C projects/smoke-app commit -m "init"
+          mkdir -p state/tickets/smoke-app
+          cat > state/tickets/smoke-app/S-01.md <<'EOF'
+          ---
+          project: smoke-app
+          door: two-way
+          role: builder
+          playbook: feature
+          red-on-base: no
+          touches:
+            - README.md
+          ---
+          # Smoke ticket
+          EOF
+          guild ticket add state/tickets/smoke-app/S-01.md
+          guild run
 
   macos:
     runs-on: macos-latest

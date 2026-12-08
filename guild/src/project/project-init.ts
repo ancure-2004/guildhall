@@ -46,7 +46,9 @@ function detectStackScripts(target: string): { setup: string; verify: string } {
       ? "pnpm install --frozen-lockfile"
       : existsSync(join(target, "yarn.lock"))
         ? "yarn install --frozen-lockfile"
-        : "npm ci";
+        : existsSync(join(target, "package-lock.json"))
+          ? "npm ci"
+          : "npm install";
     const verifyLines = ["npm test"];
     try {
       const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { scripts?: Record<string, unknown> };
@@ -181,7 +183,6 @@ export async function initProject(name: string, options: ProjectInitOptions = {}
   writeScaffoldFile(join(target, "setup"), detected.setup, force, lines, join(name, "setup"), true);
   const verifyContent = options.verify === false ? VERIFY_NOOP_SCRIPT : detected.verify;
   writeScaffoldFile(join(target, "verify"), verifyContent, force, lines, join(name, "verify"), true);
-  writeScaffoldFile(join(target, "checks", "lint.json"), "{}\n", force, lines, join(name, "checks/lint.json"));
   writeScaffoldFile(
     join(target, "checks", "servers.json"),
     '{\n  "servers": []\n}\n',
@@ -213,6 +214,12 @@ export async function initProject(name: string, options: ProjectInitOptions = {}
   writeScaffoldFile(cardPath, cardTemplate(name, tickets), force, lines, join("cards", `${name}.md`));
 
   if (options.check === false) {
+    return { lines, passed: true };
+  }
+
+  const dirty = gitSync(target, undefined, ["status", "--porcelain"]);
+  if (dirty.status === 0 && dirty.stdout.trim() !== "") {
+    lines.push(`next: commit the scaffolded files in ${name}, then run \`guild project check ${name}\``);
     return { lines, passed: true };
   }
 

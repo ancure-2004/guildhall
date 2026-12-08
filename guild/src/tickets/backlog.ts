@@ -5,9 +5,9 @@
  * Ticket states) and today.ts (`guild today`).
  */
 import { runSync } from "../runner/steps.ts";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { HOME_ROOT } from "../config/home-root.ts";
+import { HOME_ROOT, PACKAGE_ROOT } from "../config/home-root.ts";
 
 /** The Backlog file: $GUILD_BACKLOG, else the Home's gitignored backlog/backlog.md. */
 function backlogFile(): string {
@@ -32,11 +32,22 @@ export function prOf(item: Item): string | undefined {
   return link !== undefined && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(link) ? link : undefined;
 }
 
+/** Resolve the tasks-axi binary: $GUILD_TASKS_AXI, then local/hoisted node_modules/.bin, else PATH. */
+function tasksAxiBin(): string {
+  const override = process.env.GUILD_TASKS_AXI;
+  if (override) return override;
+  for (const dir of [join(PACKAGE_ROOT, "node_modules", ".bin"), join(PACKAGE_ROOT, "..", ".bin")]) {
+    const bin = join(dir, "tasks-axi");
+    if (existsSync(bin)) return bin;
+  }
+  return "tasks-axi";
+}
+
 /** Run tasks-axi against the Backlog file; throws BacklogError on failure. */
 export function tasksAxi(args: string[]): string {
   const file = backlogFile();
   mkdirSync(dirname(file), { recursive: true });
-  const r = runSync(process.env.GUILD_TASKS_AXI || "tasks-axi", [...args, "--file", file], {
+  const r = runSync(tasksAxiBin(), [...args, "--file", file], {
     encoding: "utf8",
   });
   if (r.error) throw new BacklogError(`cannot run tasks-axi: ${r.error.message}`);

@@ -209,7 +209,7 @@ CONTRIBUTING.md
   │                                                                        │
   │  ┌─ Box (bwrap on Linux / sandbox-exec on macOS) ───────────────────┐  │
   │  │  • Writable: Ticket copy, throwaway HOME/cache, /tmp             │  │
-  │  │  • Stripped: GUILD_* control vars & host credentials             │  │
+  │  │  • Allowlist: GUILD_* badges & explicit Worker API keys only     │  │
   │  │  • Rails: guild hook (Worker) & guild home-rail (Chief)          │  │
   │  └──────────────────────────────────────────────────────────────────┘  │
   └────────────────────────────────────────────────────────────────────────┘

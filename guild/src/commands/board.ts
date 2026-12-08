@@ -1,1 +1,1 @@
-export { boardCommand as default } from "../board.ts";
+export { boardCommand as default } from "../board/board.ts";

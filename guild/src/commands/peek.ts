@@ -1,1 +1,1 @@
-export { peekCommand as default } from "../peek.ts";
+export { peekCommand as default } from "../board/peek.ts";

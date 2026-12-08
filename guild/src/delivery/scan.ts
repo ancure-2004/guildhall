@@ -8,8 +8,8 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { CopyChanges } from "../copy-changes.ts";
-import { hitLines, holdsWord } from "../private-words.ts";
+import type { CopyChanges } from "../tickets/copy-changes.ts";
+import { hitLines, holdsWord } from "../config/private-words.ts";
 import { blobBytes, entriesBetween, type TipEntry } from "./git.ts";
 
 /** The biggest blob read for the privacy check (20 MB); a bigger one Blocks. */

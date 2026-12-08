@@ -10,13 +10,13 @@
  */
 import { existsSync } from "node:fs";
 import { join, basename, dirname } from "node:path";
-import { errorMessage } from "../errors.ts";
+import { errorMessage } from "../config/errors.ts";
 import { newHome, stepCaches, type StepHomes } from "../runner/home.ts";
-import { boxedCommand, projectBinds } from "../sandbox.ts";
+import { boxedCommand, projectBinds } from "../sandbox/sandbox.ts";
 import { appendLog, closeLog, openVerifyLog, removeRunnerPath, writeFresh } from "../runner/state.ts";
 import { addCopy, exec, gateStepTimeoutMs, howItEnded, inheritedEnv } from "../runner/steps.ts";
 import { runSetup } from "./setup.ts";
-import { BEFORE_FOLDER, journeyOf, screenshotsIn } from "../screenshots.ts";
+import { BEFORE_FOLDER, journeyOf, screenshotsIn } from "../tickets/screenshots.ts";
 
 /** One screenshot of the branch's run and its base screenshot (a path under `before/`), or "new" when the base run made none. */
 export type BeforePair = { after: string; before: string };

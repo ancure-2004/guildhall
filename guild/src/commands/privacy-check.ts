@@ -4,8 +4,8 @@
  * pre-commit hook in the repo being committed, against the index git is using.
  */
 import type { Command } from "../cli.ts";
-import { gitSync, trustedGitDir } from "../git-safe.ts";
-import { hitLines, noListWarning, privateMatchers } from "../private-words.ts";
+import { gitSync, trustedGitDir } from "../sandbox/git-safe.ts";
+import { hitLines, noListWarning, privateMatchers } from "../config/private-words.ts";
 
 function git(args: string[]): string {
   const cwd = process.cwd();

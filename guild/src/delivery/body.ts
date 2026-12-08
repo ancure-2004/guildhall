@@ -5,9 +5,9 @@
  * a heading, a link, an image, an HTML tag, a code fence or a mention escaped.
  */
 import { readFileSync } from "node:fs";
-import { HOME_ROOT } from "../home-root.ts";
-import { plainTitle } from "../issue-body.ts";
-import type { Door, MergeDanger } from "../review-output.ts";
+import { HOME_ROOT } from "../config/home-root.ts";
+import { plainTitle } from "../tickets/issue-body.ts";
+import type { Door, MergeDanger } from "../review/review-output.ts";
 import type { Pairs } from "./evidence.ts";
 
 /** The most characters one Worker slot keeps. */

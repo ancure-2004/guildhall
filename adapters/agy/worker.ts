@@ -13,10 +13,10 @@
 import { spawnInherit } from "../../guild/src/runner/steps.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { errorMessage } from "../../guild/src/errors.ts";
-import { HOME_ROOT } from "../../guild/src/home-root.ts";
-import { REVIEW_TEMPLATE } from "../../guild/src/review-output.ts";
-import { boxBinary, boxMissingMessage, boxPlatform, boxedCommand, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox.ts";
+import { errorMessage } from "../../guild/src/config/errors.ts";
+import { HOME_ROOT } from "../../guild/src/config/home-root.ts";
+import { REVIEW_TEMPLATE } from "../../guild/src/review/review-output.ts";
+import { boxBinary, boxMissingMessage, boxPlatform, boxedCommand, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox/sandbox.ts";
 import { LOGIN_MISSING_EXIT, LOGIN_SCOPE, LOGIN_TOKEN, loginLine, tokenProblem } from "./login.ts";
 import { makeThrowawayHome, removeThrowawayCopies } from "../shared/throwaway-home.ts";
 import { makeAgyState, makeLoginState } from "./agy-state.ts";

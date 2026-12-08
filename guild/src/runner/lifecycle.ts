@@ -5,13 +5,13 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Item } from "../backlog.ts";
-import { endHold } from "../end-hold.ts";
-import { errorMessage } from "../errors.ts";
-import { asObject } from "../json.ts";
-import { readOutcomes } from "../outcomes-read.ts";
-import { stateDir } from "../state.ts";
-import { holdTicket } from "../tickets.ts";
+import type { Item } from "../tickets/backlog.ts";
+import { endHold } from "../tickets/end-hold.ts";
+import { errorMessage } from "../config/errors.ts";
+import { asObject } from "../config/json.ts";
+import { readOutcomes } from "../board/outcomes-read.ts";
+import { stateDir } from "../config/state.ts";
+import { holdTicket } from "../tickets/tickets.ts";
 import type { ReviewLog } from "./review.ts";
 import { appendOutcome, writeRunFile, type AttemptRecord } from "./state.ts";
 

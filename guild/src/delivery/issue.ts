@@ -10,11 +10,11 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { errorMessage } from "../errors.ts";
-import { trustedGitDir } from "../git-safe.ts";
-import { issueFor, privateProblem } from "../issue-body.ts";
+import { errorMessage } from "../config/errors.ts";
+import { trustedGitDir } from "../sandbox/git-safe.ts";
+import { issueFor, privateProblem } from "../tickets/issue-body.ts";
 import { exec, howItEnded } from "../runner/steps.ts";
-import { stateDir } from "../state.ts";
+import { stateDir } from "../config/state.ts";
 import { originUrl, repoOf, safeTail } from "./git.ts";
 
 /** How long `gh issue create` or `gh issue edit` may take: 2 minutes. */

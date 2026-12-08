@@ -12,7 +12,7 @@ export const DOORS = {
   "git-door": {
     id: "guild/git-door",
     program: "git",
-    doors: ["guild/src/git-safe.ts"],
+    doors: ["guild/src/sandbox/git-safe.ts"],
     allowed: [],
     cap: 0,
     message: (r) => `Git runs only through ${r.doors.join(", ")} (ADR 0009): its commands switch off config that runs commands and check the checkout. Call safeGitCommand or gitSync.`,
@@ -27,7 +27,7 @@ export const DOORS = {
   },
   "process-door": {
     id: "guild/process-door",
-    doors: ["guild/src/runner/steps*.ts", "guild/src/git-safe.ts"],
+    doors: ["guild/src/runner/steps*.ts", "guild/src/sandbox/git-safe.ts"],
     allowed: [],
     cap: 0,
     message: (r) => `Child processes start only through the exec and Box modules (ADR 0009): ${r.doors.join(", ")}. Call exec or boxedCommand instead of importing node:child_process.`,

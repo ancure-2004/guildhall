@@ -6,9 +6,9 @@
  * Progress is decided without the copy's git (ADR 0008): the content fingerprint of copy-changes.ts, read-only, before and after
  * the Worker. It is taken only while a later entry exists to move to.
  */
-import { stopCount, stopFor } from "../config.ts";
-import { changesBetween, copyChanges, type CopyChanges } from "../copy-changes.ts";
-import { turnBudget } from "../turn-budget.ts";
+import { stopCount, stopFor } from "../config/config.ts";
+import { changesBetween, copyChanges, type CopyChanges } from "../tickets/copy-changes.ts";
+import { turnBudget } from "../config/turn-budget.ts";
 
 /** One Ticket's turn budget: the stop entries, which one the next Attempt uses, and the copy's fingerprint before the running Worker. */
 export type StopPlan = { stop: number | number[]; index: number; before?: CopyChanges };

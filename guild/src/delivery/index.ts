@@ -5,17 +5,17 @@
  * A Project with no `origin` is held as before (no PR is possible). Any failure Blocks with its reason and keeps the copy.
  */
 import { homedir, tmpdir } from "node:os";
-import { changesBetween, copyChanges, type CopyChanges } from "../copy-changes.ts";
-import type { FollowUp } from "../follow-up.ts";
-import { HOME_ROOT } from "../home-root.ts";
-import { viewPr } from "../landed.ts";
-import { noListWarning, privateMatchers } from "../private-words.ts";
+import { changesBetween, copyChanges, type CopyChanges } from "../tickets/copy-changes.ts";
+import type { FollowUp } from "../tickets/follow-up.ts";
+import { HOME_ROOT } from "../config/home-root.ts";
+import { viewPr } from "../tickets/landed.ts";
+import { noListWarning, privateMatchers } from "../config/private-words.ts";
 import type { StepHomes } from "../runner/home.ts";
 import type { Records } from "../runner/review.ts";
 import { writeRunFile } from "../runner/state.ts";
 import { exec, howItEnded } from "../runner/steps.ts";
-import { screenshotsIn } from "../screenshots.ts";
-import type { TicketHeader } from "../ticket.ts";
+import { screenshotsIn } from "../tickets/screenshots.ts";
+import type { TicketHeader } from "../tickets/ticket.ts";
 import { prBody, titleOf } from "./body.ts";
 import { deliverySettings, EVIDENCE_REPO_HELP, prepareEvidence, uploadEvidence } from "./evidence.ts";
 import { bundleTip, cloudTipCheck, commitObjects, dropTip, entriesBetween, fetchBundle, originUrl, pushTip, repoOf, safeTail } from "./git.ts";

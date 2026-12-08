@@ -7,13 +7,13 @@
  * and none is left to start. Once the Home's machinery changed (runner/alarm.ts), it starts no more; the Tickets in flight finish.
  */
 import { resolve } from "node:path";
-import { listItems, type Item } from "../backlog.ts";
-import { errorMessage } from "../errors.ts";
-import { HOME_ROOT } from "../home-root.ts";
-import { interrupted } from "../process-group.ts";
-import { readTicket } from "../ticket.ts";
-import { queuedTickets } from "../tickets.ts";
-import { doneTicketIds, waitingOn } from "../waiting.ts";
+import { listItems, type Item } from "../tickets/backlog.ts";
+import { errorMessage } from "../config/errors.ts";
+import { HOME_ROOT } from "../config/home-root.ts";
+import { interrupted } from "../sandbox/process-group.ts";
+import { readTicket } from "../tickets/ticket.ts";
+import { queuedTickets } from "../tickets/tickets.ts";
+import { doneTicketIds, waitingOn } from "../board/waiting.ts";
 import { newTicketsHalt } from "./alarm.ts";
 import { type CiFailure } from "./ci-watch.ts";
 import { runTicket, type RunOptions } from "./ticket.ts";

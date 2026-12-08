@@ -8,7 +8,7 @@
 import { join } from "node:path";
 import { makeThrowawayHome, removeThrowawayCopies } from "../shared/throwaway-home.ts";
 import { spawnInherit } from "../../guild/src/runner/steps.ts";
-import { boxBinary, boxMissingMessage, boxedCommand, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox.ts";
+import { boxBinary, boxMissingMessage, boxedCommand, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox/sandbox.ts";
 
 const OPENCODE_ALLOW_ENV = [
   "ANTHROPIC_API_KEY",

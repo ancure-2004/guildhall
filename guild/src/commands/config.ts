@@ -1,6 +1,6 @@
 /** `guild config`: print the settings guild runs with (defaults filled in), or why the file is refused. */
 import type { Command } from "../cli.ts";
-import { configFile, readConfig } from "../config.ts";
+import { configFile, readConfig } from "../config/config.ts";
 
 const configCommand: Command = {
   name: "config",

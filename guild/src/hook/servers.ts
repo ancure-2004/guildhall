@@ -13,7 +13,7 @@
  * words are the command's words from that start, in a row. Path words match by basename (`.venv/bin/uvicorn` is
  * `uvicorn`, `./start.sh` is `start.sh`).
  */
-import { errorMessage } from "../errors.ts";
+import { errorMessage } from "../config/errors.ts";
 
 export const SERVERS_CONFIG = "checks/servers.json";
 /** The largest servers file the Runner accepts at the base commit (16 KB). */

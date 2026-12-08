@@ -18,8 +18,8 @@
 import { existsSync } from "node:fs";
 import { runSync } from "../runner/steps.ts";
 import { join, sep } from "node:path";
-import { errorMessage } from "../errors.ts";
-import { boxBinary, boxMissingMessage, boxedCommand, type Bind } from "../sandbox.ts";
+import { errorMessage } from "../config/errors.ts";
+import { boxBinary, boxMissingMessage, boxedCommand, type Bind } from "../sandbox/sandbox.ts";
 
 export const LINT_CONFIG = "checks/lint.json";
 /** The environment name the Runner passes the lint command in. */

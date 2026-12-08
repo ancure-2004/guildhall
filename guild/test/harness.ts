@@ -6,7 +6,7 @@ import { type ChildProcess } from "node:child_process";
 import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { HOME_ROOT } from "../src/home-root.ts";
+import { HOME_ROOT } from "../src/config/home-root.ts";
 import { runSync, startProcess } from "./processes.ts";
 export { HOME_ROOT };
 /** The Master's shell may set GUILD_* (GUILD_STATE, GUILD_PROJECTS_DIR in ~/.bashrc): drop every inherited one, so a test sees only what it sets itself and never the real state folder. */

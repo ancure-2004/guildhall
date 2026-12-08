@@ -1,12 +1,12 @@
 /** `guild project check <name>` and `guild project installs <name> [--prune]` (spec 0003 story 15, IB.2, IB.5). */
 import type { Command } from "../cli.ts";
-import { errorMessage } from "../errors.ts";
-import { projectInstalls } from "../installs.ts";
-import { pruneProjectInstalls } from "../installs-prune.ts";
-import { checkProject } from "../project-check.ts";
-import { ciProject } from "../project-ci.ts";
-import { initProject, type ProjectInitOptions } from "../project-init.ts";
-import { promptProjectInit } from "../project-init-prompt.ts";
+import { errorMessage } from "../config/errors.ts";
+import { projectInstalls } from "../config/installs.ts";
+import { pruneProjectInstalls } from "../config/installs-prune.ts";
+import { checkProject } from "../project/project-check.ts";
+import { ciProject } from "../project/project-ci.ts";
+import { initProject, type ProjectInitOptions } from "../project/project-init.ts";
+import { promptProjectInit } from "../project/project-init-prompt.ts";
 
 const USAGE =
   "guild project: usage: guild project check <name> | guild project installs <name> [--prune] | guild project ci <name> [--force] | guild project init <name> [--from <url-or-path>] [--ci|--no-ci] [--verify|--no-verify] [--docs|--no-docs] [--tickets github|local] [--force] [--no-check] [--yes]";

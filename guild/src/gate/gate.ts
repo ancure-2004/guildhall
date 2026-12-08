@@ -13,10 +13,10 @@
  */
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { stateDir } from "../state.ts";
-import { gitSync } from "../git-safe.ts";
-import { reviewerChanges } from "../review-baseline.ts";
-import { RUNNER_FILES } from "../copy-changes.ts";
+import { stateDir } from "../config/state.ts";
+import { gitSync } from "../sandbox/git-safe.ts";
+import { reviewerChanges } from "../review/review-baseline.ts";
+import { RUNNER_FILES } from "../tickets/copy-changes.ts";
 import { judgeWrite, NO_PROJECT_DIR, projectRoot } from "../hook/allowed-files.ts";
 import { capFindings, hookLintBox, lintCommandFromEnv, lintFile, type LintBox } from "../hook/lint.ts";
 

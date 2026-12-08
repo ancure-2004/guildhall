@@ -6,7 +6,7 @@
  */
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { Command } from "../cli.ts";
-import { HOME_ROOT } from "../home-root.ts";
+import { HOME_ROOT } from "../config/home-root.ts";
 import { shellCommand, writeTargets } from "../hook/tool-call.ts";
 
 const REASON =

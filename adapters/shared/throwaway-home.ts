@@ -3,7 +3,7 @@
  */
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { MKTEMP_SHIM } from "../../guild/src/sandbox-seatbelt.ts";
+import { MKTEMP_SHIM } from "../../guild/src/sandbox/sandbox-seatbelt.ts";
 
 /** The folders of one Worker's throwaway copies under its records folder: the agy state, the login copy, and the macOS throwaway home. */
 const COPIES = ["gemini", "agy-login", "home"];

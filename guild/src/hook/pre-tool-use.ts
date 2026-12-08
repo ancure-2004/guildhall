@@ -9,9 +9,9 @@
 import { judgeWrite } from "./allowed-files.ts";
 import type { HookInput } from "./input.ts";
 import type { HookOutput } from "./index.ts";
-import { budgetDir, spentReason } from "../turn-budget.ts";
+import { budgetDir, spentReason } from "../config/turn-budget.ts";
 import { parseServers, SERVERS_ENV, startsServer } from "./servers.ts";
-import { errorMessage } from "../errors.ts";
+import { errorMessage } from "../config/errors.ts";
 import { shellCommand, writeTargets } from "./tool-call.ts";
 
 /** `name` as a whole path component or argument: `x/name/y`, `~/name`, `"name"`, `name;`. */

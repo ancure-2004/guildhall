@@ -15,9 +15,9 @@ import { checkoutRoot, hideFromGit } from "../git-hide.ts";
 import { linkClaudeCodeSkills } from "../shared/claude-code-skills.ts";
 import type { InstallContext, WorkerHooksContext } from "../shared/install-types.ts";
 import { AGY_TOOLS } from "../../guild/src/hook/tool-call.ts";
-import { isReadOnly } from "../../guild/src/roles.ts";
-import { asObject, readJson } from "../../guild/src/json.ts";
-import { reachableWithoutLinks } from "../../guild/src/regular-file.ts";
+import { isReadOnly } from "../../guild/src/config/roles.ts";
+import { asObject, readJson } from "../../guild/src/config/json.ts";
+import { reachableWithoutLinks } from "../../guild/src/sandbox/regular-file.ts";
 
 /** The hook name guild owns inside hooks.json; other names are left alone. */
 const HOOK_NAME = "guild";

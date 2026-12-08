@@ -11,7 +11,7 @@ import type { HookOutput } from "./index.ts";
 import { messageToWorker, type HookInput } from "./input.ts";
 import { capFindings, hookLintBox, lintCommandFromEnv, lintFile } from "./lint.ts";
 import { takeLintNotes } from "./lint-notes.ts";
-import { budgetDir, takeWarning } from "../turn-budget.ts";
+import { budgetDir, takeWarning } from "../config/turn-budget.ts";
 
 export function postInvocation(input: HookInput): HookOutput {
   const dir = budgetDir();

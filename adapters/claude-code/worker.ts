@@ -7,9 +7,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeThrowawayHome, removeThrowawayCopies } from "../shared/throwaway-home.ts";
-import { HOME_ROOT } from "../../guild/src/home-root.ts";
+import { HOME_ROOT } from "../../guild/src/config/home-root.ts";
 import { spawnInherit } from "../../guild/src/runner/steps.ts";
-import { boxBinary, boxMissingMessage, boxedCommand, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox.ts";
+import { boxBinary, boxMissingMessage, boxedCommand, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox/sandbox.ts";
 
 function readRolePrompt(role: string): string {
   const file = join(HOME_ROOT, "roles", role, `${role}.md`);

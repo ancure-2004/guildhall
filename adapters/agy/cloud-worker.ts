@@ -9,12 +9,12 @@
  */
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { errorMessage } from "../../guild/src/errors.ts";
-import { trustedGitDir } from "../../guild/src/git-safe.ts";
-import { HOME_ROOT } from "../../guild/src/home-root.ts";
+import { errorMessage } from "../../guild/src/config/errors.ts";
+import { trustedGitDir } from "../../guild/src/sandbox/git-safe.ts";
+import { HOME_ROOT } from "../../guild/src/config/home-root.ts";
 import { startInteractive } from "../../guild/src/runner/steps-interactive.ts";
 import { gitIn } from "../../guild/src/runner/steps.ts";
-import { boxBinary, boxMissingMessage, boxPlatform, boxedCommand, type Bind } from "../../guild/src/sandbox.ts";
+import { boxBinary, boxMissingMessage, boxPlatform, boxedCommand, type Bind } from "../../guild/src/sandbox/sandbox.ts";
 import { makeThrowawayHome, removeThrowawayCopies } from "../shared/throwaway-home.ts";
 import { makeAgyState, makeLoginState } from "./agy-state.ts";
 import { afterPoll, cloudCheckMs, cloudLimitMs, cloudPollMs, idle, looping, noProgress, otherBranch, startProgress } from "./cloud-checks.ts";

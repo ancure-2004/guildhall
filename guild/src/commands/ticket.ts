@@ -1,1 +1,1 @@
-export { ticketCommand as default } from "../tickets.ts";
+export { ticketCommand as default } from "../tickets/tickets.ts";

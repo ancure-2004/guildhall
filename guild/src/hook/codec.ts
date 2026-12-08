@@ -3,7 +3,7 @@
  * harness-specific hook payloads on stdin into canonical `HookInput` and
  * encodes canonical `HookOutput` decisions back to the harness.
  */
-import { ADAPTER_NAMES, type AdapterName } from "../config.ts";
+import { ADAPTER_NAMES, type AdapterName } from "../config/config.ts";
 import type { HookOutput } from "./index.ts";
 import { readHookInput, type HookInput, type ToolCall } from "./input.ts";
 

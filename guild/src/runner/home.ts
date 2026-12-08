@@ -8,8 +8,8 @@
  */
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { MKTEMP_SHIM } from "../sandbox-seatbelt.ts";
-import { stateDir } from "../state.ts";
+import { MKTEMP_SHIM } from "../sandbox/sandbox-seatbelt.ts";
+import { stateDir } from "../config/state.ts";
 
 /** Where a Ticket's boxed steps get their HOME (a fresh folder each, in `homes`) and keep their package caches (`cache`). */
 export type StepHomes = { homes: string; cache: string; npmCache?: string };

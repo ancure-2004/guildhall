@@ -41,9 +41,10 @@ jobs:
           export PATH="$STUB_BIN:$PATH"
           guild init "$SMOKE_HOME" --adapter claude-code
           cd "$SMOKE_HOME"
-          git config user.email "ci@example.com"
-          git config user.name "CI"
           guild project init smoke-app --no-ci
+          git -C projects/smoke-app config user.email "ci@example.com"
+          git -C projects/smoke-app config user.name "CI"
+          git -C projects/smoke-app branch -M main
           git -C projects/smoke-app add -A
           git -C projects/smoke-app commit -m "init"
           cat > /tmp/smoke-ticket.md <<'EOF'
@@ -85,34 +86,4 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run test:quick
-      - name: npm pack smoke test
-        run: |
-          npm run build
-          TARBALL="$(npm pack --silent)"
-          PREFIX="$(mktemp -d)"
-          npm install -g --prefix "$PREFIX" "./$TARBALL"
-          export PATH="$PREFIX/bin:$PATH"
-          SMOKE_HOME="$(mktemp -d)"
-          STUB_BIN="$(mktemp -d)"
-          printf '#!/usr/bin/env bash\nexit 0\n' > "$STUB_BIN/claude"
-          chmod +x "$STUB_BIN/claude"
-          export PATH="$STUB_BIN:$PATH"
-          guild init "$SMOKE_HOME" --adapter claude-code
-          cd "$SMOKE_HOME"
-          git config user.email "ci@example.com"
-          git config user.name "CI"
-          guild project init smoke-app --no-ci
-          git -C projects/smoke-app add -A
-          git -C projects/smoke-app commit -m "init"
-          cat > /tmp/smoke-ticket.md <<'EOF'
-          ---
-          id: S-01
-          project: smoke-app
-          role: builder
-          touches:
-            - README.md
-          ---
-          # Smoke ticket
-          EOF
-          guild ticket add /tmp/smoke-ticket.md
       - run: node --test guild/test/gate/macos-seatbelt-live.test.ts

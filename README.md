@@ -58,7 +58,7 @@ Most agent orchestrators keep a supervisor LLM awake to babysit workers, burning
 npm install -g guildhall-cli@beta
 guild init --adapter claude-code                  # or opencode / agy
 guild project init my-app --from <path-or-url>    # auto-scaffolds setup, verify, card
-# Open claude / opencode / agy in ~/guild-work and say:
+# Open claude / opencode / agy in ~/guildhall and say:
 #   "Plan a ticket for my-app: <what you want built>"
 # (the guild-tickets skill writes and queues the ticket for you)
 guild run
@@ -174,7 +174,7 @@ CONTRIBUTING.md
 
 | Command | What it does |
 | --- | --- |
-| `guild init` | Scaffold a new Guildhall Home (`~/guild-work`) |
+| `guild init` | Scaffold a new Guildhall Home (`~/guildhall`) |
 | `guild project init` | Onboard a Project into the Home |
 | `guild project check <name>` | Prove a Project's `./setup` and `./verify` in a clean clone |
 | `guild request add "<text>"` | Capture an ask in the Backlog |

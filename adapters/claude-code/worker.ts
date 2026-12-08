@@ -5,8 +5,9 @@
  * inside `boxedCommand` with `ANTHROPIC_API_KEY` via Worker-only `allowEnv`.
  */
 import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
-import { makeThrowawayHome, removeThrowawayCopies } from "../shared/throwaway-home.ts";
+import { makeThrowawayHome, removeThrowawayCopies, seedThrowawayHomeFile } from "../shared/throwaway-home.ts";
 import { badge, HELD_SIGNALS, parseInstallBinds, promptFor, reviewPrompt } from "../shared/worker-prompt.ts";
 import { HOME_ROOT } from "../../guild/src/config/home-root.ts";
 import { spawnInherit } from "../../guild/src/runner/steps.ts";
@@ -15,6 +16,12 @@ import { boxBinary, boxMissingMessage, boxedCommand, onPath, projectBinds, readO
 function readRolePrompt(role: string): string {
   const file = join(HOME_ROOT, "roles", role, `${role}.md`);
   return existsSync(file) ? readFileSync(file, "utf8") : `You are the ${role} Worker.`;
+}
+
+function seedClaudeOAuth(boxHome: string): void {
+  const realHome = process.env.HOME || homedir();
+  seedThrowawayHomeFile(boxHome, realHome, ".claude/.credentials.json");
+  seedThrowawayHomeFile(boxHome, realHome, ".claude.json");
 }
 
 async function main(): Promise<number> {
@@ -57,6 +64,7 @@ async function main(): Promise<number> {
     : promptFor(role, ticket, ticketFile, playbookText, copy, Number(attempt));
 
   const boxHome = makeThrowawayHome(recordsDir);
+  seedClaudeOAuth(boxHome);
   const agentsJson = JSON.stringify({ [role]: { description: `Guildhall ${role} Worker`, prompt: readRolePrompt(role) } });
   const args = ["-p", "--dangerously-skip-permissions", "--agents", agentsJson, "--agent", role];
   if (process.env.GUILD_MODEL) args.push("--model", process.env.GUILD_MODEL);

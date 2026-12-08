@@ -1,8 +1,8 @@
 /**
  * Shared throwaway home and copy-cleanup helpers for isolated Workers (ADR 0006, eslint.config.js FILE_OWNERS).
  */
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { MKTEMP_SHIM } from "../../guild/src/sandbox/sandbox-seatbelt.ts";
 
 /** The folders of one Worker's throwaway copies under its records folder: the agy state, the login copy, and the macOS throwaway home. */
@@ -17,6 +17,15 @@ export function makeThrowawayHome(records: string): string {
   writeFileSync(mktemp, MKTEMP_SHIM);
   chmodSync(mktemp, 0o755);
   return dir;
+}
+
+/** Copy `relPath` from `realHome` into `boxHome` when it exists (for example, OAuth credentials). */
+export function seedThrowawayHomeFile(boxHome: string, realHome: string, relPath: string): void {
+  const src = join(realHome, relPath);
+  if (!existsSync(src)) return;
+  const dst = join(boxHome, relPath);
+  mkdirSync(dirname(dst), { recursive: true });
+  copyFileSync(src, dst);
 }
 
 /** Delete one Worker's throwaway copies under `records` (the agy state, the login copy, and the macOS throwaway home). */

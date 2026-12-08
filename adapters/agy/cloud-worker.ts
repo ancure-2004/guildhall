@@ -15,7 +15,8 @@ import { HOME_ROOT } from "../../guild/src/home-root.ts";
 import { startInteractive } from "../../guild/src/runner/steps-interactive.ts";
 import { gitIn } from "../../guild/src/runner/steps.ts";
 import { boxBinary, boxMissingMessage, boxPlatform, boxedCommand, type Bind } from "../../guild/src/sandbox.ts";
-import { makeAgyState, makeLoginState, makeThrowawayHome, removeAgyCopies } from "./agy-state.ts";
+import { makeThrowawayHome, removeThrowawayCopies } from "../shared/throwaway-home.ts";
+import { makeAgyState, makeLoginState } from "./agy-state.ts";
 import { afterPoll, cloudCheckMs, cloudLimitMs, cloudPollMs, idle, looping, noProgress, otherBranch, startProgress } from "./cloud-checks.ts";
 import { readConversationId, saveConversationId, writeDoneRecord, writeFinalMessage, writeProgressRecord, writeScreenRecord, writeStopRecord } from "./cloud-records.ts";
 import { cancelThenStop, commandLines, createScreenDriver, finalMessage, lastNonEmptyLines, waitingForInput } from "./cloud-screen.ts";
@@ -446,7 +447,7 @@ async function main(): Promise<number> {
     clearAllTimers();
     const cloudGemini = boxPlatform() === "darwin" ? join(records ?? "", "home", ".gemini") : join(dirname(records ?? ""), "cloud-gemini");
     saveConversationId(records ?? "", cloudGemini);
-    removeAgyCopies(records ?? "");
+    removeThrowawayCopies(records ?? "");
   }
 }
 

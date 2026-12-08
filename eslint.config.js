@@ -41,6 +41,7 @@ const FILE_OWNERS = {
   "guild/src/runner/home.ts": "<state>/runs/<ticket>/homes and cache, the Ticket's throwaway HOMEs and package cache for boxed steps, and <state>/caches/<project>/npm, the Project's npm cache",
   "adapters/install-log.ts": "harness config through InstallLog",
   "adapters/agy/agy-state.ts": "the throwaway agy state folder, <attempt>/gemini (a copy of the agy parts of ~/.gemini)",
+  "adapters/shared/throwaway-home.ts": "the macOS throwaway home (<attempt>/home) and Worker throwaway copies cleanup",
   "adapters/agy/cloud-records.ts": "a Cloud Worker Attempt's records: <attempt>/screen.txt, cloud-stop.txt and cloud-done.json",
   "guild/src/delivery/issue.ts": "runs/<ticket>/issue.json, the number of the Ticket's Issue",
   "guild/src/project-ci.ts": "projects/<name>/.github/workflows/ci.yml, the Project's CI workflow",
@@ -172,6 +173,23 @@ export default defineConfig(
     ignores: [...door.doors, ...door.allowed],
     rules: { [door.id]: "error" },
   })),
+  {
+    files: ["adapters/*/**/*.ts"],
+    ignores: ["adapters/shared/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^\\.\\./(?!shared/|\\.\\./)[^/]+/",
+              message: "Adapters may not import from another vendor adapter; share code via adapters/shared/.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   {
     files: ["guild/test/**/*.ts"],
     ignores: ["guild/test/harness.ts", "guild/test/processes.ts", "guild/test/fixtures/**"],

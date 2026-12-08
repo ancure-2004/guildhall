@@ -18,7 +18,8 @@ import { HOME_ROOT } from "../../guild/src/home-root.ts";
 import { REVIEW_TEMPLATE } from "../../guild/src/review-output.ts";
 import { boxBinary, boxMissingMessage, boxPlatform, boxedCommand, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox.ts";
 import { LOGIN_MISSING_EXIT, LOGIN_SCOPE, LOGIN_TOKEN, loginLine, tokenProblem } from "./login.ts";
-import { makeAgyState, makeLoginState, makeThrowawayHome, removeAgyCopies } from "./agy-state.ts";
+import { makeThrowawayHome, removeThrowawayCopies } from "../shared/throwaway-home.ts";
+import { makeAgyState, makeLoginState } from "./agy-state.ts";
 
 /** The read-only bind of the scope file, when the Guild login has it and the real ~/.config/antigravity exists (the box hides that folder, so the bind needs it to exist). */
 function loginScopeBinds(loginCopy: string, home: string): Bind[] {
@@ -186,7 +187,7 @@ async function main(): Promise<number> {
     );
     return await run(boxed.file, boxed.args, boxed.env);
   } finally {
-    removeAgyCopies(records ?? "");
+    removeThrowawayCopies(records ?? "");
   }
 }
 

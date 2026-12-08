@@ -50,7 +50,6 @@ jobs:
           mkdir -p state/tickets/smoke-app
           cat > state/tickets/smoke-app/S-01.md <<'EOF'
           ---
-          id: S-01
           project: smoke-app
           role: builder
           playbook: build

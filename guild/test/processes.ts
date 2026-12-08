@@ -37,7 +37,9 @@ function currentTag(): string {
 
 /** An environment with the current tag added (the environment of the process when `env` is not given). */
 function tagged(env: NodeJS.ProcessEnv | undefined): NodeJS.ProcessEnv {
-  return { ...(env ?? process.env), [TAG_VAR]: currentTag() };
+  const merged: NodeJS.ProcessEnv = { ...(env ?? process.env), [TAG_VAR]: currentTag() };
+  delete merged.NODE_TEST_CONTEXT;
+  return merged;
 }
 
 /** Start a child process without waiting for it. It carries the current tag, so it is stopped when its test ends. */

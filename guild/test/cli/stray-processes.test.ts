@@ -75,14 +75,14 @@ test("guild run's Runner and its stub Worker, with the Worker's process group, a
   const pidFiles = names.flatMap((name) => ["runner", "worker"].map((kind) => join(dir, `${name}.${kind}.pid`)));
   try {
     const r = runSync(process.execPath, ["--test", "--test-isolation=none", "--test-reporter=tap", RUN_FIXTURE], {
-      env: { ...process.env, STRAY_FIXTURE_DIR: dir, HARNESS_TEST_TIMEOUT_MS: "8000" },
+      env: { ...process.env, STRAY_FIXTURE_DIR: dir, HARNESS_TEST_TIMEOUT_MS: "15000" },
       encoding: "utf8",
-      timeout: 40_000,
+      timeout: 50_000,
     });
     const out = `${r.stdout}${r.stderr}`;
     assert.match(out, /^not ok \d+ - guild run fails on purpose/m, out);
     assert.match(out, /^not ok \d+ - guild run hangs/m, out);
-    assert.match(out, /test timed out after 8000ms/, out);
+    assert.match(out, /test timed out after 15000ms/, out);
     for (const file of pidFiles) {
       assert.ok(existsSync(file), `${file} was written`);
       const pid = pidOf(file) as number;

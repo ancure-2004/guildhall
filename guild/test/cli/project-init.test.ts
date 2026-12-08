@@ -42,7 +42,7 @@ test("guild project init scaffolds a brand-new git repo and runs check", async (
   assert.equal(existsSync(join(projDir, ".git")), true);
   assert.equal(isExecutable(join(projDir, "setup")), true);
   assert.equal(isExecutable(join(projDir, "verify")), true);
-  assert.equal(existsSync(join(projDir, "checks", "lint.json")), true);
+  assert.equal(existsSync(join(projDir, "checks", "lint.json")), false);
   assert.deepEqual(JSON.parse(readFileSync(join(projDir, "checks", "servers.json"), "utf8")), { servers: [] });
   assert.equal(existsSync(join(projDir, "GLOSSARY.md")), true);
   assert.equal(existsSync(join(projDir, "AGENTS.md")), true);
@@ -53,6 +53,29 @@ test("guild project init scaffolds a brand-new git repo and runs check", async (
 
   const status = runSync("git", ["-C", projDir, "status", "--porcelain"], { encoding: "utf8" }).stdout;
   assert.notEqual(status.trim(), "");
+});
+
+test("guild project init without --no-check prints commit hint instead of failing on uncommitted files", async () => {
+  const homeDir = tempDir("home-");
+  const projectsDir = tempDir("projects-");
+
+  const r = await runGuild(["project", "init", "brandnew"], { env: envFor(homeDir, projectsDir) });
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /next: commit the scaffolded files in brandnew, then run `guild project check brandnew`/);
+});
+
+test("guild project init uses npm install when package.json lacks package-lock.json", async () => {
+  const homeDir = tempDir("home-");
+  const projectsDir = tempDir("projects-");
+  const projDir = join(projectsDir, "nodeapp");
+  initLocalRepo(projDir);
+  writeFileSync(join(projDir, "package.json"), '{"name":"nodeapp"}\n');
+
+  const r = await runGuild(["project", "init", "nodeapp", "--no-check"], { env: envFor(homeDir, projectsDir) });
+  assert.equal(r.code, 0, r.stderr);
+  const setup = readFileSync(join(projDir, "setup"), "utf8");
+  assert.match(setup, /npm install/);
+  assert.doesNotMatch(setup, /npm ci/);
 });
 
 test("guild project init --from clones local repo, preserves GitHub origin, and leaves source untouched", async () => {

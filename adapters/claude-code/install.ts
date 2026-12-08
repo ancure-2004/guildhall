@@ -5,9 +5,9 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { InstallContext, WorkerHooksContext } from "../agy/install.ts";
+import type { InstallContext, WorkerHooksContext } from "../shared/install-types.ts";
 import { InstallLog } from "../install-log.ts";
-import { linkClaudeCodeSkills } from "./skills.ts";
+import { linkClaudeCodeSkills } from "../shared/claude-code-skills.ts";
 
 type HookEntry = Record<string, unknown>;
 type HooksMap = Record<string, HookEntry[]>;

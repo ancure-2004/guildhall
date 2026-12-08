@@ -11,8 +11,8 @@
  */
 import { lstatSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { installStoreBinds } from "../installs.ts";
-import { boxedCommand, type Bind } from "../sandbox.ts";
+import { installStoreBinds } from "../config/installs.ts";
+import { boxedCommand, type Bind } from "../sandbox/sandbox.ts";
 import { copyIntoBaseCheckout, removeRunnerPath } from "../runner/state.ts";
 import { newHome, stepCaches, type StepHomes } from "../runner/home.ts";
 import { addCopy, exec, gateStepTimeoutMs, howItEnded, inheritedEnv } from "../runner/steps.ts";

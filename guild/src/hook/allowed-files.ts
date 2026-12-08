@@ -5,8 +5,8 @@
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { globMatch } from "./glob.ts";
-import { HOME_ROOT } from "../home-root.ts";
-import { loadHomeDeny, loadProjectDeny, loadRole } from "../roles.ts";
+import { HOME_ROOT } from "../config/home-root.ts";
+import { loadHomeDeny, loadProjectDeny, loadRole } from "../config/roles.ts";
 
 export type WriteVerdict = { allowed: true } | { allowed: false; reason: string };
 

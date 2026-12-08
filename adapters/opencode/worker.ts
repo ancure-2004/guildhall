@@ -6,9 +6,9 @@
  * and with zero auth files/API keys for free/local models.
  */
 import { join } from "node:path";
-import { makeThrowawayHome, removeAgyCopies } from "../agy/agy-state.ts";
+import { makeThrowawayHome, removeThrowawayCopies } from "../shared/throwaway-home.ts";
 import { spawnInherit } from "../../guild/src/runner/steps.ts";
-import { boxBinary, boxMissingMessage, boxedCommand, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox.ts";
+import { boxBinary, boxMissingMessage, boxedCommand, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox/sandbox.ts";
 
 const OPENCODE_ALLOW_ENV = [
   "ANTHROPIC_API_KEY",
@@ -50,7 +50,7 @@ async function main(): Promise<number> {
     const res = await spawnInherit(cmd.file, cmd.args, cmd.env);
     return res.status ?? 1;
   } finally {
-    removeAgyCopies(join(boxHome));
+    removeThrowawayCopies(join(boxHome));
   }
 }
 

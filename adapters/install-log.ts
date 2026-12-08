@@ -4,7 +4,7 @@
  */
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { readJson } from "../guild/src/json.ts";
+import { readJson } from "../guild/src/config/json.ts";
 
 export type Change = { action: "created" | "updated" | "linked" | "hid"; path: string };
 

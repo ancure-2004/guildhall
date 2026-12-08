@@ -7,16 +7,16 @@
 import type { ChildProcess } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { removeAgyCopies } from "../../../adapters/agy/agy-state.ts";
+import { removeThrowawayCopies } from "../../../adapters/shared/throwaway-home.ts";
 import { hideWorkerHooks, writeAgyWorkerHooks } from "../../../adapters/agy/install.ts";
 import { loginExpired, loginFolder, loginLine, LOGIN_MISSING_EXIT, tokenProblem } from "../../../adapters/agy/login.ts";
 import { InstallLog } from "../../../adapters/install-log.ts";
-import { errorMessage } from "../errors.ts";
-import { trustedGitDir } from "../git-safe.ts";
-import { HOME_ROOT } from "../home-root.ts";
-import { interrupted, stopGroup, STOPPED_REASON } from "../process-group.ts";
-import { stateDir } from "../state.ts";
-import { hardStopped, readTurns } from "../turn-budget.ts";
+import { errorMessage } from "../config/errors.ts";
+import { trustedGitDir } from "../sandbox/git-safe.ts";
+import { HOME_ROOT } from "../config/home-root.ts";
+import { interrupted, stopGroup, STOPPED_REASON } from "../sandbox/process-group.ts";
+import { stateDir } from "../config/state.ts";
+import { hardStopped, readTurns } from "../config/turn-budget.ts";
 import { raiseAlarmIfChanged, type Alarm } from "./alarm.ts";
 import { appendLog, closeLog, openLogIn } from "./state.ts";
 import { exec, type Exec } from "./steps.ts";
@@ -132,7 +132,7 @@ export async function runBoxedWorker(input: BoxedWorkerInput): Promise<BoxedWork
   const fd = openLogIn(input.dir);
   const workerState = join(input.dir, "state");
   const worker = await runWorker(input.adapter, input.copy, input.env, workerState, (text) => appendLog(fd, text)).finally(() => closeLog(fd));
-  removeAgyCopies(input.dir);
+  removeThrowawayCopies(input.dir);
   input.afterCleanup?.();
   const budget = readTurns(workerState);
 

@@ -6,7 +6,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import type { Command } from "../cli.ts";
-import { HOME_ROOT, PACKAGE_ROOT } from "../home-root.ts";
+import { HOME_ROOT, PACKAGE_ROOT } from "../config/home-root.ts";
 
 const CATEGORIES = ["roles", "playbooks", "skills", "standards"] as const;
 type Category = (typeof CATEGORIES)[number];

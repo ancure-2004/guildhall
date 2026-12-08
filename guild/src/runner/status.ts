@@ -2,7 +2,7 @@
  * What `guild today` prints about the Runner and the Verifier queue (read-only, so no writer here): the
  * Runner's line and the Verifier lines, from runner.json and verifier-queue.json through runner/state.ts.
  */
-import { isLiveGuild } from "../live-guild.ts";
+import { isLiveGuild } from "../board/live-guild.ts";
 import { liveRunner, readVerifierLock } from "./state.ts";
 
 /** "HH:MM" of an ISO time, local; "?" when it does not parse. */

@@ -17,10 +17,10 @@ import {
 } from "node:child_process";
 import { existsSync, lstatSync } from "node:fs";
 import { join } from "node:path";
-import { errorMessage } from "../errors.ts";
-import { gitUntrustedCopy, trustedGitDir } from "../git-safe.ts";
-import { interrupted, stopGroup, trackGroup, untrackGroup } from "../process-group.ts";
-import { boxBinary, boxMissingMessage, boxedCommand, projectBinds } from "../sandbox.ts";
+import { errorMessage } from "../config/errors.ts";
+import { gitUntrustedCopy, trustedGitDir } from "../sandbox/git-safe.ts";
+import { interrupted, stopGroup, trackGroup, untrackGroup } from "../sandbox/process-group.ts";
+import { boxBinary, boxMissingMessage, boxedCommand, projectBinds } from "../sandbox/sandbox.ts";
 import { newHome, stepCaches, type StepHomes } from "./home.ts";
 
 export const SETUP_QUIET_MS = 5 * 60_000;

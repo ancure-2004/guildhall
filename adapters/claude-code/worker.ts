@@ -6,10 +6,10 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { makeThrowawayHome, removeAgyCopies } from "../agy/agy-state.ts";
-import { HOME_ROOT } from "../../guild/src/home-root.ts";
+import { makeThrowawayHome, removeThrowawayCopies } from "../shared/throwaway-home.ts";
+import { HOME_ROOT } from "../../guild/src/config/home-root.ts";
 import { spawnInherit } from "../../guild/src/runner/steps.ts";
-import { boxBinary, boxMissingMessage, boxedCommand, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox.ts";
+import { boxBinary, boxMissingMessage, boxedCommand, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox/sandbox.ts";
 
 function readRolePrompt(role: string): string {
   const file = join(HOME_ROOT, "roles", role, `${role}.md`);
@@ -49,7 +49,7 @@ async function main(): Promise<number> {
     const res = await spawnInherit(cmd.file, cmd.args, cmd.env);
     return res.status ?? 1;
   } finally {
-    removeAgyCopies(boxHome);
+    removeThrowawayCopies(boxHome);
   }
 }
 

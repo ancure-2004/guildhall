@@ -1,1 +1,1 @@
-export { statsCommand as default } from "../stats.ts";
+export { statsCommand as default } from "../board/stats.ts";

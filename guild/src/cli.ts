@@ -1,8 +1,8 @@
 import { readdirSync } from "node:fs";
 import { extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { PACKAGE_ROOT } from "./home-root.ts";
-import { asObject, readJson } from "./json.ts";
+import { PACKAGE_ROOT } from "./config/home-root.ts";
+import { asObject, readJson } from "./config/json.ts";
 
 /**
  * One top-level `guild` command; each parses its own args. A command is a file

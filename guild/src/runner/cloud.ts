@@ -6,10 +6,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { issueNumber } from "../delivery/issue.ts";
-import { gitSync, trustedGitDir } from "../git-safe.ts";
-import { resolveAdapterScript } from "../home-root.ts";
-import { asObject, readJson } from "../json.ts";
-import { stateDir } from "../state.ts";
+import { gitSync, trustedGitDir } from "../sandbox/git-safe.ts";
+import { resolveAdapterScript } from "../config/home-root.ts";
+import { asObject, readJson } from "../config/json.ts";
+import { stateDir } from "../config/state.ts";
 import { removeRunnerPath } from "./state.ts";
 import { addCopy, gitIn, howItEnded, reasonTail } from "./steps.ts";
 

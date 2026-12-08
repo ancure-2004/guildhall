@@ -13,11 +13,11 @@
  */
 import { chmodSync, lstatSync, rmdirSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { copyChanges } from "../copy-changes.ts";
+import { copyChanges } from "../tickets/copy-changes.ts";
 import { judgeWrite } from "../hook/allowed-files.ts";
-import { installStoreBinds } from "../installs.ts";
+import { installStoreBinds } from "../config/installs.ts";
 import { emptyCache, type StepHomes } from "../runner/home.ts";
-import { reachableWithoutLinks } from "../regular-file.ts";
+import { reachableWithoutLinks } from "../sandbox/regular-file.ts";
 import { runBoxedSetupWithRetry, setupPlan } from "./setup.ts";
 
 /** The most ignored files one re-run clears (a hung or huge clearing is a Block); GUILD_IGNORED_FILES_CAP overrides it, for tests only. */

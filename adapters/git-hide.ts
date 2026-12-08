@@ -5,7 +5,7 @@
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { gitSync } from "../guild/src/git-safe.ts";
+import { gitSync } from "../guild/src/sandbox/git-safe.ts";
 import type { InstallLog } from "./install-log.ts";
 
 /**

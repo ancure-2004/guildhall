@@ -8,8 +8,8 @@
  */
 import { lstatSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { addedLines, baseText, READ_CAP, type AddedLine, type CopyChanges } from "../copy-changes.ts";
-import { reachableWithoutLinks } from "../regular-file.ts";
+import { addedLines, baseText, READ_CAP, type AddedLine, type CopyChanges } from "../tickets/copy-changes.ts";
+import { reachableWithoutLinks } from "../sandbox/regular-file.ts";
 
 /**
  * What a branch may not add outside a Check-maker Ticket, because it switches a check off: a lint

@@ -12,14 +12,14 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { judgeChangedFiles, type GateRequest } from "./gate.ts";
-import { changesBetween, copyChanges, type CopyChanges } from "../copy-changes.ts";
+import { changesBetween, copyChanges, type CopyChanges } from "../tickets/copy-changes.ts";
 import { newHome, stepCaches, type StepHomes } from "../runner/home.ts";
 import { findSwitchedOffChecks } from "./switched-off.ts";
 import { judgeSeams, RED_STEP, type SeamStep } from "./seams.ts";
 import { runBeforeRun } from "./before.ts";
 import { reinstall } from "./reinstall.ts";
-import { installStoreBinds } from "../installs.ts";
-import { boxBinary, boxMissingMessage, boxedCommand, gateBinds, type Bind } from "../sandbox.ts";
+import { installStoreBinds } from "../config/installs.ts";
+import { boxBinary, boxMissingMessage, boxedCommand, gateBinds, type Bind } from "../sandbox/sandbox.ts";
 import {
   appendLog,
   breakStaleVerifierLock,

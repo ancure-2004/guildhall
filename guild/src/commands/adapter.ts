@@ -1,1 +1,1 @@
-export { adapterCommand as default } from "../adapter.ts";
+export { adapterCommand as default } from "../config/adapter.ts";

@@ -9,12 +9,12 @@
  * the plugin: adapters/agy/FACTS.md. fingerprint.ts only reads; this module does the writes.
  */
 import { installAgy } from "../../../adapters/agy/install.ts";
-import type { AdapterName } from "../config.ts";
+import type { AdapterName } from "../config/config.ts";
 import { InstallLog } from "../../../adapters/install-log.ts";
-import { changedPaths, takeFingerprint, userHome, type Snapshot } from "../fingerprint.ts";
-import { PACKAGE_ROOT } from "../home-root.ts";
-import { errorMessage } from "../errors.ts";
-import { notify } from "../notify.ts";
+import { changedPaths, takeFingerprint, userHome, type Snapshot } from "../config/fingerprint.ts";
+import { PACKAGE_ROOT } from "../config/home-root.ts";
+import { errorMessage } from "../config/errors.ts";
+import { notify } from "../config/notify.ts";
 
 /** How many changed paths a reason or a notification names before "and N more". */
 const NAMED_PATHS = 10;

@@ -9,10 +9,10 @@ import { createInterface } from "node:readline/promises";
 import { installAgy, writeAgyHomeHooks } from "../../../adapters/agy/install.ts";
 import { InstallLog } from "../../../adapters/install-log.ts";
 import type { Command } from "../cli.ts";
-import { reviewerDefaultsFor, type AdapterName } from "../config.ts";
-import { errorMessage } from "../errors.ts";
-import { gitSync } from "../git-safe.ts";
-import { PACKAGE_ROOT } from "../home-root.ts";
+import { reviewerDefaultsFor, type AdapterName } from "../config/config.ts";
+import { errorMessage } from "../config/errors.ts";
+import { gitSync } from "../sandbox/git-safe.ts";
+import { PACKAGE_ROOT } from "../config/home-root.ts";
 
 type AdapterChoice = AdapterName | "none";
 

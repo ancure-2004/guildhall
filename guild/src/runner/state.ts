@@ -7,15 +7,15 @@
  * a red-on-base checkout gets (`runs/<ticket>/base-attempt-<n>`), and its verify.log and before.json (gate/before.ts) under evidence/. Status reads for `guild today` are in runner/status.ts.
  */
 import { appendFileSync, closeSync, constants, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, renameSync, rmSync, readFileSync, writeFileSync, writeSync } from "node:fs";
-import { asObject } from "../json.ts";
+import { asObject } from "../config/json.ts";
 import { randomUUID } from "node:crypto";
 import { dirname, join, relative } from "node:path";
-import { isLiveGuild } from "../live-guild.ts";
-import { reachableWithoutLinks } from "../regular-file.ts";
-import type { LandedOutcome, Outcome } from "../outcome-types.ts";
-import { stateDir } from "../state.ts";
+import { isLiveGuild } from "../board/live-guild.ts";
+import { reachableWithoutLinks } from "../sandbox/regular-file.ts";
+import type { LandedOutcome, Outcome } from "../board/outcome-types.ts";
+import { stateDir } from "../config/state.ts";
 
-export type { AttemptRecord, LandedOutcome, Outcome } from "../outcome-types.ts";
+export type { AttemptRecord, LandedOutcome, Outcome } from "../board/outcome-types.ts";
 
 export type RunnerLive = {
   pid: number;

@@ -4,8 +4,8 @@
  * the process's input, and stops its process group with SIGTERM and SIGKILL.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { errorMessage } from "../errors.ts";
-import { stopGroup, trackGroup, untrackGroup } from "../process-group.ts";
+import { errorMessage } from "../config/errors.ts";
+import { stopGroup, trackGroup, untrackGroup } from "../sandbox/process-group.ts";
 
 /** An interactive process running in its own process group. */
 export type InteractiveProcess = {

@@ -8,12 +8,12 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { configFile } from "../config.ts";
-import { copyChanges } from "../copy-changes.ts";
-import { baselineText } from "../review-baseline.ts";
-import { reviewDiff } from "../review-diff.ts";
-import { parsePrSummary, parseReview, REVIEW_TEMPLATE, stricterDoor, type Door, type MergeDanger } from "../review-output.ts";
-import { stateDir } from "../state.ts";
+import { configFile } from "../config/config.ts";
+import { copyChanges } from "../tickets/copy-changes.ts";
+import { baselineText } from "../review/review-baseline.ts";
+import { reviewDiff } from "../review/review-diff.ts";
+import { parsePrSummary, parseReview, REVIEW_TEMPLATE, stricterDoor, type Door, type MergeDanger } from "../review/review-output.ts";
+import { stateDir } from "../config/state.ts";
 import type { Alarm } from "./alarm.ts";
 import { makeRunDir, writeRunFile } from "./state.ts";
 import { inheritedEnv } from "./steps.ts";

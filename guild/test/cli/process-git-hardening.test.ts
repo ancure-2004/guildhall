@@ -15,7 +15,7 @@ function runModule(code: string): { status: number | null; stdout: string; stder
 test("stopGroup exits promptly (<2s) on a short-lived child without 7s zombie stall", () => {
   const r = runModule(`
     import { spawn } from "node:child_process";
-    import { trackGroup, stopGroup } from "./guild/src/process-group.ts";
+    import { trackGroup, stopGroup } from "./guild/src/sandbox/process-group.ts";
 
     const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 50)"], { detached: true, stdio: "ignore" });
     trackGroup(child);
@@ -32,7 +32,7 @@ test("stopGroup exits promptly (<2s) on a short-lived child without 7s zombie st
 test("trackGroup immediately kills a child added after stopping is true", () => {
   const r = runModule(`
     import { spawn } from "node:child_process";
-    import { trackGroup, stopAllGroups, resetProcessGroups } from "./guild/src/process-group.ts";
+    import { trackGroup, stopAllGroups, resetProcessGroups } from "./guild/src/sandbox/process-group.ts";
 
     if (typeof resetProcessGroups !== "function") throw new Error("missing resetProcessGroups");
     await stopAllGroups();
@@ -63,7 +63,7 @@ test("spawnInherit honors optional timeoutMs", () => {
 
 test("gitSync surfaces spawn error (e.g. ENOENT) instead of collapsing to null", () => {
   const r = runModule(`
-    import { gitSync } from "./guild/src/git-safe.ts";
+    import { gitSync } from "./guild/src/sandbox/git-safe.ts";
 
     const res = gitSync("/nonexistent-dir-xyz-12345", undefined, ["status"]);
     if (!res.error) throw new Error("expected res.error to be surfaced, got: " + JSON.stringify(res));

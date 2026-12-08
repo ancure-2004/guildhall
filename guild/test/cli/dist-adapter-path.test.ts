@@ -16,7 +16,7 @@ test("compiled dist/ resolves worker and cloud-worker adapters under dist/adapte
     [
       "--input-type=module",
       "-e",
-      `import { resolveAdapterScript } from "./dist/guild/src/home-root.js";
+      `import { resolveAdapterScript } from "./dist/guild/src/config/home-root.js";
        import { cloudAdapter } from "./dist/guild/src/runner/cloud.js";
        console.log(resolveAdapterScript("agy/worker", "/tmp/dist/guild/src/runner/index.js"));
        console.log(cloudAdapter());`,

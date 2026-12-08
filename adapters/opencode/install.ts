@@ -5,7 +5,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { InstallContext, WorkerHooksContext } from "../agy/install.ts";
+import type { InstallContext, WorkerHooksContext } from "../shared/install-types.ts";
 import { InstallLog } from "../install-log.ts";
 
 const PLUGIN_BRIDGE = (preCmd: string, postCmd?: string): string => `import { execFileSync } from "node:child_process";

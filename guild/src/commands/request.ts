@@ -1,1 +1,1 @@
-export { requestCommand as default } from "../requests.ts";
+export { requestCommand as default } from "../tickets/requests.ts";

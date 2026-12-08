@@ -12,11 +12,12 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { InstallLog } from "../install-log.ts";
 import { checkoutRoot, hideFromGit } from "../git-hide.ts";
-import { linkClaudeCodeSkills } from "../claude-code/skills.ts";
+import { linkClaudeCodeSkills } from "../shared/claude-code-skills.ts";
+import type { InstallContext, WorkerHooksContext } from "../shared/install-types.ts";
 import { AGY_TOOLS } from "../../guild/src/hook/tool-call.ts";
-import { isReadOnly } from "../../guild/src/roles.ts";
-import { asObject, readJson } from "../../guild/src/json.ts";
-import { reachableWithoutLinks } from "../../guild/src/regular-file.ts";
+import { isReadOnly } from "../../guild/src/config/roles.ts";
+import { asObject, readJson } from "../../guild/src/config/json.ts";
+import { reachableWithoutLinks } from "../../guild/src/sandbox/regular-file.ts";
 
 /** The hook name guild owns inside hooks.json; other names are left alone. */
 const HOOK_NAME = "guild";
@@ -27,18 +28,7 @@ export function agyPluginDir(userHome: string): string {
   return join(userHome, ".gemini/config/plugins", PLUGIN_DIR_NAME);
 }
 
-export type InstallContext = {
-  /** The Home repo root. */
-  homeRoot: string;
-  /** The user's home folder, from HOME. */
-  userHome: string;
-};
-
-/**
- * What the Rails need: the Home; for a Worker folder given by hand, the Project's real git folder (`gitDir`), which its `.git` is
- * checked against before git runs there; and `copy` for a Ticket's copy the Runner made, where no git runs at all (see writeAgyWorkerHooks).
- */
-export type WorkerHooksContext = Pick<InstallContext, "homeRoot"> & { gitDir?: string; copy?: boolean };
+export type { InstallContext, WorkerHooksContext };
 
 function shellQuote(s: string): string {
   return `'${s.replaceAll("'", `'\\''`)}'`;

@@ -2,9 +2,9 @@
  * Zero-token GitHub CI watcher for open Ready PRs during `guild run --watch` (watch-and-ci-fix.5).
  */
 import { ghFailedRunLog, ghPrChecks } from "../delivery/gh.ts";
-import { asObject } from "../json.ts";
-import { notify } from "../notify.ts";
-import { readOutcomes } from "../outcomes-read.ts";
+import { asObject } from "../config/json.ts";
+import { notify } from "../config/notify.ts";
+import { readOutcomes } from "../board/outcomes-read.ts";
 import { readCiWatch, writeCiWatch, type CiWatchEntry } from "./state.ts";
 
 export type CiFailure = {

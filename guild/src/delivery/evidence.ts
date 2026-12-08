@@ -7,13 +7,13 @@
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { errorMessage } from "../errors.ts";
-import { asObject, readJson } from "../json.ts";
-import { tailOrWithheld } from "../private-words.ts";
+import { errorMessage } from "../config/errors.ts";
+import { asObject, readJson } from "../config/json.ts";
+import { tailOrWithheld } from "../config/private-words.ts";
 import { writeRunFile } from "../runner/state.ts";
 import { exec, howItEnded, reasonTail } from "../runner/steps.ts";
-import { BEFORE_FOLDER, journeyOf, screenshotsIn } from "../screenshots.ts";
-import { stateDir } from "../state.ts";
+import { BEFORE_FOLDER, journeyOf, screenshotsIn } from "../tickets/screenshots.ts";
+import { stateDir } from "../config/state.ts";
 
 /** How long one screenshot upload may take: 2 minutes. */
 const UPLOAD_TIMEOUT_MS = 120_000;

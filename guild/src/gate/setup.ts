@@ -6,18 +6,18 @@
  */
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { projectsDir } from "../copies.ts";
-import { installStoreBinds, installStorePath, isInstallBuilt, projectInstallConfig } from "../installs.ts";
-import { asObject, readJson } from "../json.ts";
-import { isLiveGuild } from "../live-guild.ts";
-import { interrupted } from "../process-group.ts";
-import { reachableWithoutLinks } from "../regular-file.ts";
+import { projectsDir } from "../tickets/copies.ts";
+import { installStoreBinds, installStorePath, isInstallBuilt, projectInstallConfig } from "../config/installs.ts";
+import { asObject, readJson } from "../config/json.ts";
+import { isLiveGuild } from "../board/live-guild.ts";
+import { interrupted } from "../sandbox/process-group.ts";
+import { reachableWithoutLinks } from "../sandbox/regular-file.ts";
 import { newHome, stepCaches, ticketHomes, type StepHomes } from "../runner/home.ts";
 import { claimFileExclusive, moveInstallFolder, removeRunnerPath, writeFresh } from "../runner/state.ts";
 import { addCopy, baseOf, exec, gateStepTimeoutMs, howItEnded, inheritedEnv, reasonTail } from "../runner/steps.ts";
 import { setupQuietMs, SETUP_NETWORK_ENV } from "../runner/steps.ts";
-import { boxBinary, boxMissingMessage, boxedCommand, projectBinds } from "../sandbox.ts";
-import { stateDir } from "../state.ts";
+import { boxBinary, boxMissingMessage, boxedCommand, projectBinds } from "../sandbox/sandbox.ts";
+import { stateDir } from "../config/state.ts";
 
 /** What npm and pip print when the network fails, matched against the failure's reason (its last output lines). */
 const NETWORK_ERROR = /npm error network|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|Could not find a version that satisfies the requirement|Connection reset by peer|connection broken|printed nothing for/i;

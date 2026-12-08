@@ -15,7 +15,7 @@
 import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { stateDir } from "../state.ts";
+import { stateDir } from "../config/state.ts";
 
 const NOTE = ".note";
 

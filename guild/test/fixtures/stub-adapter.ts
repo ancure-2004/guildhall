@@ -34,7 +34,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import { boxedCommand, projectBinds, readOnlyBinds, type Bind } from "../../src/sandbox.ts";
+import { boxedCommand, projectBinds, readOnlyBinds, type Bind } from "../../src/sandbox/sandbox.ts";
 
 function parseInstallBinds(): Bind[] | string {
   const raw = process.env.GUILD_INSTALL_BINDS;

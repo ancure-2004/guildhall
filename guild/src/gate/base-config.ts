@@ -4,8 +4,8 @@
  * Absent at base: no text. A file that is not a regular file of at most `maxBytes` or is invalid
  * is an error that Blocks the Ticket before its Worker starts.
  */
-import { errorMessage } from "../errors.ts";
-import { trustedGitDir } from "../git-safe.ts";
+import { errorMessage } from "../config/errors.ts";
+import { trustedGitDir } from "../sandbox/git-safe.ts";
 import { LINT_CONFIG, LINT_MAX_BYTES, parseLint } from "../hook/lint.ts";
 import { parseServers, SERVERS_CONFIG, SERVERS_MAX_BYTES } from "../hook/servers.ts";
 import { gitIn } from "../runner/steps.ts";

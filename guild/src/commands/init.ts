@@ -113,7 +113,7 @@ async function promptMissing(opts: InitOptions): Promise<InitOptions> {
   const interactive = !opts.yes && (isTty || process.env.GUILD_FORCE_TTY === "1");
   const fallbackTarget = opts.target ?? defaultTargetDir();
   if (!interactive) {
-    return { ...opts, target: resolve(fallbackTarget), adapter: opts.adapter ?? "agy" };
+    return { ...opts, target: resolve(fallbackTarget), adapter: opts.adapter ?? "claude-code" };
   }
 
   const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -121,8 +121,8 @@ async function promptMissing(opts: InitOptions): Promise<InitOptions> {
     const targetAnswer = opts.target ?? ((await rl.question(`Home directory [${fallbackTarget}]: `)).trim() || fallbackTarget);
     let adapter = opts.adapter;
     if (!adapter) {
-      const raw = (await rl.question("Harness adapter (agy/claude-code/opencode/none) [agy]: ")).trim().toLowerCase();
-      adapter = VALID_ADAPTERS.has(raw as AdapterChoice) ? (raw as AdapterChoice) : "agy";
+      const raw = (await rl.question("Harness adapter (claude-code/opencode/agy/none) [claude-code]: ")).trim().toLowerCase();
+      adapter = VALID_ADAPTERS.has(raw as AdapterChoice) ? (raw as AdapterChoice) : "claude-code";
     }
     let git = opts.git;
     if (git) {

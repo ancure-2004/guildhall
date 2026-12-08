@@ -1,7 +1,7 @@
 /**
  * `guild project init <name>`: scaffolds a Project in `projects/<name>` and its private `cards/<name>.md`.
  */
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { projectsDir } from "../tickets/copies.ts";
 import { gitClone, gitInit, gitSync, trustedGitDir } from "../sandbox/git-safe.ts";
@@ -37,6 +37,34 @@ set -euo pipefail
 const VERIFY_NOOP_SCRIPT = `#!/usr/bin/env bash
 exit 0
 `;
+
+/** Inspect `target` for package.json, pyproject.toml/requirements.txt, or go.mod and pre-fill setup/verify scripts. */
+function detectStackScripts(target: string): { setup: string; verify: string } {
+  const pkgPath = join(target, "package.json");
+  if (existsSync(pkgPath)) {
+    const install = existsSync(join(target, "pnpm-lock.yaml"))
+      ? "pnpm install --frozen-lockfile"
+      : existsSync(join(target, "yarn.lock"))
+        ? "yarn install --frozen-lockfile"
+        : "npm ci";
+    const verifyLines = ["npm test"];
+    try {
+      const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { scripts?: Record<string, unknown> };
+      if (pkg.scripts && typeof pkg.scripts.typecheck === "string") verifyLines.push("npm run typecheck");
+      if (pkg.scripts && typeof pkg.scripts.lint === "string") verifyLines.push("npm run lint");
+    } catch {
+      return { setup: `${SETUP_SCRIPT}${install}\n`, verify: `${VERIFY_SCRIPT}${verifyLines.join("\n")}\n` };
+    }
+    return { setup: `${SETUP_SCRIPT}${install}\n`, verify: `${VERIFY_SCRIPT}${verifyLines.join("\n")}\n` };
+  }
+  if (existsSync(join(target, "pyproject.toml")) || existsSync(join(target, "requirements.txt"))) {
+    return { setup: SETUP_SCRIPT, verify: `${VERIFY_SCRIPT}pytest\n` };
+  }
+  if (existsSync(join(target, "go.mod"))) {
+    return { setup: SETUP_SCRIPT, verify: `${VERIFY_SCRIPT}go test ./...\n` };
+  }
+  return { setup: SETUP_SCRIPT, verify: VERIFY_SCRIPT };
+}
 
 function glossaryTemplate(name: string): string {
   return `# ${name} Glossary\n\nDomain terms used in ${name}.\n`;
@@ -149,8 +177,9 @@ export async function initProject(name: string, options: ProjectInitOptions = {}
     return { refused: repo.refused };
   }
 
-  writeScaffoldFile(join(target, "setup"), SETUP_SCRIPT, force, lines, join(name, "setup"), true);
-  const verifyContent = options.verify === false ? VERIFY_NOOP_SCRIPT : VERIFY_SCRIPT;
+  const detected = detectStackScripts(target);
+  writeScaffoldFile(join(target, "setup"), detected.setup, force, lines, join(name, "setup"), true);
+  const verifyContent = options.verify === false ? VERIFY_NOOP_SCRIPT : detected.verify;
   writeScaffoldFile(join(target, "verify"), verifyContent, force, lines, join(name, "verify"), true);
   writeScaffoldFile(join(target, "checks", "lint.json"), "{}\n", force, lines, join(name, "checks/lint.json"));
   writeScaffoldFile(

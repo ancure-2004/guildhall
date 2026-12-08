@@ -47,17 +47,20 @@ jobs:
           git -C projects/smoke-app branch -M main
           git -C projects/smoke-app add -A
           git -C projects/smoke-app commit -m "init"
-          cat > /tmp/smoke-ticket.md <<'EOF'
+          mkdir -p state/tickets/smoke-app
+          cat > state/tickets/smoke-app/S-01.md <<'EOF'
           ---
           id: S-01
           project: smoke-app
           role: builder
+          playbook: build
+          red-on-base: no
           touches:
             - README.md
           ---
           # Smoke ticket
           EOF
-          guild ticket add /tmp/smoke-ticket.md
+          guild ticket add state/tickets/smoke-app/S-01.md
 
   verify:
     runs-on: ubuntu-latest

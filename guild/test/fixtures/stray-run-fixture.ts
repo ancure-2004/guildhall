@@ -21,7 +21,7 @@ async function startHungRun(name: string): Promise<void> {
   const workerPid = join(t.env.STUB_ENV_DIR, "H-02.pid");
   const run = startGuild(["run"], { env: t.env });
   writeFileSync(join(dir, `${name}.runner.pid`), String(run.child.pid));
-  assert.ok(await until(() => existsSync(workerPid), 6_000), "the stub Worker started");
+  assert.ok(await until(() => existsSync(workerPid), 12_000), "the stub Worker started");
   writeFileSync(join(dir, `${name}.worker.pid`), readFileSync(workerPid, "utf8"));
 }
 

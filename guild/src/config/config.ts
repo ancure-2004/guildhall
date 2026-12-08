@@ -42,11 +42,11 @@ export type Config = {
 };
 
 export const DEFAULT_CONFIG: Config = {
-  adapter: "agy",
+  adapter: "claude-code",
   workers: 2,
   attempts: 3,
   turns: { warn: 40, stop: 80 },
-  reviewer: { adapter: "agy", model: "gemini-4-hydrogen-medium", fastModel: "gemini-4-hydrogen-low" },
+  reviewer: { adapter: "claude-code", model: "sonnet", fastModel: "haiku" },
   cloud: { workers: 2, minutes: 30 },
   watch: { intervalSeconds: 60, maxCiFixes: 2 },
 };

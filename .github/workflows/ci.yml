@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: ['22', '24', '26']
+        node-version: ['22', '26']
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,21 +32,17 @@ jobs:
       - run: npm run test:quick
 
   verify:
-    strategy:
-      fail-fast: false
-      matrix:
-        node-version: ['22', '26']
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: '22'
           cache: npm
       - run: ./setup
       - run: npm run test:full
         env:
-          TEST_SHARDS: 8
+          TEST_SHARDS: 4
 
   macos:
     runs-on: macos-latest

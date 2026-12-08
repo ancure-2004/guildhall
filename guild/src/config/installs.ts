@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join, normalize } from "node:path";
 import { projectsDir } from "../tickets/copies.ts";
 import { gitSync, trustedGitDir } from "../sandbox/git-safe.ts";
+import { boxPlatform } from "../sandbox/sandbox.ts";
 import { stateDir } from "./state.ts";
 
 /** What `projectInstalls` returns: the status line, or the refusal reason. */
@@ -101,6 +102,7 @@ export function computeInstallHash(projectDir: string, lockfiles: string[], ref 
  * - Sets PYTHONDONTWRITEBYTECODE=1.
  */
 export function installStoreBinds(project: string, copy: string): { binds: Array<{ source: string; target?: string; readOnly?: boolean }>; env: NodeJS.ProcessEnv; hash: string } | undefined {
+  if (boxPlatform() === "darwin") return undefined;
   const settings = readProjectSettings(project);
   if (settings === undefined || settings.installs === undefined || settings.lockfiles === undefined) return undefined;
   const installs = validateList(settings.installs, "installs");

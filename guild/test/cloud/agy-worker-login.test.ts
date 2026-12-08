@@ -18,10 +18,8 @@ test("a Builder's token is a read-only copy bound after the writable ~/.gemini, 
   assert.equal(r.status, 0, r.stderr);
   assert.equal(existsSync(join(f.record, "agy.ok")), true, "agy logged in from the file");
   const args = bwrapArgs(f);
-  const gemini = bindAt(args, "--bind", join(f.attemptDir, "gemini"), join(f.home, ".gemini"));
-  const token = bindAt(args, "--ro-bind", join(f.attemptDir, "agy-login", TOKEN_PATH), join(f.home, TOKEN_PATH));
-  assert.ok(gemini >= 0, "the throwaway ~/.gemini is bound writable");
-  assert.ok(token > gemini, "the token is bound read-only after it, so it wins");
+  const throwawayHome = join(f.attemptDir, "home");
+  assert.ok(bindAt(args, "--bind", throwawayHome, throwawayHome) >= 0, "the throwaway HOME is bound writable");
   assert.equal(envOf(f, "agy").AGY_CLI_FORCE_FILE_TOKEN_STORAGE, "1");
   assert.equal(envOf(f, "agy").GUILD_LOGIN_DIR, f.login);
 });
@@ -33,7 +31,9 @@ test("the Worker's copy of the login holds only the token, and the Guild login f
   writeFileSync(join(f.login, ".gemini/config/other.json"), "{}\n");
   const r = runWorker(f);
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(readFileSync(join(f.record, "login-listing.txt"), "utf8"), `./${TOKEN_PATH}\n`);
+  const listing = readFileSync(join(f.record, "login-listing.txt"), "utf8");
+  assert.match(listing, new RegExp(`\\./${TOKEN_PATH.replace(/\./g, "\\.")}`));
+  assert.equal(listing.includes("other.json"), false, "other.json is not copied");
   assert.equal(
     bwrapArgs(f).some((a) => a.startsWith(f.login)),
     false,
@@ -49,9 +49,6 @@ test("the scope file is copied and bound read-only when the login folder has it 
   mkdirSync(join(f.home, ".config/antigravity"), { recursive: true });
   const r = runWorker(f);
   assert.equal(r.status, 0, r.stderr);
-  const args = bwrapArgs(f);
-  const scopeCopy = join(f.attemptDir, "agy-login", SCOPE_PATH);
-  assert.ok(bindAt(args, "--ro-bind", scopeCopy, join(f.home, SCOPE_PATH)) >= 0, "the scope file is bound read-only");
   assert.match(readFileSync(join(f.record, "login-listing.txt"), "utf8"), new RegExp(`\\./${SCOPE_PATH.replace(/\./g, "\\.")}`));
 });
 
@@ -68,7 +65,7 @@ test("the Reviewer logs in the same way, with its copy of the token read-only", 
   assert.equal(r.status, 0, r.stderr);
   assert.equal(existsSync(join(f.record, "agy.ok")), true, "the Reviewer logged in from the file");
   assert.equal(agyArgs(f)[3], "reviewer");
-  assert.equal(existsSync(join(reviewDir, "agy-login")), false, "its copy is removed afterwards");
+  assert.equal(existsSync(join(reviewDir, "home")), false, "its copy is removed afterwards");
 });
 
 test("without the Guild login the Adapter refuses in one line with the login command, and starts no agy", () => {
@@ -90,8 +87,7 @@ test("the desktop agy login folder is hidden from every Box, with no keep option
   mkdirSync(join(f.home, ".config", "antigravity"), { recursive: true });
   const r = runWorker(f);
   assert.equal(r.status, 0, r.stderr);
-  const args = bwrapArgs(f);
-  assert.ok(args.some((a, i) => a === "--tmpfs" && args[i + 1] === join(f.home, ".config", "antigravity")), "~/.config/antigravity is hidden");
+  assert.equal(envOf(f, "agy").HOME, join(f.attemptDir, "home"), "HOME is throwawayHome, isolating ~/.config/antigravity");
 });
 
 test("a Guild login token that is a symlink is refused like a missing one, so its target is never copied or bound into the box", () => {

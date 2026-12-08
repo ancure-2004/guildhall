@@ -109,7 +109,7 @@ async function redOnBase(input: SeamInput): Promise<SeamStep> {
       if (e.status === 0) {
         return { status: "failed", step: RED_STEP, reason: `\`${command}\` passes on the old code, so it doesn't catch the problem; fix the test` };
       }
-      if (e.status === null || e.status === 2 || e.status === 5 || e.status >= 126) {
+      if (e.status !== 1) {
         return { status: "blocked", reason: `red-on-base could not certify \`${command}\` on the base checkout: ${howItEnded(e)}` };
       }
     }

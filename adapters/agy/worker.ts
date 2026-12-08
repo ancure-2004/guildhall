@@ -11,22 +11,15 @@
  * the diff and the Builder's PR summary) read-only, and a prompt naming the Ticket, the standards, the diff and the PR summary.
  */
 import { spawnInherit } from "../../guild/src/runner/steps.ts";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { errorMessage } from "../../guild/src/config/errors.ts";
 import { HOME_ROOT } from "../../guild/src/config/home-root.ts";
-import { boxBinary, boxMissingMessage, boxPlatform, boxedCommand, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox/sandbox.ts";
-import { LOGIN_MISSING_EXIT, LOGIN_SCOPE, LOGIN_TOKEN, loginLine, tokenProblem } from "./login.ts";
+import { boxBinary, boxMissingMessage, boxedCommand, onPath, projectBinds, readOnlyBinds, type Bind } from "../../guild/src/sandbox/sandbox.ts";
+import { LOGIN_MISSING_EXIT, loginLine, tokenProblem } from "./login.ts";
 import { makeThrowawayHome, removeThrowawayCopies } from "../shared/throwaway-home.ts";
 import { badge, HELD_SIGNALS, parseInstallBinds, promptFor, reviewPrompt } from "../shared/worker-prompt.ts";
 import { makeAgyState, makeLoginState } from "./agy-state.ts";
-
-/** The read-only bind of the scope file, when the Guild login has it and the real ~/.config/antigravity exists (the box hides that folder, so the bind needs it to exist). */
-function loginScopeBinds(loginCopy: string, home: string): Bind[] {
-  const source = join(loginCopy, LOGIN_SCOPE);
-  if (!existsSync(source) || !existsSync(join(home, ".config", "antigravity"))) return [];
-  return [{ source, target: join(home, LOGIN_SCOPE), readOnly: true }];
-}
 
 /** Run a program with `env` and resolve with its exit code (1 when it was ended by a signal or could not start). */
 async function run(file: string, args: string[], env: NodeJS.ProcessEnv): Promise<number> {
@@ -85,25 +78,12 @@ async function main(): Promise<number> {
     console.error(`agy worker: could not read playbook file: ${errorMessage(err)}`);
     return 1;
   }
-  const darwin = boxPlatform() === "darwin";
-  const copy = join(records ?? "", "gemini");
-  const loginCopy = join(records ?? "", "agy-login");
   const throwawayHome = join(records ?? "", "home");
   try {
-    if (darwin) {
-      makeThrowawayHome(records ?? "");
-      makeAgyState(join(home, ".gemini"), join(throwawayHome, ".gemini"));
-      makeLoginState(login ?? "", throwawayHome);
-    } else {
-      makeAgyState(join(home, ".gemini"), copy);
-      makeLoginState(login ?? "", loginCopy);
-    }
+    makeThrowawayHome(records ?? "");
+    makeAgyState(join(home, ".gemini"), join(throwawayHome, ".gemini"));
+    makeLoginState(login ?? "", throwawayHome);
     const binds: Bind[] = [
-      ...(darwin ? [] : [
-        { source: copy, target: join(home, ".gemini") },
-        { source: join(loginCopy, LOGIN_TOKEN), target: join(home, LOGIN_TOKEN), readOnly: true },
-        ...loginScopeBinds(loginCopy, home),
-      ]),
       ...(reviewing ? [...readOnlyBinds(ticketCopy ?? ""), { source: reviewDir ?? "", readOnly: true }] : projectBinds(ticketCopy ?? "")),
       ...installBinds,
       { source: state ?? "" },
@@ -118,7 +98,7 @@ async function main(): Promise<number> {
       binds,
       ticketCopy ?? "",
       { ...process.env, GUILD_IN_BOX: "1", AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" },
-      darwin ? { home: throwawayHome } : {},
+      { home: throwawayHome },
     );
     return await run(boxed.file, boxed.args, boxed.env);
   } finally {

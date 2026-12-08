@@ -23,9 +23,9 @@ repositories and project toolchains. Its security boundary is the **Box**
   isolated Ticket copy, throwaway `HOME` / cache directories, and `/tmp`. The
   Master's real home directory, `~/.ssh`, `~/.gnupg`, `~/.aws`, and the main
   Project checkout are not writable (and credentials are not mounted).
-- **Environment isolation:** `GUILD_*` control variables and host credentials
-  are stripped before entering the Box. Only explicitly configured adapter
-  tokens (e.g. scoped login copies) are passed.
+- **Environment isolation:** Host credentials and unrelated environment
+  variables are stripped via a strict allowlist; only `GUILD_*` session badges
+  and explicit Worker-only adapter API keys pass into the Box.
 - **Outbound network scope (ADR 0015):** Boxed Workers and Gate steps have
   outbound network access for package registries, LLM APIs, and `git push`
   where configured; local/host-only services and private network ranges are

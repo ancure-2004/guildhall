@@ -26,11 +26,11 @@ const NO_NEW_TICKETS = "the Home's machinery changed; no new Tickets this run: c
 const reinstallFailed = (why: string): string => `the agy plugin could not be reinstalled (${why}); no new Tickets this run`;
 
 /** The one baseline of a `guild run`, and the reason no new Ticket starts (undefined while they may start). */
-export type Alarm = { baseline: Snapshot; halt?: string };
+export type Alarm = { adapter: AdapterName; baseline: Snapshot; halt?: string };
 
 /** The alarm of a run that starts now: its baseline is the Home and the plugin as they are at this moment. */
 export function startAlarm(adapter: AdapterName = "agy"): Alarm {
-  return { baseline: takeFingerprint(adapter) };
+  return { adapter, baseline: takeFingerprint(adapter) };
 }
 
 /** Why this run starts no new Ticket, or undefined while it may start them. */
@@ -67,8 +67,8 @@ function reinstallPlugin(alarm: Alarm, say: (line: string) => void): void {
  * Otherwise the Ticket's Blocked reason (`when` says what was running), after notifying the Master, reinstalling
  * the plugin (when it changed), stopping new Tickets (when the machinery did), and refreshing the baseline.
  */
-export function raiseAlarmIfChanged(alarm: Alarm, id: string, say: (line: string) => void, when: string, adapter: AdapterName = "agy"): string | undefined {
-  const now = takeFingerprint(adapter);
+export function raiseAlarmIfChanged(alarm: Alarm, id: string, say: (line: string) => void, when: string): string | undefined {
+  const now = takeFingerprint(alarm.adapter);
   const machinery = changedPaths(alarm.baseline.machinery, now.machinery);
   const plugin = changedPaths(alarm.baseline.plugin, now.plugin);
   if (machinery.length === 0 && plugin.length === 0) return undefined;
@@ -76,8 +76,8 @@ export function raiseAlarmIfChanged(alarm: Alarm, id: string, say: (line: string
   const all = [...machinery, ...plugin];
   const named = all.slice(0, NAMED_PATHS).join(", ") + (all.length > NAMED_PATHS ? `, and ${all.length - NAMED_PATHS} more` : "");
   notify("Guildhall: the Home's machinery changed", `Ticket ${id} is Blocked; changed: ${named}`);
-  if (plugin.length > 0 && adapter === "agy") reinstallPlugin(alarm, say);
-  alarm.baseline = takeFingerprint(adapter);
+  if (plugin.length > 0 && alarm.adapter === "agy") reinstallPlugin(alarm, say);
+  alarm.baseline = takeFingerprint(alarm.adapter);
   if (machinery.length > 0) haltNewTickets(alarm, NO_NEW_TICKETS);
   return `the Home's machinery changed ${when}: ${named}`;
 }

@@ -80,7 +80,7 @@ function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
  */
 async function runClaimed(live: RunnerLive, options: { adapter: string; adapterName: AdapterName; reviewerAdapter: string; reviewerAdapterName: AdapterName; attempts: number; workers: number; cloudWorkers: number; cloudMinutes: number; reviewerModel: string; reviewerFastModel: string; watch?: { intervalSeconds: number } }, only: string | undefined): Promise<number> {
   const tally = newTally();
-  const alarm = startAlarm(options.adapterName);
+  const alarm = startAlarm(options.adapterName === "agy" || options.reviewerAdapterName === "agy" ? "agy" : options.adapterName);
   const sleepAbort = new AbortController();
   let announced = false;
   const announce = () => {

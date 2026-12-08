@@ -128,3 +128,42 @@ test("guild project init rejects invalid flags with exit code 1", async () => {
   const r3 = await runGuild(["project", "init", "eps", "--from"], { env: envFor(homeDir, projectsDir) });
   assert.equal(r3.code, 1);
 });
+
+test("guild project init auto-detects setup and verify for Node, Python, Go, and respects --no-verify", async () => {
+  const homeDir = tempDir("home-");
+  const projectsDir = tempDir("projects-");
+  const env = envFor(homeDir, projectsDir);
+
+  const makeSource = (files: Record<string, string>): string => {
+    const src = tempDir("src-");
+    for (const [k, v] of Object.entries(files)) writeFileSync(join(src, k), v);
+    runSync("git", ["init", "-q", "-b", "main"], { cwd: src });
+    runSync("git", ["config", "user.email", "t@example.com"], { cwd: src });
+    runSync("git", ["config", "user.name", "T"], { cwd: src });
+    runSync("git", ["add", "."], { cwd: src });
+    runSync("git", ["commit", "-q", "-m", "init"], { cwd: src });
+    return src;
+  };
+
+  const nodeSrc = makeSource({
+    "package.json": JSON.stringify({ scripts: { test: "vitest", typecheck: "tsc", lint: "eslint" } }),
+    "pnpm-lock.yaml": "",
+  });
+  await runGuild(["project", "init", "node-app", "--from", nodeSrc], { env });
+  assert.match(readFileSync(join(projectsDir, "node-app", "setup"), "utf8"), /pnpm install --frozen-lockfile/);
+  const nodeVerify = readFileSync(join(projectsDir, "node-app", "verify"), "utf8");
+  assert.match(nodeVerify, /npm test/);
+  assert.match(nodeVerify, /npm run typecheck/);
+  assert.match(nodeVerify, /npm run lint/);
+
+  await runGuild(["project", "init", "node-noverify", "--from", nodeSrc, "--no-verify"], { env });
+  assert.match(readFileSync(join(projectsDir, "node-noverify", "verify"), "utf8"), /exit 0/);
+
+  const pySrc = makeSource({ "pyproject.toml": "[project]\nname = 'py'\n" });
+  await runGuild(["project", "init", "py-app", "--from", pySrc], { env });
+  assert.match(readFileSync(join(projectsDir, "py-app", "verify"), "utf8"), /pytest/);
+
+  const goSrc = makeSource({ "go.mod": "module example.com/go\n" });
+  await runGuild(["project", "init", "go-app", "--from", goSrc], { env });
+  assert.match(readFileSync(join(projectsDir, "go-app", "verify"), "utf8"), /go test \.\//);
+});

@@ -19,7 +19,7 @@ test("a stub Worker and its process group are gone after the test fails, hangs o
   const dir = tempDir("stray-");
   const pidFiles = NAMES.flatMap((name) => ["child", "grandchild"].map((kind) => join(dir, `${name}.${kind}.pid`)));
   try {
-    const r = runSync(process.execPath, ["--test", "--test-isolation=none", "--test-reporter=tap", FIXTURE], {
+    const r = runSync(process.execPath, ["--test", "--test-reporter=tap", FIXTURE], {
       env: { ...process.env, STRAY_FIXTURE_DIR: dir, HARNESS_TEST_TIMEOUT_MS: String(INNER_LIMIT_MS) },
       encoding: "utf8",
       timeout: 30_000,
@@ -74,7 +74,7 @@ test("guild run's Runner and its stub Worker, with the Worker's process group, a
   const names = ["run-fail", "run-hang"];
   const pidFiles = names.flatMap((name) => ["runner", "worker"].map((kind) => join(dir, `${name}.${kind}.pid`)));
   try {
-    const r = runSync(process.execPath, ["--test", "--test-isolation=none", "--test-reporter=tap", RUN_FIXTURE], {
+    const r = runSync(process.execPath, ["--test", "--test-reporter=tap", RUN_FIXTURE], {
       env: { ...process.env, STRAY_FIXTURE_DIR: dir, HARNESS_TEST_TIMEOUT_MS: "15000" },
       encoding: "utf8",
       timeout: 50_000,

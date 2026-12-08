@@ -152,14 +152,18 @@ Configure `adapter` and optional `reviewer.adapter` in `guild.config.json`, or s
 ## Project Structure
 
 ```text
-guild/       # Core CLI, Runner, Gate, Reviewer, Delivery, and Rails
-adapters/    # Thin harness adapters (agy, claude-code, opencode)
+guild/src/   # Core CLI, organized by domain:
+             #   board/, tickets/, review/, project/, sandbox/, config/,
+             #   commands/, delivery/, gate/, hook/, runner/, and cli.ts
+adapters/    # Thin harness adapters (agy/, claude-code/, opencode/) + shared/
 roles/       # Worker and Reviewer role definitions and file-scope rules
 playbooks/   # Step-by-step execution playbooks (feature, bug-fix, review)
 skills/      # Reusable agent skills (tickets, onboarding, TDD, verification)
 standards/   # Base engineering standards applied across Projects
 checks/      # Repo-level lint and structural guard tests
 docs/adr/    # Architecture Decision Records
+SECURITY.md  # Threat model (Box filesystem/env isolation & network scope)
+CONTRIBUTING.md
 ```
 
 ---

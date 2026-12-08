@@ -1,4 +1,4 @@
-Adapter files: harness-specific wiring (hook registration, skill install paths, Box launch) for `agy`, `claude-code`, and `opencode`.
+Adapter files: harness-specific wiring (hook registration, skill install paths, Box launch) for `agy`, `claude-code`, and `opencode`, plus `shared/` for cross-adapter helpers (`throwaway-home.ts`, `install-types.ts`, `claude-code-skills.ts`). Cross-vendor imports between `agy/`, `claude-code/`, and `opencode/` are blocked by ESLint (`eslint.config.js`).
 
 Before changing anything harness-facing, read that adapter's `FACTS.md` (`agy/FACTS.md`, `claude-code/FACTS.md`, `opencode/FACTS.md`); when a fact changes, update it there with the evidence.
 
@@ -13,5 +13,5 @@ Before changing anything harness-facing, read that adapter's `FACTS.md` (`agy/FA
 ## Notes
 
 - **Config & Runner:** `guild.config.json` sets `adapter` (default `"agy"`) and optional `reviewer.adapter` (defaults to `adapter`). `GUILD_ADAPTER` overrides `adapter` at runtime.
-- **Box security:** `guild/src/sandbox.ts` strips secrets from the environment (forwarding `allowEnv` only to Workers, never to the Gate) and masks private user directories including `.config/opencode` and `.local/share/opencode`.
+- **Box security:** `guild/src/sandbox/sandbox.ts` strips secrets from the environment (forwarding `allowEnv` only to Workers, never to the Gate) and masks private user directories including `.config/opencode` and `.local/share/opencode`.
 - **Hooks:** All three adapters route through `guild hook <event> --harness <agy|claude-code|opencode>` (defaulting to `agy`) and `guild home-rail --harness <...>`.

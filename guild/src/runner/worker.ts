@@ -164,7 +164,7 @@ export async function runBoxedWorker(input: BoxedWorkerInput): Promise<BoxedWork
   input.afterCleanup?.();
   const budget = readTurns(workerState);
 
-  const alarm = raiseAlarmIfChanged(input.alarm, input.ticket, input.say, input.alarmWhen);
+  const alarm = raiseAlarmIfChanged(input.alarm, input.ticket, input.say, input.alarmWhen, input.adapterName);
   if (alarm !== undefined) return { kind: "stopped", end: "alarm", reason: alarm, budget, logFile };
   if (interrupted()) return { kind: "stopped", end: "interrupted", reason: STOPPED_REASON, budget, logFile };
   if (worker.error !== undefined) return { kind: "stopped", end: "adapter could not start", reason: `the Adapter could not start: ${worker.error}`, budget, logFile };

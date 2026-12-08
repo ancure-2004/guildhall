@@ -46,8 +46,8 @@ export type RunOptions = { adapter: string; adapterName: AdapterName; reviewerAd
 type Handed = { kind: "blocked"; reason: string; end: string } | { kind: "held"; reason: string } | { kind: "ready"; pr: string };
 
 /** Deliver one passed Ticket; its copy is deleted only once its PR is open. */
-async function handOver(input: DeliveryInput, alarm: Alarm): Promise<Handed> {
-  const raised = raiseAlarmIfChanged(alarm, input.ticket, input.say, "before the PR was opened");
+async function handOver(input: DeliveryInput, alarm: Alarm, adapterName: AdapterName): Promise<Handed> {
+  const raised = raiseAlarmIfChanged(alarm, input.ticket, input.say, "before the PR was opened", adapterName);
   if (raised !== undefined) return { kind: "blocked", reason: raised, end: "alarm" };
   const delivery = await deliver(input);
   if (delivery.kind === "blocked") return { kind: "blocked", reason: delivery.reason, end: "delivery blocked" };
@@ -232,7 +232,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
         else if ("error" in commented) say(`warning: could not post must-fix list on Issue: ${commented.error}`);
       }
       if (verdict.kind === "passed") {
-        const handed = await handOver({ ticket: id, header, ticketFile, projectDir, copy, base, ...(followUp === undefined ? {} : { followUp }), ...(record.checkedCommit === undefined ? {} : { cloudCommit: record.checkedCommit }), attempt, checked: gate.changes, verifierExit: verifierExits[verifierExits.length - 1], review: review.records, evidence, records: dir, homes, say }, options.alarm);
+        const handed = await handOver({ ticket: id, header, ticketFile, projectDir, copy, base, ...(followUp === undefined ? {} : { followUp }), ...(record.checkedCommit === undefined ? {} : { cloudCommit: record.checkedCommit }), attempt, checked: gate.changes, verifierExit: verifierExits[verifierExits.length - 1], review: review.records, evidence, records: dir, homes, say }, options.alarm, options.adapterName);
         closeAttempt(record, started, handed.kind === "blocked" ? handed.end : handed.kind);
         if (handed.kind === "blocked") return blocked(handed.reason, verifierExits, attempt, turns, perAttempt);
         const ended = { verifierExits, attempts: attempt, turns, perAttempt };

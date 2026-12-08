@@ -46,8 +46,8 @@ export type RunOptions = { adapter: string; adapterName: AdapterName; reviewerAd
 type Handed = { kind: "blocked"; reason: string; end: string } | { kind: "held"; reason: string } | { kind: "ready"; pr: string };
 
 /** Deliver one passed Ticket; its copy is deleted only once its PR is open. */
-async function handOver(input: DeliveryInput, alarm: Alarm, adapterName: AdapterName): Promise<Handed> {
-  const raised = raiseAlarmIfChanged(alarm, input.ticket, input.say, "before the PR was opened", adapterName);
+async function handOver(input: DeliveryInput, alarm: Alarm): Promise<Handed> {
+  const raised = raiseAlarmIfChanged(alarm, input.ticket, input.say, "before the PR was opened");
   if (raised !== undefined) return { kind: "blocked", reason: raised, end: "alarm" };
   const delivery = await deliver(input);
   if (delivery.kind === "blocked") return { kind: "blocked", reason: delivery.reason, end: "delivery blocked" };
@@ -70,7 +70,7 @@ function attemptEnv(a: AttemptInputs): NodeJS.ProcessEnv {
     GUILD_BASE: a.base,
     GUILD_PROJECT_DIR: a.copy,
     GUILD_TICKET_FILE: a.ticketFile,
-    GUILD_MODEL: a.header.model,
+    ...(a.header.model ? { GUILD_MODEL: a.header.model } : {}),
     GUILD_PLAYBOOK: a.header.playbook,
     GUILD_STATE: join(a.dir, "state"),
     GUILD_RECORDS: a.dir,
@@ -137,7 +137,8 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
   if ("error" in prepared) return blocked(prepared.error);
   const { base, followUp } = prepared;
   say(`copy ${copy} (${prepared.note})`);
-  const hidden = hideHooks(copy, options.adapterName);
+  const hidden = hideHooks(copy, options.adapterName)
+    ?? (options.reviewerAdapterName !== options.adapterName ? hideHooks(copy, options.reviewerAdapterName) : undefined);
   if (hidden !== undefined) return blocked(`worker hooks: ${hidden}`);
 
   const homes = ticketHomes(id, header.project);
@@ -232,7 +233,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
         else if ("error" in commented) say(`warning: could not post must-fix list on Issue: ${commented.error}`);
       }
       if (verdict.kind === "passed") {
-        const handed = await handOver({ ticket: id, header, ticketFile, projectDir, copy, base, ...(followUp === undefined ? {} : { followUp }), ...(record.checkedCommit === undefined ? {} : { cloudCommit: record.checkedCommit }), attempt, checked: gate.changes, verifierExit: verifierExits[verifierExits.length - 1], review: review.records, evidence, records: dir, homes, say }, options.alarm, options.adapterName);
+        const handed = await handOver({ ticket: id, header, ticketFile, projectDir, copy, base, ...(followUp === undefined ? {} : { followUp }), ...(record.checkedCommit === undefined ? {} : { cloudCommit: record.checkedCommit }), attempt, checked: gate.changes, verifierExit: verifierExits[verifierExits.length - 1], review: review.records, evidence, records: dir, homes, say }, options.alarm);
         closeAttempt(record, started, handed.kind === "blocked" ? handed.end : handed.kind);
         if (handed.kind === "blocked") return blocked(handed.reason, verifierExits, attempt, turns, perAttempt);
         const ended = { verifierExits, attempts: attempt, turns, perAttempt };
@@ -297,7 +298,7 @@ export async function runTicket(item: Item, options: RunOptions, ciFix?: CiFailu
 
   /** After an interrupt nothing is recorded: the Ticket stays in flight, and the next guild run Blocks it. */
   if (interrupted()) return;
-  const alarm = raiseAlarmIfChanged(options.alarm, id, say, "while this Ticket ran", options.adapterName);
+  const alarm = raiseAlarmIfChanged(options.alarm, id, say, "while this Ticket ran");
   if (alarm !== undefined && finish.state === "held") {
     const last = finish.perAttempt[finish.perAttempt.length - 1];
     if (last !== undefined) last.end = "alarm";

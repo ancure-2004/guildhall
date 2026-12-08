@@ -17,7 +17,7 @@ import { stateDir } from "../config/state.ts";
 import type { Alarm } from "./alarm.ts";
 import { makeRunDir, writeRunFile } from "./state.ts";
 import { inheritedEnv } from "./steps.ts";
-import { hideHooks, loginDir, runBoxedWorker, writeHooks } from "./worker.ts";
+import { loginDir, runBoxedWorker, writeHooks } from "./worker.ts";
 
 /** The Blocked reason's start when the Reviewer could not give a readable review. */
 export const COULD_NOT_RUN = "the Reviewer could not run";
@@ -109,8 +109,6 @@ type Ran = { kind: "text"; text: string; turns: number } | { kind: "failed"; why
 
 /** Run the Reviewer Worker once in the Ticket's copy, its output streaming to worker.log. */
 async function runReviewer(input: ReviewInput, state: ReviewState, dir: string): Promise<Ran> {
-  const hidden = hideHooks(input.copy, input.adapterName);
-  if (hidden !== undefined) return { kind: "stop", verdict: { kind: "blocked", reason: `worker hooks: ${hidden}`, end: "gate blocked" } };
   const hooks = writeHooks(input.copy, input.adapterName);
   if (hooks !== undefined) return { kind: "stop", verdict: { kind: "blocked", reason: `worker hooks: ${hooks}`, end: "gate blocked" } };
   const res = await runBoxedWorker({

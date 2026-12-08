@@ -23,14 +23,30 @@ const running = new Set<ChildProcess>();
 /** Set once `guild run` is interrupted: no group starts after it. */
 let stopping = false;
 
-/** Track a child started in its own group until it ends (untrackGroup). */
+/** Track a child started in its own group until it ends (auto-removed on exit/close; immediately SIGKILLed if stopping). */
 export function trackGroup(child: ChildProcess): void {
+  if (stopping) {
+    if (child.pid !== undefined) signalGroup(child.pid, "SIGKILL");
+    child.kill("SIGKILL");
+    return;
+  }
   running.add(child);
+  const markExited = (): void => {
+    running.delete(child);
+  };
+  child.once("exit", markExited);
+  child.once("close", markExited);
 }
 
 /** Stop tracking a child whose group has ended. */
 export function untrackGroup(child: ChildProcess): void {
   running.delete(child);
+}
+
+/** Reset process-group tracking state (for test isolation). */
+export function resetProcessGroups(): void {
+  stopping = false;
+  running.clear();
 }
 
 /** The reason a Ticket is Blocked with when the Runner stopped while it was in flight (an interrupt, or a Runner that died). */

@@ -18,7 +18,7 @@ import {
 import { existsSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 import { errorMessage } from "../errors.ts";
-import { safeGitCommand, trustedGitDir } from "../git-safe.ts";
+import { gitUntrustedCopy, trustedGitDir } from "../git-safe.ts";
 import { interrupted, stopGroup, trackGroup, untrackGroup } from "../process-group.ts";
 import { boxBinary, boxMissingMessage, boxedCommand, projectBinds } from "../sandbox.ts";
 import { newHome, stepCaches, type StepHomes } from "./home.ts";
@@ -93,10 +93,14 @@ export type ExecOptions = {
 /** Characters of each output stream kept in memory (the last ones): what a Gate report quotes, 1 MB at most. */
 export const KEEP_OUTPUT = 1024 * 1024;
 
-/** The last KEEP_OUTPUT characters of a stream, with the new piece added. */
-const keepTail = (kept: string, piece: string): string => {
+/** The last KEEP_OUTPUT characters of a stream, with the new piece added (trimming any broken leading UTF-16 low surrogate). */
+export const keepTail = (kept: string, piece: string): string => {
   const all = kept + piece;
-  return all.length > KEEP_OUTPUT ? all.slice(-KEEP_OUTPUT) : all;
+  if (all.length <= KEEP_OUTPUT) return all;
+  let sliced = all.slice(-KEEP_OUTPUT);
+  const first = sliced.charCodeAt(0);
+  if (first >= 0xdc00 && first <= 0xdfff) sliced = sliced.slice(1);
+  return sliced;
 };
 
 /**
@@ -161,12 +165,25 @@ export function runSync(file: string, args: string[], options?: SpawnSyncOptions
   return spawnSync(file, args, options);
 }
 
-/** Run a program with inherited stdio and resolve with its exit code (or error). */
-export function spawnInherit(file: string, args: string[], env: NodeJS.ProcessEnv): Promise<{ status: number | null; error?: Error }> {
+/** Run a program with inherited stdio and resolve with its exit code (or error), optionally stopping its group after `timeoutMs`. */
+export function spawnInherit(file: string, args: string[], env: NodeJS.ProcessEnv, timeoutMs?: number): Promise<{ status: number | null; error?: Error }> {
   return new Promise((done) => {
-    const child = spawn(file, args, { stdio: "inherit", env });
-    child.on("error", (error) => done({ status: null, error }));
-    child.on("exit", (status) => done({ status }));
+    const useGroup = timeoutMs !== undefined;
+    const child = spawn(file, args, { stdio: "inherit", env, detached: useGroup });
+    if (useGroup) trackGroup(child);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (res: { status: number | null; error?: Error }): void => {
+      if (timer !== undefined) clearTimeout(timer);
+      if (useGroup) untrackGroup(child);
+      done(res);
+    };
+    if (timeoutMs !== undefined) {
+      timer = setTimeout(() => {
+        if (child.pid !== undefined) void stopGroup(child.pid);
+      }, timeoutMs);
+    }
+    child.on("error", (error) => finish({ status: null, error }));
+    child.on("exit", (status) => finish({ status }));
   });
 }
 
@@ -211,7 +228,7 @@ export function reasonTail(output: string): string {
  */
 export async function gitIn(checkout: string, trusted: string | undefined, args: string[], opts: ExecOptions = {}): Promise<Exec> {
   if (trusted === undefined) return { status: null, signal: null, output: "", error: `${checkout}/.git is not the Project's git folder, so git is not run there` };
-  const command = safeGitCommand(checkout, trusted, args);
+  const command = gitUntrustedCopy(checkout, trusted, args);
   if ("refused" in command) return { status: null, signal: null, output: "", error: command.refused };
   return exec(command.file, command.args, checkout, command.env, opts);
 }

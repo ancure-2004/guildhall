@@ -10,7 +10,7 @@
  */
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
-import { safeGitCommand, gitSync, trustedGitDir } from "../git-safe.ts";
+import { gitSync, gitUntrustedCopy, trustedGitDir } from "../git-safe.ts";
 import { MAX_GIT_OUTPUT } from "../neutral-repo.ts";
 import { tailOrWithheld } from "../private-words.ts";
 import { isSafeRefPart } from "../ref-names.ts";
@@ -55,7 +55,9 @@ export async function bundleTip(copy: string, ticket: string, base: string, reco
   removeDeliveryLeftovers(records);
   const folder = makeDeliveryFolder(records);
   const file = join(folder, "delivery.bundle");
-  const safe = safeGitCommand(copy, trustedGitDir(copy), ["bundle", "create", "--quiet", file, `refs/heads/guild/${branchId}`, `^${base}`], inheritedEnv());
+  const trusted = trustedGitDir(copy);
+  if (trusted === undefined) return { error: `${copy}/.git is not a git folder` };
+  const safe = gitUntrustedCopy(copy, trusted, ["bundle", "create", "--quiet", file, `refs/heads/guild/${branchId}`, `^${base}`], inheritedEnv());
   const failed = (why: string): { error: string } => {
     removeRunnerPath(folder);
     return { error: why };
@@ -134,7 +136,9 @@ export function blobBytes(master: string, id: string, cap: number): Buffer | und
 
 /** The raw stdout of one read-only git call in the Master's copy, at most `cap` bytes; undefined when git fails. */
 function blobBytesOf(master: string, args: string[], cap = MAX_GIT_OUTPUT): Buffer | undefined {
-  const command = safeGitCommand(master, trustedGitDir(master), args);
+  const trusted = trustedGitDir(master);
+  if (trusted === undefined) throw new Error(`${master}/.git is not a git folder`);
+  const command = gitUntrustedCopy(master, trusted, args);
   if ("refused" in command) return undefined;
   const r = runSync(command.file, command.args, { cwd: master, env: command.env, maxBuffer: cap, timeout: 120_000, killSignal: "SIGKILL" });
   return r.status === 0 ? r.stdout : undefined;

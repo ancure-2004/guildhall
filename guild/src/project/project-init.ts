@@ -181,7 +181,6 @@ export async function initProject(name: string, options: ProjectInitOptions = {}
   writeScaffoldFile(join(target, "setup"), detected.setup, force, lines, join(name, "setup"), true);
   const verifyContent = options.verify === false ? VERIFY_NOOP_SCRIPT : detected.verify;
   writeScaffoldFile(join(target, "verify"), verifyContent, force, lines, join(name, "verify"), true);
-  writeScaffoldFile(join(target, "checks", "lint.json"), "{}\n", force, lines, join(name, "checks/lint.json"));
   writeScaffoldFile(
     join(target, "checks", "servers.json"),
     '{\n  "servers": []\n}\n',

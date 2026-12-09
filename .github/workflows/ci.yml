@@ -49,7 +49,8 @@ jobs:
           npm install -g --prefix "$PREFIX" "./$TARBALL"
           export PATH="$PREFIX/bin:$PATH"
           SMOKE_HOME="$(mktemp -d)"
-          STUB_BIN="$(mktemp -d)"
+          STUB_BIN="$(mktemp -d /var/tmp/smoke-stub.XXXXXX)"
+          trap 'rm -rf "$STUB_BIN"' EXIT
           cat > "$STUB_BIN/claude" <<'STUB'
           #!/usr/bin/env bash
           set -euo pipefail
@@ -59,7 +60,7 @@ jobs:
           fi
           echo "smoke" >> README.md
           git add README.md
-          git commit -m "S-01: smoke edit"
+          git -c user.name=CI -c user.email=ci@example.com commit -m "S-01: smoke edit"
           STUB
           chmod +x "$STUB_BIN/claude"
           export PATH="$STUB_BIN:$PATH"

@@ -219,7 +219,7 @@ export async function initProject(name: string, options: ProjectInitOptions = {}
 
   const dirty = gitSync(target, undefined, ["status", "--porcelain"]);
   if (dirty.status === 0 && dirty.stdout.trim() !== "") {
-    lines.push(`next: commit the scaffolded files in ${name}, then run \`guild project check ${name}\``);
+    lines.push(`next: commit (and push if using a remote) the scaffolded files in ${name}, then run \`guild project check ${name}\``);
     return { lines, passed: true };
   }
 

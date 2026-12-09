@@ -61,7 +61,7 @@ test("guild project init without --no-check prints commit hint instead of failin
 
   const r = await runGuild(["project", "init", "brandnew"], { env: envFor(homeDir, projectsDir) });
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /next: commit the scaffolded files in brandnew, then run `guild project check brandnew`/);
+  assert.match(r.stdout, /next: commit \(and push if using a remote\) the scaffolded files in brandnew, then run `guild project check brandnew`/);
 });
 
 test("guild project init uses npm install when package.json lacks package-lock.json", async () => {

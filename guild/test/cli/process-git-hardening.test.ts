@@ -61,6 +61,48 @@ test("spawnInherit honors optional timeoutMs", () => {
   assert.match(r.stdout, /^OK:\d+/);
 });
 
+test("checkoutProblem rejects missing .git, .git file pointer, symlinked .git, and mismatched trustedGitDir", () => {
+  const r = runModule(`
+    import { mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+    import { tmpdir } from "node:os";
+    import { join } from "node:path";
+    import { checkoutProblem } from "./guild/src/sandbox/git-safe.ts";
+
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "git-safe-test-")));
+    try {
+      const missing = join(root, "missing");
+      mkdirSync(missing);
+      if (!checkoutProblem(missing)) throw new Error("expected missing .git to be rejected");
+
+      const pointer = join(root, "pointer");
+      mkdirSync(pointer);
+      writeFileSync(join(pointer, ".git"), "gitdir: /tmp/other\\n");
+      if (!checkoutProblem(pointer)) throw new Error("expected .git file pointer to be rejected");
+
+      const symlinked = join(root, "symlinked");
+      const realGit = join(root, "real-git");
+      mkdirSync(symlinked);
+      mkdirSync(realGit);
+      symlinkSync(realGit, join(symlinked, ".git"));
+      if (!checkoutProblem(symlinked)) throw new Error("expected symlinked .git to be rejected");
+
+      const valid = join(root, "valid");
+      mkdirSync(join(valid, ".git"), { recursive: true });
+      if (checkoutProblem(valid, join(valid, ".git")) !== undefined) {
+        throw new Error("expected valid .git with matching trustedGitDir to pass");
+      }
+      if (!checkoutProblem(valid, join(root, "other-git"))) {
+        throw new Error("expected mismatched trustedGitDir to be rejected");
+      }
+      console.log("OK");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  `);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /OK/);
+});
+
 test("gitSync surfaces spawn error (e.g. ENOENT) instead of collapsing to null", () => {
   const r = runModule(`
     import { gitSync } from "./guild/src/sandbox/git-safe.ts";
@@ -104,4 +146,46 @@ test("spawnInherit honors optional timeoutMs", () => {
   `);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^OK:\d+/);
+});
+
+test("checkoutProblem rejects missing .git, .git file pointer, symlinked .git, and mismatched trustedGitDir", () => {
+  const r = runModule(`
+    import { mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+    import { tmpdir } from "node:os";
+    import { join } from "node:path";
+    import { checkoutProblem } from "./guild/src/sandbox/git-safe.ts";
+
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "git-safe-test-")));
+    try {
+      const missing = join(root, "missing");
+      mkdirSync(missing);
+      if (!checkoutProblem(missing)) throw new Error("expected missing .git to be rejected");
+
+      const pointer = join(root, "pointer");
+      mkdirSync(pointer);
+      writeFileSync(join(pointer, ".git"), "gitdir: /tmp/other\\n");
+      if (!checkoutProblem(pointer)) throw new Error("expected .git file pointer to be rejected");
+
+      const symlinked = join(root, "symlinked");
+      const realGit = join(root, "real-git");
+      mkdirSync(symlinked);
+      mkdirSync(realGit);
+      symlinkSync(realGit, join(symlinked, ".git"));
+      if (!checkoutProblem(symlinked)) throw new Error("expected symlinked .git to be rejected");
+
+      const valid = join(root, "valid");
+      mkdirSync(join(valid, ".git"), { recursive: true });
+      if (checkoutProblem(valid, join(valid, ".git")) !== undefined) {
+        throw new Error("expected valid .git with matching trustedGitDir to pass");
+      }
+      if (!checkoutProblem(valid, join(root, "other-git"))) {
+        throw new Error("expected mismatched trustedGitDir to be rejected");
+      }
+      console.log("OK");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  `);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /OK/);
 });

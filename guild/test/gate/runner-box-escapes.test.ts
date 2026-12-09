@@ -211,3 +211,20 @@ test("variables named like *_PAT, *_COOKIE, *_SESSION, npm_config__auth and NPM_
   assert.ok(r !== undefined, "guild run ended");
   assert.match(r.stdout, /H-02: held/);
 });
+
+test("a boxed command cannot write to a temp directory outside $HOME and HOME_ROOT (e.g. /var/tmp)", async () => {
+  const t = setup();
+  oneAttempt(t);
+  const outsideDir = mkdtempSync("/var/tmp/guild-escape-outside-");
+  const probe = join(outsideDir, "escaped.txt");
+  try {
+    await queue(t, "H-02", "builder", { seamTests: [`! touch "${probe}"`] });
+    passingWorker(t);
+    const r = await runBounded(t);
+    assert.ok(r !== undefined, "guild run ended");
+    assert.match(r.stdout, /H-02: held/);
+    assert.equal(existsSync(probe), false, "no file was written outside the Box");
+  } finally {
+    rmSync(outsideDir, { recursive: true, force: true });
+  }
+});

@@ -3,6 +3,7 @@
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { HOME_ROOT } from "../config/home-root.ts";
 import { projectsDir } from "../tickets/copies.ts";
 import { gitClone, gitInit, gitSync, trustedGitDir } from "../sandbox/git-safe.ts";
 import { checkProject } from "./project-check.ts";
@@ -143,6 +144,11 @@ function prepareRepo(
       if (setOrigin.status !== 0) {
         return { ok: false, refused: setOrigin.stderr.trim() || "git remote set-url origin failed" };
       }
+    } else {
+      const rmOrigin = gitSync(target, trustedGitDir(target), ["remote", "remove", "origin"]);
+      if (rmOrigin.status !== 0) {
+        return { ok: false, refused: rmOrigin.stderr.trim() || "git remote remove origin failed" };
+      }
     }
     lines.push(`cloned ${localSource} into ${join("projects", name)}`);
     return { ok: true, inferredOrigin: sourceOrigin };
@@ -209,8 +215,7 @@ export async function initProject(name: string, options: ProjectInitOptions = {}
   }
 
   const tickets: TicketsMode = options.tickets ?? (isGitHubOrigin(repo.inferredOrigin) ? "github" : "local");
-  const homeRoot = process.env.GUILD_HOME || process.cwd();
-  const cardPath = join(homeRoot, "cards", `${name}.md`);
+  const cardPath = join(HOME_ROOT, "cards", `${name}.md`);
   writeScaffoldFile(cardPath, cardTemplate(name, tickets), force, lines, join("cards", `${name}.md`));
 
   if (options.check === false) {

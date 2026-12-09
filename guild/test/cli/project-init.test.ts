@@ -216,8 +216,10 @@ test("guild project init --from <local-non-bare-repo> removes local origin so gu
   assert.equal(init.code, 0, init.stderr);
 
   const projDir = join(projectsDir, "my-app");
-  runSync("git", ["-C", projDir, "add", "."]);
-  runSync("git", ["-C", projDir, "commit", "-q", "-m", "scaffold"]);
+  assert.equal(runSync("git", ["-C", projDir, "config", "user.email", "test@example.com"]).status, 0);
+  assert.equal(runSync("git", ["-C", projDir, "config", "user.name", "Test"]).status, 0);
+  assert.equal(runSync("git", ["-C", projDir, "add", "."]).status, 0);
+  assert.equal(runSync("git", ["-C", projDir, "commit", "-q", "-m", "scaffold"]).status, 0);
 
   const check = await runGuild(["project", "check", "my-app"], { env });
   assert.equal(check.code, 0, `stderr: ${check.stderr}\nstdout: ${check.stdout}`);

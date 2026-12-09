@@ -53,6 +53,10 @@ jobs:
           cat > "$STUB_BIN/claude" <<'STUB'
           #!/usr/bin/env bash
           set -euo pipefail
+          if [ "${GUILD_ROLE:-}" = "reviewer" ]; then
+            echo "VERDICT: pass"
+            exit 0
+          fi
           echo "smoke" >> README.md
           git add README.md
           git commit -m "S-01: smoke edit"
@@ -61,8 +65,9 @@ jobs:
           export PATH="$STUB_BIN:$PATH"
           export ANTHROPIC_API_KEY="sk-ant-smoke"
           guild init "$SMOKE_HOME" --adapter claude-code
+          OUTSIDE_CWD="$(mktemp -d)"
+          (cd "$OUTSIDE_CWD" && GUILD_HOME="$SMOKE_HOME" guild project init smoke-app --no-ci --no-verify)
           cd "$SMOKE_HOME"
-          guild project init smoke-app --no-ci --no-verify
           git -C projects/smoke-app config user.email "ci@example.com"
           git -C projects/smoke-app config user.name "CI"
           git -C projects/smoke-app branch -M main
@@ -83,6 +88,7 @@ jobs:
           EOF
           guild ticket add state/tickets/smoke-app/S-01.md
           guild run
+          guild today | grep -E "S-01.*held"
 
   macos:
     runs-on: macos-latest

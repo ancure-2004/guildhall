@@ -31,5 +31,5 @@ repositories and project toolchains. Its security boundary is the **Box**
   where configured; local/host-only services and private network ranges are
   out of scope for the default Box.
 - **Rails & Gate:** `guild hook` and `guild home-rail` enforce Backlog and
-  workspace boundaries for tool calls, and `guild gate` verifies every Ticket's
+  workspace boundaries for tool calls, and the Gate (run automatically by `guild run`) verifies every Ticket's
   diff in a clean neutral repo before delivery.

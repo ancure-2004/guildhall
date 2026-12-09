@@ -6,6 +6,9 @@ import { outcomes, passingChange, queue, runner, setup, today, workerChanges } f
 
 test("a queued Ticket whose stub diff passes ends held with the note, its branch holds the diff, and one outcome line is written", async () => {
   const t = setup();
+  const cfg = join(tempDir("guild-cfg-"), "guild.config.json");
+  writeFileSync(cfg, '{"adapter":"agy"}\n');
+  t.env.GUILD_CONFIG = cfg;
   await queue(t);
   workerChanges(t, passingChange);
 
@@ -36,6 +39,9 @@ test("a queued Ticket whose stub diff passes ends held with the note, its branch
 
 test("the Verifier sees VERIFY_BASE and VERIFY_EVIDENCE_DIR, and its Evidence lands in evidence/<ticket>/attempt-<n>/", async () => {
   const t = setup();
+  const cfg = join(tempDir("guild-cfg-"), "guild.config.json");
+  writeFileSync(cfg, '{"adapter":"agy"}\n');
+  t.env.GUILD_CONFIG = cfg;
   await queue(t);
   workerChanges(t, passingChange);
 
@@ -49,6 +55,9 @@ test("the Verifier sees VERIFY_BASE and VERIFY_EVIDENCE_DIR, and its Evidence la
 
 test("the Ticket's copy has the Worker hooks file, git status there is clean, and the copy is kept after the run", async () => {
   const t = setup();
+  const cfg = join(tempDir("guild-cfg-"), "guild.config.json");
+  writeFileSync(cfg, '{"adapter":"agy"}\n');
+  t.env.GUILD_CONFIG = cfg;
   await queue(t);
   workerChanges(t, passingChange);
 
@@ -64,6 +73,9 @@ test("the Ticket's copy has the Worker hooks file, git status there is clean, an
 
 test("guild today shows the Runner and the Ticket live during a run, and not running after", async () => {
   const t = setup();
+  const cfg = join(tempDir("guild-cfg-"), "guild.config.json");
+  writeFileSync(cfg, '{"adapter":"agy"}\n');
+  t.env.GUILD_CONFIG = cfg;
   await queue(t);
   workerChanges(t, passingChange);
   const go = join(tempDir("guild-go-"), "go");
@@ -103,6 +115,9 @@ test("guild today reads a planted runner.json: a live pid is running, a dead pid
 
 test("a Verifier exit 1 on every Attempt ends the Ticket blocked after three, its copy kept", async () => {
   const t = setup();
+  const cfg = join(tempDir("guild-cfg-"), "guild.config.json");
+  writeFileSync(cfg, '{"adapter":"agy"}\n');
+  t.env.GUILD_CONFIG = cfg;
   await queue(t);
   workerChanges(t, passingChange);
   t.fixture.setVerifierExits(1);
@@ -123,6 +138,9 @@ test("a Verifier exit 1 on every Attempt ends the Ticket blocked after three, it
 
 test("a change outside the Role's allowed files fails each Attempt at the scope check, and ./verify never runs", async () => {
   const t = setup();
+  const cfg = join(tempDir("guild-cfg-"), "guild.config.json");
+  writeFileSync(cfg, '{"adapter":"agy"}\n');
+  t.env.GUILD_CONFIG = cfg;
   await queue(t);
   workerChanges(t, { "eslint.config.js": "export default [];\n" });
 
@@ -138,6 +156,9 @@ test("a change outside the Role's allowed files fails each Attempt at the scope 
 
 test("a Project with no ./verify ends the Ticket blocked", async () => {
   const t = setup();
+  const cfg = join(tempDir("guild-cfg-"), "guild.config.json");
+  writeFileSync(cfg, '{"adapter":"agy"}\n');
+  t.env.GUILD_CONFIG = cfg;
   await queue(t);
   t.fixture.git("rm", "-q", "verify");
   t.fixture.git("commit", "-q", "-m", "drop verify");
@@ -156,6 +177,9 @@ test("guild run with nothing queued says so and exits 0", async () => {
 
 test("guild run for an id that is not a queued Ticket is refused with exit 1", async () => {
   const t = setup();
+  const cfg = join(tempDir("guild-cfg-"), "guild.config.json");
+  writeFileSync(cfg, '{"adapter":"agy"}\n');
+  t.env.GUILD_CONFIG = cfg;
   await queue(t);
   const r = await runner(t, ["H-99"]);
   assert.equal(r.code, 1);
@@ -177,6 +201,9 @@ test("guild run <id> runs only that Ticket and leaves the other queued", async (
 
 test("a branch that already exists blocks the Ticket, and nothing is reused or deleted", async () => {
   const t = setup();
+  const cfg = join(tempDir("guild-cfg-"), "guild.config.json");
+  writeFileSync(cfg, '{"adapter":"agy"}\n');
+  t.env.GUILD_CONFIG = cfg;
   await queue(t);
   t.fixture.git("branch", "guild/H-02");
 
@@ -189,6 +216,9 @@ test("a branch that already exists blocks the Ticket, and nothing is reused or d
 
 test("a failing Project setup command blocks the Ticket with the setup reason", async () => {
   const t = setup();
+  const cfg = join(tempDir("guild-cfg-"), "guild.config.json");
+  writeFileSync(cfg, '{"adapter":"agy"}\n');
+  t.env.GUILD_CONFIG = cfg;
   await queue(t);
   mkdirSync(join(t.state, "projects"), { recursive: true });
   writeFileSync(join(t.state, "projects", "herald.json"), JSON.stringify({ setup: ["sh", "-c", "exit 3"] }));

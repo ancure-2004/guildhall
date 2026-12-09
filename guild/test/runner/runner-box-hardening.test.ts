@@ -114,6 +114,9 @@ test("the switched-off check does not read an untracked symlink, and the Ticket 
 test("the Worker hooks are written again before every Attempt: a Worker that blanks them in Attempt 1 leaves Attempt 2 the full file", async () => {
   const t = setup();
   attempts(t, 2);
+  const cfg = join(tempDir("guild-cfg-"), "guild.config.json");
+  writeFileSync(cfg, '{"adapter":"agy","attempts":2}\n');
+  t.env.GUILD_CONFIG = cfg;
   await queue(t, "H-02", "builder", { seamTests: ["false"] });
   t.env.STUB_ENV_DIR = tempDir("guild-hooks-env-");
   t.env.STUB_BLANK = join(t.projects, "herald--H-02", ".agents", "hooks.json");

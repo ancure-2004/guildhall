@@ -37,6 +37,9 @@ test("two Workers at once, the plugin changed: the one that changed it is Blocke
   const agent = join(home, PLUGIN, "agents/builder.md");
   const installed = readFileSync(agent, "utf8");
   t.env.HOME = home;
+  const cfg = join(tempDir("guild-cfg-"), "guild.config.json");
+  writeFileSync(cfg, '{"adapter":"agy"}\n');
+  t.env.GUILD_CONFIG = cfg;
 
   const r = await twoWorkers(t, agent);
   assert.ok(r.raised, "the alarm was raised for H-03");

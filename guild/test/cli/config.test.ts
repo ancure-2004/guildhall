@@ -32,7 +32,7 @@ test("the Home's own guild.config.json holds the pilot's numbers", async () => {
     workers: 2,
     attempts: 3,
     turns: { warn: 40, stop: 80 },
-    reviewer: { adapter: "claude-code" },
+    reviewer: { adapter: "claude-code", model: "gemini-4-hydrogen-medium", fastModel: "gemini-4-hydrogen-low" },
     cloud: { workers: 2, minutes: 30 },
     watch: { intervalSeconds: 60, maxCiFixes: 2 },
   });

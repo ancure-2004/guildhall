@@ -63,12 +63,12 @@ test("spawnInherit honors optional timeoutMs", () => {
 
 test("checkoutProblem rejects missing .git, .git file pointer, symlinked .git, and mismatched trustedGitDir", () => {
   const r = runModule(`
-    import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+    import { mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
     import { tmpdir } from "node:os";
     import { join } from "node:path";
     import { checkoutProblem } from "./guild/src/sandbox/git-safe.ts";
 
-    const root = mkdtempSync(join(tmpdir(), "git-safe-test-"));
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "git-safe-test-")));
     try {
       const missing = join(root, "missing");
       mkdirSync(missing);
@@ -150,12 +150,12 @@ test("spawnInherit honors optional timeoutMs", () => {
 
 test("checkoutProblem rejects missing .git, .git file pointer, symlinked .git, and mismatched trustedGitDir", () => {
   const r = runModule(`
-    import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+    import { mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
     import { tmpdir } from "node:os";
     import { join } from "node:path";
     import { checkoutProblem } from "./guild/src/sandbox/git-safe.ts";
 
-    const root = mkdtempSync(join(tmpdir(), "git-safe-test-"));
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "git-safe-test-")));
     try {
       const missing = join(root, "missing");
       mkdirSync(missing);

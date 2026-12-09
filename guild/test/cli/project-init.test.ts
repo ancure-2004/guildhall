@@ -20,7 +20,7 @@ function isExecutable(filePath: string): boolean {
 
 function initLocalRepo(dir: string, originUrl?: string): void {
   mkdirSync(dir, { recursive: true });
-  runSync("git", ["init"], { cwd: dir });
+  runSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
   runSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
   runSync("git", ["config", "user.name", "Test"], { cwd: dir });
   writeFileSync(join(dir, "README.md"), "# Source\n");

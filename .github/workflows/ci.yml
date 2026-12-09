@@ -54,7 +54,7 @@ jobs:
           #!/usr/bin/env bash
           set -euo pipefail
           if [ "${GUILD_ROLE:-}" = "reviewer" ]; then
-            echo "VERDICT: pass"
+            printf '## Must-fix\n\nNone.\n\n## Nice-to-have\n\nNone.\n\n## Merge Danger\n\ndoor: two-way\n'
             exit 0
           fi
           echo "smoke" >> README.md

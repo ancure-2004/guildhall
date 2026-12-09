@@ -10,17 +10,17 @@ function configWith(text: string): Record<string, string> {
   return { GUILD_CONFIG: file };
 }
 
-test("guild config defaults adapter to agy and reviewer.adapter to adapter", async () => {
+test("guild config defaults adapter to claude-code and reviewer.adapter to adapter", async () => {
   const r = await runGuild(["config"], { env: { GUILD_CONFIG: join(tempDir("guild-adapter-config-"), "missing.json") } });
   assert.equal(r.code, 0, r.stderr);
   const cfg = JSON.parse(r.stdout.slice(r.stdout.indexOf("{"))) as {
     adapter: string;
     reviewer: { adapter?: string; model?: string; fastModel?: string };
   };
-  assert.equal(cfg.adapter, "agy");
-  assert.equal(cfg.reviewer.adapter, "agy");
-  assert.equal(cfg.reviewer.model, "gemini-4-hydrogen-medium");
-  assert.equal(cfg.reviewer.fastModel, "gemini-4-hydrogen-low");
+  assert.equal(cfg.adapter, "claude-code");
+  assert.equal(cfg.reviewer.adapter, "claude-code");
+  assert.equal(cfg.reviewer.model, undefined);
+  assert.equal(cfg.reviewer.fastModel, undefined);
 });
 
 test("guild config resolves reviewer model defaults per adapter", async () => {

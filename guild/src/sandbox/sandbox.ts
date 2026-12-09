@@ -155,17 +155,18 @@ function pathUnderHome(realHome: string): string[] {
 /** How a box differs from the default: `home` is a throwaway HOME on disk, fresh for each step, which also makes the real $HOME an empty tmpfs (Gate steps and setup), and `cache` a shared writable cache folder named to npm and pip by environment, never HOME, and `npmCache` npm's own folder when it is kept apart (one per Project: npm checks each package against the lock file's checksum, pip does not), bound read-only when `npmCacheReadOnly` (a step that runs Worker-written code: npm then also prefers the cache, `prefer_offline`, and keeps its logs in the step's HOME); `emptyHome` makes the real $HOME an empty tmpfs and leaves HOME as it is (a lint run with nowhere to keep a cache). */
 export type BoxOptions = { home?: string; emptyHome?: boolean; cache?: string; npmCache?: string; npmCacheReadOnly?: boolean; allowEnv?: readonly string[] };
 
+/** True when `/mnt` should be masked with an empty tmpfs (WSL2 with `/mnt/c` present and no box path under `/mnt`). */
+function shouldMaskMnt(paths: readonly (string | undefined)[]): boolean {
+  if (process.platform !== "linux" || !existsSync("/mnt/c")) return false;
+  return !paths.some((p) => typeof p === "string" && (p === "/mnt" || p.startsWith("/mnt/")));
+}
+
 /** The bwrap options for a box: the base, the session masks, the home or the private-path masks, each bind in the order given, the working folder, and die with the parent. */
 export function boxOptions(binds: Bind[], cwd: string, opts: BoxOptions = {}): string[] {
   const realHome = process.env.HOME ?? "";
   const args = [...BOX_BASE, ...sessionMaskOptions()];
-  if (process.platform === "linux" && existsSync("/mnt/c")) {
-    const paths = [cwd, ...binds.flatMap((b) => [b.source, b.target]), opts.home, opts.cache, opts.npmCache, realHome, boxHome()].filter(
-      (p): p is string => typeof p === "string" && p !== "",
-    );
-    if (!paths.some((p) => p === "/mnt" || p.startsWith("/mnt/"))) {
-      args.push("--tmpfs", "/mnt");
-    }
+  if (shouldMaskMnt([cwd, ...binds.flatMap((b) => [b.source, b.target]), opts.home, opts.cache, opts.npmCache, realHome, boxHome()])) {
+    args.push("--tmpfs", "/mnt");
   }
   if ((opts.home !== undefined || opts.emptyHome === true) && realHome !== "") {
     args.push("--tmpfs", realHome);

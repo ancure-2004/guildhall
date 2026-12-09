@@ -12,6 +12,6 @@ Before changing anything harness-facing, read that adapter's `FACTS.md` (`agy/FA
 
 ## Notes
 
-- **Config & Runner:** `guild.config.json` sets `adapter` (default `"agy"`) and optional `reviewer.adapter` (defaults to `adapter`). `GUILD_ADAPTER` overrides `adapter` at runtime.
+- **Config & Runner:** `guild.config.json` sets `adapter` (default `"claude-code"`) and optional `reviewer.adapter` (defaults to `adapter`). `GUILD_ADAPTER` overrides `adapter` at runtime.
 - **Box security:** `guild/src/sandbox/sandbox.ts` strips secrets from the environment (forwarding `allowEnv` only to Workers, never to the Gate) and masks private user directories including `.config/opencode` and `.local/share/opencode`.
 - **Hooks:** All three adapters route through `guild hook <event> --harness <agy|claude-code|opencode>` (defaulting to `agy`) and `guild home-rail --harness <...>`.

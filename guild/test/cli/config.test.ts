@@ -46,7 +46,7 @@ test("a key left out takes its default; the others are kept", async () => {
     workers: 1,
     attempts: 3,
     turns: { warn: 40, stop: 60 },
-    reviewer: { adapter: "claude-code" },
+    reviewer: { adapter: "claude-code", model: "sonnet", fastModel: "haiku" },
     cloud: { workers: 2, minutes: 30 },
     watch: { intervalSeconds: 60, maxCiFixes: 2 },
   });

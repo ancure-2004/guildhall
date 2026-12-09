@@ -100,7 +100,7 @@ test("each missing or invalid header field is refused with exit 1 and one line n
     const { state, env } = setup();
     const header = name === "no front matter" ? null : edit(VALID_HEADER);
     const file = writeTicket(state, "herald", "H-02.md", header);
-    const r = await runGuild(["ticket", "add", file], { env });
+    const r = await runGuild(["ticket", "add", file], { env: { ...env, GUILD_ADAPTER: "agy" } });
     assert.equal(r.code, 1, `${name}: ${r.stderr}`);
     assert.equal(r.stderr.trimEnd().split("\n").length, 1, `${name}: ${r.stderr}`);
     assert.match(r.stderr, reason, name);

@@ -57,9 +57,9 @@ test("live sandbox-exec allows writes to copy + TMPDIR and blocks 4 negative con
     return;
   }
   const root = tempDir("macos-live-");
-  const projectsDir = join(root, "projects");
   const realHome = join(root, "real-home");
-  const boxHome = join(root, "box-home");
+  const boxHome = join(realHome, "guildhall");
+  const projectsDir = join(boxHome, "projects");
   const outsideDir = join(root, "outside");
   mkdirSync(projectsDir, { recursive: true });
   mkdirSync(realHome, { recursive: true });

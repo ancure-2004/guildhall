@@ -159,6 +159,14 @@ export type BoxOptions = { home?: string; emptyHome?: boolean; cache?: string; n
 export function boxOptions(binds: Bind[], cwd: string, opts: BoxOptions = {}): string[] {
   const realHome = process.env.HOME ?? "";
   const args = [...BOX_BASE, ...sessionMaskOptions()];
+  if (process.platform === "linux" && existsSync("/mnt/c")) {
+    const paths = [cwd, ...binds.flatMap((b) => [b.source, b.target]), opts.home, opts.cache, opts.npmCache, realHome, boxHome()].filter(
+      (p): p is string => typeof p === "string" && p !== "",
+    );
+    if (!paths.some((p) => p === "/mnt" || p.startsWith("/mnt/"))) {
+      args.push("--tmpfs", "/mnt");
+    }
+  }
   if ((opts.home !== undefined || opts.emptyHome === true) && realHome !== "") {
     args.push("--tmpfs", realHome);
     for (const dir of pathUnderHome(realHome)) args.push("--ro-bind", dir, dir);

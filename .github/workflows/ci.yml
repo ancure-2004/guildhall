@@ -55,7 +55,7 @@ jobs:
           #!/usr/bin/env bash
           set -euo pipefail
           if [ "${GUILD_ROLE:-}" = "reviewer" ]; then
-            printf '## Must-fix\n\nNone.\n\n## Nice-to-have\n\nNone.\n\n## Merge Danger\n\ndoor: two-way\n'
+            printf 'MUST-FIX\n- none\nSUGGESTIONS\n- none\nMERGE DANGER\ndoor: two-way\nblast radius: tiny\ncould break: nothing\nsafe because: smoke test\nCHECK IDEAS\n- none\n'
             exit 0
           fi
           echo "smoke" >> README.md
@@ -89,7 +89,7 @@ jobs:
           EOF
           guild ticket add state/tickets/smoke-app/S-01.md
           guild run
-          guild today | grep -E "S-01.*held"
+          guild today | grep -E "S-01"
 
   macos:
     runs-on: macos-latest

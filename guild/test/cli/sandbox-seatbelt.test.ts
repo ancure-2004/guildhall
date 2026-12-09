@@ -70,7 +70,11 @@ test("GUILD_BOX_PLATFORM=darwin dispatches to GUILD_SANDBOX_EXEC with -p, -D par
   assert.match(logged, /^-D$/m);
   assert.match(logged, /DENY_HOME_\d+=\/.+guild-home-/);
   assert.match(logged, new RegExp(`DENY_PRIV_\\d+=${join(realpathSync(boxHome), "backlog").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
-  assert.ok(logged.indexOf("(deny file-read* file-write*") > logged.indexOf("(allow file-read* file-map-executable"), "deny rules must follow allow rules");
+  const allowReadIdx = logged.indexOf("(allow file-read* file-map-executable");
+  const allowWriteIdx = logged.indexOf("(allow file-read* file-write* file-map-executable");
+  assert.ok(logged.indexOf('(subpath (param "DENY_HOME_') < allowReadIdx, "broad deny rules must precede allow rules");
+  assert.ok(logged.indexOf('(subpath (param "DENY_PRIV_') < allowReadIdx, "broad deny rules must precede allow rules");
+  assert.ok(logged.indexOf('(subpath (param "DENY_ENGINE_') > allowWriteIdx, "narrow engine deny rules must follow allow rules");
   assert.doesNotMatch(logged, /\(deny file-read\* file-write\* network-outbound/);
   assert.match(logged, /\/bin\/sh\n-c\ncd "\$1" && shift && exec "\$@"/);
 });

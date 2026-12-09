@@ -19,7 +19,7 @@ function realAdapter(t: Run, body: string): string {
   const record = tempDir("record-");
   fakeProgram(bin, "agy", body);
   fakeProgram(bin, "bwrap", FAKE_BWRAP_BODY);
-  delete t.env.GUILD_ADAPTER;
+  t.env.GUILD_ADAPTER = "agy";
   t.env.PATH = `${bin}:${process.env.PATH ?? ""}`;
   t.env.FAKE_RECORD_DIR = record;
   t.env.HOME = tempDir("guild-login-home-");

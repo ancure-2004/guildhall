@@ -197,37 +197,33 @@ export function buildSeatbeltProfile(input: SeatbeltProfileInput): SeatbeltProfi
   const readRefs = readRoots.map((p) => params.ref("READ", p));
   const writeRefs = writeRoots.map((p) => params.ref("WRITE", p));
 
-  const denySubpaths: string[] = [];
-  const denyLiterals: string[] = [];
-
+  const broadDenyFilters: string[] = [];
   if (input.denyRealHome && input.realHome !== "") {
-    denySubpaths.push(params.ref("DENY_HOME", resolveReal(input.realHome)));
+    broadDenyFilters.push(`  (subpath ${params.ref("DENY_HOME", resolveReal(input.realHome))})`);
   }
   for (const dir of HOME_DIRS) {
-    denySubpaths.push(params.ref("DENY_PRIV", resolveReal(join(input.homeRoot, dir))));
+    broadDenyFilters.push(`  (subpath ${params.ref("DENY_PRIV", resolveReal(join(input.homeRoot, dir)))})`);
   }
   for (const file of HOME_FILES) {
-    denyLiterals.push(params.ref("DENY_PRIV_FILE", resolveReal(join(input.homeRoot, file))));
+    broadDenyFilters.push(`  (literal ${params.ref("DENY_PRIV_FILE", resolveReal(join(input.homeRoot, file)))})`);
   }
+
+  const narrowDenyFilters: string[] = [];
   if (input.realHome !== "") {
     for (const dir of ENGINE_HOME_DIRS) {
-      denySubpaths.push(params.ref("DENY_ENGINE", resolveReal(join(input.realHome, dir))));
+      narrowDenyFilters.push(`  (subpath ${params.ref("DENY_ENGINE", resolveReal(join(input.realHome, dir)))})`);
     }
   }
   for (const sock of ENGINE_SOCKETS) {
-    denyLiterals.push(params.ref("DENY_SOCK", sock));
+    narrowDenyFilters.push(`  (literal ${params.ref("DENY_SOCK", sock)})`);
   }
-
-  const denyFilters = [
-    ...denySubpaths.map((r) => `  (subpath ${r})`),
-    ...denyLiterals.map((r) => `  (literal ${r})`),
-  ].join("\n");
 
   const profile = [
     SBPL_BASE,
+    `(deny file-read* file-write*\n${broadDenyFilters.join("\n")})`,
     ...allowSubpaths("file-read* file-map-executable", readRefs),
     ...allowSubpaths("file-read* file-write* file-map-executable", writeRefs),
-    `(deny file-read* file-write*\n${denyFilters})`,
+    `(deny file-read* file-write*\n${narrowDenyFilters.join("\n")})`,
     "",
   ].join("\n");
 

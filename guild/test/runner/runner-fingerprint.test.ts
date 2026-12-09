@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, runGuild, tempDir } from "../harness.ts";
 import { notified, oneAtATime, outcomes, passingChange, queue, runner, setup, today, workerChanges, type Run } from "../runner-setup.ts";
@@ -27,6 +27,9 @@ test("an unchanged Home lets the run go on: the Ticket is held and nothing is no
 test("a Worker that changes a Role file Blocks its Ticket, names the file to the Master, and starts no second Ticket this run", async () => {
   const t = setup();
   oneAtATime(t);
+  const cfg = join(tempDir("guild-cfg-"), "guild.config.json");
+  writeFileSync(cfg, '{"adapter":"agy","workers":1}\n');
+  t.env.GUILD_CONFIG = cfg;
   await queue(t, "H-02");
   await queue(t, "H-03");
   workerChanges(t, passingChange, "H-03");
@@ -58,6 +61,9 @@ test("a Worker that changes the agy plugin Blocks its Ticket, the plugin is rein
   const installed = readFileSync(agent, "utf8");
 
   oneAtATime(t);
+  const cfg = join(tempDir("guild-cfg-"), "guild.config.json");
+  writeFileSync(cfg, '{"adapter":"agy","workers":1}\n');
+  t.env.GUILD_CONFIG = cfg;
   t.env.HOME = home;
   await queue(t, "H-02");
   await queue(t, "H-03");
@@ -82,6 +88,9 @@ test("a Worker that changes the agy plugin Blocks its Ticket, the plugin is rein
 test("more than ten changed paths are named as ten and a count", async () => {
   const t = setup();
   oneAtATime(t);
+  const cfg = join(tempDir("guild-cfg-"), "guild.config.json");
+  writeFileSync(cfg, '{"adapter":"agy","workers":1}\n');
+  t.env.GUILD_CONFIG = cfg;
   await queue(t, "H-02");
   const extra = Array.from({ length: 12 }, (_, i) => join(t.machinery, `roles/extra-${String(i + 1).padStart(2, "0")}.md`));
   t.env.STUB_TOUCH = extra.join(",");

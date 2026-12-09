@@ -140,7 +140,7 @@ test("Worker Ticket still needs role, playbook, model and red-on-base", async ()
     const { state, env } = setup();
     const header = WORKER_HEADER.filter((l) => !l.startsWith(`${field}:`));
     const file = writeTicket(state, "herald", "H-01.md", header);
-    assertRefused(await runGuild(["ticket", "add", file], { env }), new RegExp(`^guild ticket add: missing field: ${field}`));
+    assertRefused(await runGuild(["ticket", "add", file], { env: { ...env, GUILD_ADAPTER: "agy" } }), new RegExp(`^guild ticket add: missing field: ${field}`));
   }
 });
 

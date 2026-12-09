@@ -103,7 +103,7 @@ playbook: feature
 door: two-way
 red-on-base: yes
 seam-tests:
-  - test/cache-expiry.test.ts
+  - node --test test/cache-expiry.test.ts
 ---
 # H-42: Expire stale session cache entries
 

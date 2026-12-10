@@ -26,6 +26,10 @@ _Avoid_: captain, user, owner
 The main agent the Master talks to in the Home; it knows the Master's preferences and the Projects, plans work, and writes Tickets.
 _Avoid_: Lead (clashes with sales leads in herald), first mate, supervisor, orchestrator
 
+**Domain Chief**:
+A focused Chief profile scoped to one Project or function (such as a Product Chief, QA Chief, or Retro Chief) that shares the Home's Backlog and Rails and can dispatch Workers, while the Gate remains independent; deferred for detailed design in a later phase.
+_Avoid_: sub-chief, coordinator bot
+
 **Chief's Worker**:
 A subagent (`chiefs-worker`) started directly by the Chief during a session for Chief-side tasks (such as Home guard edits, small cleanups, or research), distinct from a Worker launched by the Runner in its own Ticket's copy and Box.
 _Avoid_: Worker (when meaning the Chief's subagent), helper
@@ -57,6 +61,10 @@ _Avoid_: main clone, upstream, origin (that is the remote)
 **Runner**:
 The script that starts Workers on Tickets, enforces concurrency, and records each outcome; it is not an agent.
 _Avoid_: supervisor, watcher, orchestrator
+
+**Slack Bridge**:
+A zero-token Slack Socket Mode process running beside `guild run --watch` that accepts Requests from Slack, posts `Ready` PRs (with Evidence, Merge Danger, and 1-tap Merge/Hold buttons) and `Blocked` diagnoses, and delivers daily digests.
+_Avoid_: Slack bot, chat agent
 
 **Guild login**:
 The `agy`-specific login folder `<state>/agy-login` (the Home's private state, never committed), laid out like a HOME, where the Master signs `agy` in once with `HOME=<state>/agy-login AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy`. Each `agy` Worker and Reviewer gets a read-only copy of its login files, and a missing or expired Guild login Blocks the Ticket (adapters/agy/FACTS.md [FT]). Other Adapters (`claude-code`, `opencode`) do not use Guild login: they pass read-only/throwaway harness auth or allowlisted provider API keys into the Box, or run without login when the harness supports free or local models.
@@ -173,6 +181,18 @@ _Avoid_: review, approval
 **CI**:
 Remote automated checks run on GitHub after a push or pull request, catching issues that bypass the local Gate and offloading heavy test suites from the Master's machine; it complements Rails and the Gate and does not replace either.
 _Avoid_: remote Gate, pipeline, build server
+
+**Cloud Gate**:
+Running the exact same anti-gaming Gate (`red-on-base`, lint/config tamper rejection, `./verify`, Evidence upload) inside a cloud CI runner (such as GitHub Actions `guild-gate.yml`) in parallel across branches, emitting a compact `gate-report.json` artifact for retries without bottlenecking the Master's laptop Verifier queue.
+_Avoid_: CI check, remote test
+
+**Parent Fuzz**:
+An optional, capped exploratory browser walk (`fuzz: yes` on a Parent Ticket) triggered automatically when the last child Ticket lands on `main`, testing the end-to-end feature like a real user and creating a Draft Fix Ticket with Evidence for 1-tap approval if a bug is found.
+_Avoid_: E2E test, QA bot
+
+**Weekly Retro**:
+A scheduled weekly synthesis (`guild retro`) that inspects structured failure signals (Reviewer `must-fix` patterns, CI failures, Blocked Tickets and their resolutions, and Worker Found problems) and proposes Check Tickets that promote soft prose rules into hard mechanical rules up the Inverse Pyramid.
+_Avoid_: postmortem, log review
 
 **Gate report**:
 What the Gate tells the next Attempt's fresh Worker about the last failed one: the step it failed at, the reason, and the end of the Verifier's output.

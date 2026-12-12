@@ -38,6 +38,7 @@ Deliver Guildhall v2 across a steady 4-phase build order (ADRs 0016-0018), paire
 6. As the Master, I want `guild-gate.yml` to run `guild gate` in parallel on `guild/*` branches and emit `gate-report.json`, so that my laptop's serial Verifier queue is no longer a bottleneck.
 7. As the Runner, I want to read `gate-report.json` and dispatch Attempt 2 (up to max 3 attempts) when a **Cloud Gate** run fails, so that retries work seamlessly without local Verifier locks.
 8. As the Master, I want a vendor-neutral 3-action **Cloud Adapter** (`start`, `status`, `followup`) for official structured cloud agents, so that Guildhall avoids vendor lock-in and brittle PTY scraping.
+9. As the Master, I want an optional `adapter:` header (`agy | opencode | claude-code`) on a **Ticket** (falling back to `guild.config.json` `adapter`), so that a single `guild run` pool can run mixed local **Workers** in parallel (e.g. one `agy` Worker and one `opencode` Worker) for open-source users.
 
 ### Phase 4: Parent Fuzz
 9. As the Master, I want to opt a **Parent Ticket** into exploratory browser QA (`fuzz: yes`), so that when its last child Ticket lands on `main`, a capped Playwright walk tests the full end-to-end feature.
@@ -57,13 +58,14 @@ Deliver Guildhall v2 across a steady 4-phase build order (ADRs 0016-0018), paire
 - **Slack Bridge (ADR 0017)**: Runs as a zero-token Socket Mode process beside `guild run --watch` (no ngrok or public server). Merge authority enforces `two-way` Door checks for 1-tap Slack merge; `one-way` Doors remain GitHub-only. Timed auto-merge stays locked until `guild stats` proves <5% revert rate.
 - **Weekly Retro (ADR 0018)**: `guild retro` aggregates the 4 structured failure signals plus stale PRs and lint allowlist drift. Exact structured log depth and schema will be finalized in Phase 2 Ticket planning after analyzing existing `retro` and `pstack` gardening skills.
 - **Cloud Gate & Cloud Adapter v2 (ADR 0016)**: `guild-gate.yml` runs the exact same anti-gaming Gate (`red-on-base`, lint/config tamper rejection, `./verify`, Evidence upload) in parallel on `guild/*` branches and uploads `gate-report.json`. `agy --remote-agent` PTY screen-scraping is marked experimental; Local Workers + **Cloud Gate** is the near-term default, with **Cloud Adapter** v2 (`start`, `status`, `followup`) ready for Cursor Cloud, Claude Cloud, Codex Cloud, and future headless `agy --print`.
+- **Per-Ticket Adapter Override**: Resolve the adapter per **Ticket** (the **Ticket** `adapter:` header overrides `config.adapter`), write/hide that **Ticket**'s adapter hooks per copy, and validate `opencode` **Worker** reliability first before slicing.
 - **Parent Fuzz (ADR 0018)**: Triggers only on `Landed` of the last child Ticket when `fuzz: yes` is set on the **Parent Ticket**. Bounded by a strict step/time cap; outputs either Parent auto-close or a **Draft Fix Ticket** with visual Evidence.
 
 ## Testing Decisions
 
 - **Phase 1**: Test Slack Socket Mode event routing (inbound `guild request add`, outbound `Ready`/`Blocked` formatting, `two-way` vs `one-way` merge guard) at the bridge command/handler Seam with mocked Slack client payloads.
 - **Phase 2**: Test `guild retro` signal aggregation and **Check** Ticket proposal generation against fixture outcome/failure logs.
-- **Phase 3**: Test `gate-report.json` parsing and Attempt-2 dispatch in the Runner Seam, and contract-test the 3-action `CloudAdapter` interface with a fake adapter.
+- **Phase 3**: Test `gate-report.json` parsing and Attempt-2 dispatch in the Runner Seam, contract-test the 3-action `CloudAdapter` interface with a fake adapter, and test mixed-adapter pool dispatch in the **Runner** Seam (one **Ticket** overriding `adapter: opencode` while another inherits the default, verifying per-copy hooks and adapter invocation).
 - **Phase 4**: Test **Parent Fuzz** trigger conditions (last child `Landed` + `fuzz: yes`), clean-pass auto-close, and bug-found **Draft Fix Ticket** creation with mocked Playwright runner results.
 
 ## Out of Scope / Deferred

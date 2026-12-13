@@ -130,8 +130,12 @@ export function readTicket(file: string): TicketHeader | string {
       if (value === "") {
         blockedBy = [];
         current = blockedBy;
+      } else if (value.toLowerCase() === "none") {
+        blockedBy = [];
+        current = undefined;
       } else {
-        blockedBy = value.split(",").map((s) => s.trim()).filter((s) => s !== "");
+        const raw = value.startsWith("[") && value.endsWith("]") ? value.slice(1, -1) : value;
+        blockedBy = raw.split(",").map((s) => s.trim()).filter((s) => s !== "");
         if (blockedBy.length === 0) return "blocked-by: must not be empty";
         current = undefined;
       }
@@ -170,6 +174,9 @@ export function readTicket(file: string): TicketHeader | string {
     if (badChild !== undefined) return `children: not a Ticket id: ${badChild === "" ? "(empty entry)" : badChild}`;
   }
 
+  if (parent !== undefined && blockedBy === undefined) {
+    return "blocked-by: required on a child Ticket (use 'blocked-by: none' if unblocked)";
+  }
   if (blockedBy !== undefined) {
     const badBlocker = blockedBy.find((b) => !isValidTicketId(b));
     if (badBlocker !== undefined) return `blocked-by: not a Ticket id: ${badBlocker === "" ? "(empty entry)" : badBlocker}`;

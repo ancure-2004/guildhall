@@ -2,6 +2,7 @@
 import { resolve } from "node:path";
 import type { Command } from "../cli.ts";
 import { guarded, listItems, type Item } from "../tickets/backlog.ts";
+import { readTomorrowNotes } from "../tickets/tomorrow.ts";
 import { copiesLine } from "../tickets/copies.ts";
 import { issueNumber } from "../delivery/issue.ts";
 import { HOME_ROOT } from "../config/home-root.ts";
@@ -42,6 +43,10 @@ async function today(): Promise<number> {
   const items = latest.filter((it) => it.state !== "done");
   const order = ["in_flight", "queued", "blocked", "ready", "held"];
   const lines = [runnerLine(), ...watchingLine(), ...verifierLines(), copiesLine(), ...landed.lines, ...cleanEvidence(), ""];
+  const tomorrowNotes = readTomorrowNotes();
+  if (tomorrowNotes.length > 0) {
+    lines.push("Notes for today:", ...tomorrowNotes.map((n) => `  ${n}`), "");
+  }
   if (items.length === 0) {
     lines.push("Nothing active in the Backlog.");
   } else {

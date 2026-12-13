@@ -44,6 +44,7 @@ const FILE_OWNERS = {
   "adapters/shared/throwaway-home.ts": "the macOS throwaway home (<attempt>/home) and Worker throwaway copies cleanup",
   "adapters/agy/cloud-records.ts": "a Cloud Worker Attempt's records: <attempt>/screen.txt, cloud-stop.txt and cloud-done.json",
   "guild/src/delivery/issue.ts": "runs/<ticket>/issue.json, the number of the Ticket's Issue",
+  "guild/src/tickets/tomorrow.ts": "backlog/tomorrow.md, plain-text notes for tomorrow",
   "guild/src/project/project-ci.ts": "projects/<name>/.github/workflows/ci.yml, the Project's CI workflow",
   "guild/src/project/project-init.ts": "projects/<name>/setup, verify, checks/lint.json, checks/servers.json, GLOSSARY.md, AGENTS.md, and cards/<name>.md",
   "guild/src/commands/init.ts": "Home starter files (AGENTS.md, ABOUT_ME.md, guild.config.json, .gitignore, roles/, playbooks/, skills/, standards/base.md) and ~/.config/guildhall/home",

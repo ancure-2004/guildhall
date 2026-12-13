@@ -14,6 +14,11 @@ function backlogFile(): string {
   return resolve(process.env.GUILD_BACKLOG || join(HOME_ROOT, "backlog/backlog.md"));
 }
 
+/** The Home's Backlog directory (respecting GUILD_BACKLOG in tests). */
+export function backlogDir(): string {
+  return dirname(backlogFile());
+}
+
 /** The Backlog tool's hold kind for a Ticket that passed the Gate and waits. */
 export const PASSED_HOLD = "parked";
 

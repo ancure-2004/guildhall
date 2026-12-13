@@ -30,7 +30,7 @@ jobs:
             npm publish --provenance --access public
           fi
       - run: |
-          if [[ "${{ github.ref_name }}" == *-* ]]; then
+          if [[ "${{ github.ref_name }}" == *-* || "${{ github.ref_name }}" == v0.* ]]; then
             gh release create "${{ github.ref_name }}" --generate-notes --prerelease
           else
             gh release create "${{ github.ref_name }}" --generate-notes

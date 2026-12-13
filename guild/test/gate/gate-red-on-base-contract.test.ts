@@ -146,3 +146,35 @@ test("gateReport dynamically extends fence length when output contains triple ba
   assert.ok(existsSync(join(envDir, "H-02.attempt-2.report.md")));
   assert.match(report, /````\n[\s\S]*```js[\s\S]*````/);
 });
+
+test("redOnBase certifies exit 2 on base when ModuleNotFoundError names a newly added Python module", async () => {
+  const t = setup();
+  withFakeBwrap(t);
+  appOnBase(t);
+  await queue(t, "H-02", "builder", { redOnBase: true, seamTests: ["sh tests/check.sh"] });
+  attemptChanges(t, 1, {
+    "tests/check.sh": "if [ -f backend/app/llm/client.py ]; then exit 0; fi\necho \"ModuleNotFoundError: No module named 'app.llm'\" >&2\nexit 2\n",
+    "backend/app/llm/client.py": "class LLMClient: pass\n",
+  });
+  t.fixture.setVerifierExits(0);
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /H-02: blocked -/);
+});
+
+test("redOnBase still refuses exit 2 on base when SyntaxError is present", async () => {
+  const t = setup();
+  withFakeBwrap(t);
+  appOnBase(t);
+  await queue(t, "H-02", "builder", { redOnBase: true, seamTests: ["sh tests/check.sh"] });
+  attemptChanges(t, 1, {
+    "tests/check.sh": "if [ -f backend/app/llm/client.py ]; then exit 0; fi\necho \"SyntaxError: invalid syntax\" >&2\nexit 2\n",
+    "backend/app/llm/client.py": "class LLMClient: pass\n",
+  });
+  t.fixture.setVerifierExits(0);
+
+  const r = await runner(t);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /H-02: blocked -/);
+});

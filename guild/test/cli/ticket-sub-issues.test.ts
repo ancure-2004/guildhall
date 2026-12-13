@@ -18,7 +18,7 @@ function ticketFile(t: Run, id: string, header: string[]): string {
   return file;
 }
 
-const WORKER = ["role: builder", "playbook: feature", "model: gemini-4-hydrogen-low", "red-on-base: no", "parent: P1"];
+const WORKER = ["role: builder", "playbook: feature", "model: gemini-4-hydrogen-low", "red-on-base: no", "parent: P1", "blocked-by: none"];
 
 /** Point the stub at a fresh log and return its path; `calls` reads what it recorded. */
 function withLog(t: Run): string {

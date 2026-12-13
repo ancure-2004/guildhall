@@ -170,3 +170,37 @@ test("ticket retry moves the old Attempt folders aside, so a stale cloud-stop.tx
   assert.equal(previous.length, 1, "one previous-<timestamp> folder holds the old attempt");
   assert.equal(readFileSync(join(runDir, previous[0], "attempt-1", "cloud-stop.txt"), "utf8"), "time limit 20 min reached\n", "the old records are kept as Evidence");
 });
+
+test("ticket retry re-validates frontmatter and refuses invalid edited Ticket file", async () => {
+  const t = setup();
+  const ticketPath = join(t.state, "tickets/herald/H-01.md");
+  mkdirSync(join(t.state, "tickets/herald"), { recursive: true });
+  const makeTicket = (extra: string[]) => [
+    "---",
+    "project: herald",
+    "role: builder",
+    "playbook: feature",
+    "door: two-way",
+    "red-on-base: no",
+    ...extra,
+    "touches:",
+    "  - src/a.ts",
+    "---",
+    "# H-01",
+    "",
+  ].join("\n");
+  writeFileSync(ticketPath, makeTicket([]));
+  assert.equal((await runGuild(["ticket", "add", ticketPath], { env: t.env })).code, 0);
+  tasksAxi(t.env.GUILD_BACKLOG, "add", "blocker-1", "--title", "Blocker");
+  tasksAxi(t.env.GUILD_BACKLOG, "block", "H-01", "--by", "blocker-1");
+
+  writeFileSync(ticketPath, makeTicket(["blocked-by: [bad id!]"]));
+  const badRetry = await runGuild(["ticket", "retry", "H-01"], { env: t.env });
+  assert.equal(badRetry.code, 1);
+  assert.match(badRetry.stderr, /blocked-by: not a Ticket id/);
+
+  writeFileSync(ticketPath, makeTicket(["blocked-by: none"]));
+  const okRetry = await runGuild(["ticket", "retry", "H-01"], { env: t.env });
+  assert.equal(okRetry.code, 0, okRetry.stderr);
+  assert.match(okRetry.stdout, /Ticket H-01 is queued again/);
+});

@@ -42,16 +42,21 @@ async function loadCommand(dir: string, file: string): Promise<Command | string>
  * Every command file, sorted by name. A bad file is skipped with a stderr line
  * naming it, so it breaks only itself and never the Rails in `guild hook`.
  */
-async function loadCommands(): Promise<Command[]> {
+async function loadCommands(): Promise<{ commands: Command[]; skipped: Map<string, string> }> {
   const dir = commandsDir();
   const files = readdirSync(dir).filter((f) => f.endsWith(COMMAND_EXT) && !f.endsWith(".d.ts")).sort();
   const loaded = await Promise.all(files.map((file) => loadCommand(dir, file)));
   const commands: Command[] = [];
+  const skipped = new Map<string, string>();
   loaded.forEach((result, i) => {
-    if (typeof result === "string") console.error(`guild: skipped commands/${files[i]}: ${result}`);
-    else commands.push(result);
+    if (typeof result === "string") {
+      console.error(`guild: skipped commands/${files[i]}: ${result}`);
+      skipped.set(files[i].slice(0, -COMMAND_EXT.length), result);
+    } else {
+      commands.push(result);
+    }
   });
-  return commands;
+  return { commands, skipped };
 }
 
 function version(): string {
@@ -78,14 +83,19 @@ export async function main(argv: string[]): Promise<number> {
     console.log(version());
     return 0;
   }
-  const commands = await loadCommands();
+  const { commands, skipped } = await loadCommands();
   if (first === undefined || first === "--help" || first === "-h" || first === "help") {
     console.log(help(commands));
     return 0;
   }
   const command = commands.find((c) => c.name === first);
   if (!command) {
-    console.error(`guild: unknown command: ${first}. Run 'guild --help'.`);
+    const loadError = skipped.get(first);
+    if (loadError !== undefined) {
+      console.error(`guild: command '${first}' failed to load: ${loadError}`);
+    } else {
+      console.error(`guild: unknown command: ${first}. Run 'guild --help'.`);
+    }
     return 1;
   }
   return command.run(rest);

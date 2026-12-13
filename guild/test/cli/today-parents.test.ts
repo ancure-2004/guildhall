@@ -38,7 +38,7 @@ test("today shows children under their active Parent Ticket indented, and orphan
   ]);
   assert.equal((await runGuild(["ticket", "add", p0File], { env })).code, 0);
 
-  const h00File = writeTicket(state, "herald", "H-00.md", [...WORKER_HEADER, "parent: P0"], "Child of done parent");
+  const h00File = writeTicket(state, "herald", "H-00.md", [...WORKER_HEADER, "parent: P0", "blocked-by: none"], "Child of done parent");
   assert.equal((await runGuild(["ticket", "add", h00File], { env })).code, 0);
 
   const closeP0 = await runGuild(["ticket", "close", "P0", "--note", "finished"], { env });
@@ -54,13 +54,13 @@ test("today shows children under their active Parent Ticket indented, and orphan
   ]);
   assert.equal((await runGuild(["ticket", "add", p1File], { env })).code, 0);
 
-  const h01File = writeTicket(state, "herald", "H-01.md", [...WORKER_HEADER, "parent: P1"], "Child 1");
+  const h01File = writeTicket(state, "herald", "H-01.md", [...WORKER_HEADER, "parent: P1", "blocked-by: none"], "Child 1");
   assert.equal((await runGuild(["ticket", "add", h01File], { env })).code, 0);
 
-  const h02File = writeTicket(state, "herald", "H-02.md", [...WORKER_HEADER, "parent: P1"], "Child 2");
+  const h02File = writeTicket(state, "herald", "H-02.md", [...WORKER_HEADER, "parent: P1", "blocked-by: none"], "Child 2");
   assert.equal((await runGuild(["ticket", "add", h02File], { env })).code, 0);
 
-  const h04File = writeTicket(state, "herald", "H-04.md", [...WORKER_HEADER, "parent: P1"], "Child 4 not in list");
+  const h04File = writeTicket(state, "herald", "H-04.md", [...WORKER_HEADER, "parent: P1", "blocked-by: none"], "Child 4 not in list");
   assert.equal((await runGuild(["ticket", "add", h04File], { env })).code, 0);
 
   const h03File = writeTicket(state, "herald", "H-03.md", WORKER_HEADER, "Standalone ticket");

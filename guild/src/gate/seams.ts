@@ -9,7 +9,7 @@
  * removal go through runner/state.ts (the one writer). A symlink or other non-regular file is never copied (regular-file.ts). These steps run Project code, so the Gate
  * calls them inside the Verifier queue (gate/run.ts).
  */
-import { lstatSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { installStoreBinds } from "../config/installs.ts";
 import { boxedCommand, type Bind } from "../sandbox/sandbox.ts";
@@ -96,6 +96,21 @@ async function makeBaseCheckout(input: SeamInput, checkout: string): Promise<str
 }
 
 /** Step 3: each Seam test fails on the base checkout; one that passes there fails the step, and the checkout the Runner made is always removed (one that was already there is left alone). */
+function isNewModuleImportError(output: string, changed: string[], checkout: string): boolean {
+  if (!/\b(?:ModuleNotFoundError|ImportError)\b/.test(output) || /\bSyntaxError\b/.test(output)) return false;
+  return changed.some((file) => {
+    if (!file.endsWith(".py") || existsSync(join(checkout, file))) return false;
+    const stem = file.replace(/\.py$/, "").replace(/\/__init__$/, "");
+    const parts = stem.split("/").filter(Boolean);
+    return parts.some((_, i) =>
+      parts.slice(i + 1).some((_, j) => {
+        const dotted = parts.slice(i, i + j + 1).join(".");
+        return output.includes(`'${dotted}'`) || output.includes(`"${dotted}"`) || output.includes(`No module named '${dotted}`);
+      }),
+    );
+  });
+}
+
 async function redOnBase(input: SeamInput): Promise<SeamStep> {
   const checkout = baseCheckoutPath(input.records);
   const existed = lstatSync(checkout, { throwIfNoEntry: false }) !== undefined;
@@ -109,7 +124,7 @@ async function redOnBase(input: SeamInput): Promise<SeamStep> {
       if (e.status === 0) {
         return { status: "failed", step: RED_STEP, reason: `\`${command}\` passes on the old code, so it doesn't catch the problem; fix the test` };
       }
-      if (e.status !== 1) {
+      if (e.status !== 1 && !(e.status === 2 && isNewModuleImportError(e.output, input.changed, checkout))) {
         return { status: "blocked", reason: `red-on-base could not certify \`${command}\` on the base checkout: ${howItEnded(e)}` };
       }
     }

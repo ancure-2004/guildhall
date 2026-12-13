@@ -44,8 +44,8 @@ test("when 1 of 2 children lands, the Parent Ticket and its GitHub Issue stay op
   const t = setup();
   const { log } = withDelivery(t);
   await addTicket(t, "auth-fix", ["kind: parent", "children:", "  - auth-fix.1", "  - auth-fix.2"], "Fix auth");
-  await addTicket(t, "auth-fix.1", [...CHILD_HEADER, "parent: auth-fix"], "First slice");
-  await addTicket(t, "auth-fix.2", [...CHILD_HEADER, "parent: auth-fix"], "Second slice");
+  await addTicket(t, "auth-fix.1", [...CHILD_HEADER, "parent: auth-fix", "blocked-by: none"], "First slice");
+  await addTicket(t, "auth-fix.2", [...CHILD_HEADER, "parent: auth-fix", "blocked-by: none"], "Second slice");
 
   markReady(t, "auth-fix.1", 7);
   t.env.STUB_GH_PR_STATE = "merged";
@@ -77,7 +77,7 @@ test("a Parent Ticket stays open if 1 child landed while the 2nd child has not b
   const t = setup();
   const { log } = withDelivery(t);
   await addTicket(t, "auth-fix", ["kind: parent", "children:", "  - auth-fix.1", "  - auth-fix.2"], "Fix auth");
-  await addTicket(t, "auth-fix.1", [...CHILD_HEADER, "parent: auth-fix"], "First slice");
+  await addTicket(t, "auth-fix.1", [...CHILD_HEADER, "parent: auth-fix", "blocked-by: none"], "First slice");
 
   markReady(t, "auth-fix.1", 7);
   t.env.STUB_GH_PR_STATE = "merged";
@@ -91,8 +91,8 @@ test("when closing the GitHub Issue fails, the Parent Ticket stays open and one 
   const t = setup();
   const { log } = withDelivery(t);
   await addTicket(t, "auth-fix", ["kind: parent", "children:", "  - auth-fix.1", "  - auth-fix.2"], "Fix auth");
-  await addTicket(t, "auth-fix.1", [...CHILD_HEADER, "parent: auth-fix"], "First slice");
-  await addTicket(t, "auth-fix.2", [...CHILD_HEADER, "parent: auth-fix"], "Second slice");
+  await addTicket(t, "auth-fix.1", [...CHILD_HEADER, "parent: auth-fix", "blocked-by: none"], "First slice");
+  await addTicket(t, "auth-fix.2", [...CHILD_HEADER, "parent: auth-fix", "blocked-by: none"], "Second slice");
 
   markReady(t, "auth-fix.1", 7);
   markReady(t, "auth-fix.2", 8);
@@ -118,7 +118,7 @@ test("an already-closed GitHub Issue still lets guild today close the Parent Tic
   const t = setup();
   const { log } = withDelivery(t);
   await addTicket(t, "auth-fix", ["kind: parent", "children:", "  - auth-fix.1"], "Fix auth");
-  await addTicket(t, "auth-fix.1", [...CHILD_HEADER, "parent: auth-fix"], "Only slice");
+  await addTicket(t, "auth-fix.1", [...CHILD_HEADER, "parent: auth-fix", "blocked-by: none"], "Only slice");
 
   markReady(t, "auth-fix.1", 7);
   t.env.STUB_GH_PR_STATE = "merged";

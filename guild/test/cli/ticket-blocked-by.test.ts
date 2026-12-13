@@ -200,3 +200,65 @@ test("refuses missing pattern file when blocked-by is absent", async () => {
   assert.equal(r.code, 1, r.stderr);
   assert.match(r.stderr, /src\/missing\.ts/);
 });
+
+test("accepts inline bracket blocked-by: [H-01, H-02]", async () => {
+  const t = setup();
+  const a = writeTicket(t.state, "herald", "H-01.md", [...WORKER_HEADER, "touches:", "  - src/a.ts"]);
+  const b = writeTicket(t.state, "herald", "H-02.md", [...WORKER_HEADER, "touches:", "  - src/b.ts"]);
+  assert.equal((await runGuild(["ticket", "add", a], { env: t.env })).code, 0);
+  assert.equal((await runGuild(["ticket", "add", b], { env: t.env })).code, 0);
+
+  const c = writeTicket(t.state, "herald", "H-03.md", [
+    ...WORKER_HEADER,
+    "blocked-by: [H-01, H-02]",
+    "touches:",
+    "  - src/c.ts",
+  ]);
+  const r = await runGuild(["ticket", "add", c], { env: t.env });
+  assert.equal(r.code, 0, r.stderr);
+});
+
+test("child Ticket requires explicit blocked-by (accepts blocked-by: none, refuses missing)", async () => {
+  const t = setup();
+  const parent = writeTicket(t.state, "herald", "P-01.md", [
+    "project: herald",
+    "kind: parent",
+    "door: two-way",
+    "children:",
+    "  - H-01",
+    "  - H-02",
+  ]);
+  assert.equal((await runGuild(["ticket", "add", parent], { env: t.env })).code, 0);
+  const missing = writeTicket(t.state, "herald", "H-01.md", [
+    ...WORKER_HEADER,
+    "parent: P-01",
+    "touches:",
+    "  - src/a.ts",
+  ]);
+  const r1 = await runGuild(["ticket", "add", missing], { env: t.env });
+  assert.equal(r1.code, 1);
+  assert.match(r1.stderr, /blocked-by: required on a child Ticket/);
+
+  const unblocked = writeTicket(t.state, "herald", "H-02.md", [
+    ...WORKER_HEADER,
+    "parent: P-01",
+    "blocked-by: none",
+    "touches:",
+    "  - src/b.ts",
+  ]);
+  const r2 = await runGuild(["ticket", "add", unblocked], { env: t.env });
+  assert.equal(r2.code, 0, r2.stderr);
+});
+
+test("refuses invalid Ticket id in blocked-by", async () => {
+  const t = setup();
+  const bad = writeTicket(t.state, "herald", "H-01.md", [
+    ...WORKER_HEADER,
+    "blocked-by: [not valid!]",
+    "touches:",
+    "  - src/a.ts",
+  ]);
+  const r = await runGuild(["ticket", "add", bad], { env: t.env });
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /blocked-by: not a Ticket id/);
+});

@@ -86,7 +86,7 @@ test("kind: parent needs children with at least one id", async () => {
 
 test("kind: parent refuses parent:", async () => {
   const { state, env } = setup();
-  const file = writeTicket(state, "herald", "P1.md", ["project: herald", "door: two-way", "kind: parent", "parent: P0", "children:", "  - H-01"]);
+  const file = writeTicket(state, "herald", "P1.md", ["project: herald", "door: two-way", "kind: parent", "parent: P0", "blocked-by: none", "children:", "  - H-01"]);
   assertRefused(await runGuild(["ticket", "add", file], { env }), /^guild ticket add: parent: not allowed on a Parent Ticket/);
 });
 
@@ -146,19 +146,19 @@ test("Worker Ticket still needs role, playbook, model and red-on-base", async ()
 
 test("parent: <id> must name a Parent Ticket already added in the Backlog", async () => {
   const { state, env } = setup();
-  const file = writeTicket(state, "herald", "H-01.md", [...WORKER_HEADER, "parent: P99"]);
+  const file = writeTicket(state, "herald", "H-01.md", [...WORKER_HEADER, "parent: P99", "blocked-by: none"]);
   assertRefused(await runGuild(["ticket", "add", file], { env }), /^guild ticket add: parent: P99 is not a Ticket in the Backlog/);
 
   const notParent = writeTicket(state, "herald", "H-02.md", WORKER_HEADER);
   assert.equal((await runGuild(["ticket", "add", notParent], { env })).code, 0);
 
-  const childBad = writeTicket(state, "herald", "H-03.md", [...WORKER_HEADER, "parent: H-02"]);
+  const childBad = writeTicket(state, "herald", "H-03.md", [...WORKER_HEADER, "parent: H-02", "blocked-by: none"]);
   assertRefused(await runGuild(["ticket", "add", childBad], { env }), /^guild ticket add: parent: H-02 is not a Parent Ticket/);
 
   const parentFile = writeTicket(state, "herald", "P1.md", ["project: herald", "door: two-way", "kind: parent", "children:", "  - H-04"]);
   assert.equal((await runGuild(["ticket", "add", parentFile], { env })).code, 0);
 
-  const childGood = writeTicket(state, "herald", "H-04.md", [...WORKER_HEADER, "parent: P1"]);
+  const childGood = writeTicket(state, "herald", "H-04.md", [...WORKER_HEADER, "parent: P1", "blocked-by: none"]);
   const rChild = await runGuild(["ticket", "add", childGood], { env });
   assert.equal(rChild.code, 0, rChild.stderr);
 });

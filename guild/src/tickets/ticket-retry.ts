@@ -8,8 +8,10 @@
  * with `tasks-axi unhold <id>`. If the copy cannot be removed, the Ticket is left as it was.
  * Prints `Ticket <id> is queued again (try <n>)`, where <n> is 1 plus the lines for that Ticket in state/outcomes.jsonl.
  */
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { HOME_ROOT } from "../config/home-root.ts";
 import { findItem, tasksAxi } from "./backlog.ts";
+import { readTicket } from "./ticket.ts";
 import { projectsDir } from "./copies.ts";
 import { readOutcomes } from "../board/outcomes-read.ts";
 import { liveRunner, moveAttemptsAside } from "../runner/state.ts";
@@ -48,6 +50,9 @@ export function retryTicket(args: string[]): number {
   if (/[\\/]/.test(id) || /[\\/]/.test(item.project) || item.project.includes("--")) {
     return refuse(`${id}: its Project name has no safe copy name (no / or -- allowed)`);
   }
+
+  const header = readTicket(resolve(HOME_ROOT, item.body));
+  if (typeof header === "string") return refuse(header);
 
   try {
     deleteCopy(join(projectsDir(), `${item.project}--${id}`));

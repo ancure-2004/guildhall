@@ -73,6 +73,7 @@ function attemptEnv(a: AttemptInputs): NodeJS.ProcessEnv {
     ...(a.header.model ? { GUILD_MODEL: a.header.model } : {}),
     GUILD_PLAYBOOK: a.header.playbook,
     GUILD_STATE: join(a.dir, "state"),
+    GUILD_HOME: HOME_ROOT,
     GUILD_RECORDS: a.dir,
     GUILD_ATTEMPT: String(a.attempt),
     GUILD_CONFIG: configFile(),

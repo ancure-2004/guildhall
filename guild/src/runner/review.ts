@@ -9,6 +9,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { configFile, type AdapterName } from "../config/config.ts";
+import { HOME_ROOT } from "../config/home-root.ts";
 import { copyChanges } from "../tickets/copy-changes.ts";
 import { baselineText } from "../review/review-baseline.ts";
 import { reviewDiff } from "../review/review-diff.ts";
@@ -80,6 +81,7 @@ function reviewEnv(input: ReviewInput, model: string, round: number, dir: string
     GUILD_TICKET_FILE: input.ticketFile,
     GUILD_MODEL: model,
     GUILD_STATE: join(dir, "state"),
+    GUILD_HOME: HOME_ROOT,
     GUILD_RECORDS: dir,
     GUILD_REVIEW_DIR: dir,
     GUILD_REVIEW_ROUND: String(round),

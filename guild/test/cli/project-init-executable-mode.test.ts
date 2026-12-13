@@ -17,7 +17,7 @@ test("guild project init sets 100755 git index mode on setup and verify when cor
   runSync("git", ["-C", proj, "init", "-q"]);
   runSync("git", ["-C", proj, "config", "core.filemode", "false"]);
 
-  const r = await runGuild(["project", "init", "demo", "--yes", "--no-check"], { cwd: home, env: { GUILD_HOME: home } });
+  const r = await runGuild(["project", "init", "demo", "--yes", "--no-check"], { cwd: home, env: { GUILD_HOME: home, GUILD_PROJECTS_DIR: join(home, "projects") } });
   assert.equal(r.code, 0, r.stderr);
 
   const ls = runSync("git", ["-C", proj, "ls-files", "--stage", "setup", "verify"], { encoding: "utf8" });

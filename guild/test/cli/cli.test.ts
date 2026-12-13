@@ -59,7 +59,7 @@ test("a bad command file breaks only itself, and stderr names it", async () => {
   assert.doesNotMatch(run.stderr, /types\.d\.ts/);
   const broken = await runGuild(["misnamed"], { env });
   assert.equal(broken.code, 1);
-  assert.match(broken.stderr, /unknown command: misnamed/);
+  assert.match(broken.stderr, /command 'misnamed' failed to load:/);
 });
 
 test("guild --help lists every real command, sorted", async () => {
@@ -68,4 +68,13 @@ test("guild --help lists every real command, sorted", async () => {
   const listed = r.stdout.split("\n").filter((l) => /^ {2}[a-z]/.test(l)).map((l) => l.trim().split(/\s+/)[0]);
   assert.deepEqual(listed, ["adapter", "board", "config", "home-rail", "hook", "init", "peek", "privacy-check", "project", "request", "run", "stats", "sync", "ticket", "today", "tomorrow"]);
   assert.equal(r.stderr, "");
+});
+
+test("invoking a broken command file prints its actual load error instead of unknown command", async () => {
+  const dir = tempDir("guild-broken-cmd-");
+  writeFileSync(join(dir, "broken.ts"), "export default { name: 'wrong', run: () => 0 };\n");
+  const r = await runGuild(["broken"], { env: { ...process.env, GUILD_COMMANDS_DIR: dir } });
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /command 'broken' failed to load: must default-export the Command named "broken"/);
+  assert.doesNotMatch(r.stderr, /unknown command/);
 });

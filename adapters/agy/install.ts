@@ -9,12 +9,13 @@
  *   (agy-customizations/docs/plugins.md, plugin/SKILL.md "Step 3").
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import { InstallLog } from "../install-log.ts";
 import { checkoutRoot, hideFromGit } from "../git-hide.ts";
 import { linkClaudeCodeSkills } from "../shared/claude-code-skills.ts";
 import type { InstallContext, WorkerHooksContext } from "../shared/install-types.ts";
 import { AGY_TOOLS } from "../../guild/src/hook/tool-call.ts";
+import { PACKAGE_ROOT } from "../../guild/src/config/home-root.ts";
 import { isReadOnly } from "../../guild/src/config/roles.ts";
 import { asObject, readJson } from "../../guild/src/config/json.ts";
 import { reachableWithoutLinks } from "../../guild/src/sandbox/regular-file.ts";
@@ -34,10 +35,15 @@ function shellQuote(s: string): string {
   return `'${s.replaceAll("'", `'\\''`)}'`;
 }
 
+function guildBin(): string {
+  return extname(import.meta.filename) === ".js"
+    ? join(PACKAGE_ROOT, "dist/guild/bin/guild.js")
+    : join(PACKAGE_ROOT, "guild/bin/guild.ts");
+}
+
 /** The command agy runs for one Rail: absolute node + absolute guild bin. */
-function guildHookCommand(ctx: WorkerHooksContext, event: string): string {
-  const bin = join(ctx.homeRoot, "guild/bin/guild.ts");
-  return `${shellQuote(process.execPath)} ${shellQuote(bin)} hook ${event}`;
+function guildHookCommand(_ctx: WorkerHooksContext, event: string): string {
+  return `${shellQuote(process.execPath)} ${shellQuote(guildBin())} hook ${event}`;
 }
 
 function rails(ctx: WorkerHooksContext) {
@@ -102,11 +108,10 @@ const CHIEF_RAIL_TOOLS = `^(${[...AGY_TOOLS.fileWrite, ...AGY_TOOLS.shell].join(
  * agy loads it in every session whose first workspace is the Home, which is
  * every plain `agy` when the Home is agy's default project (see adapters/agy/FACTS.md).
  */
-export function writeAgyHomeHooks(ctx: WorkerHooksContext, homeDir: string, log: InstallLog): void {
+export function writeAgyHomeHooks(_ctx: WorkerHooksContext, homeDir: string, log: InstallLog): void {
   const root = checkoutRoot(homeDir);
   hideFromGit(root, WORKER_HOOKS_FILE, log);
-  const bin = join(ctx.homeRoot, "guild/bin/guild.ts");
-  const handler = { type: "command", command: `${shellQuote(process.execPath)} ${shellQuote(bin)} home-rail agy`, timeout: 10 };
+  const handler = { type: "command", command: `${shellQuote(process.execPath)} ${shellQuote(guildBin())} home-rail agy`, timeout: 10 };
   log.mergeJson(join(root, WORKER_HOOKS_FILE), (hooks) => {
     hooks[HOME_HOOK_NAME] = { PreToolUse: [{ matcher: CHIEF_RAIL_TOOLS, hooks: [handler] }] };
   });
@@ -153,8 +158,8 @@ export function installAgy(ctx: InstallContext, log: InstallLog): void {
   const pluginDir = agyPluginDir(ctx.userHome);
   log.mergeJson(join(pluginDir, "plugin.json"), (manifest) => {
     manifest.name ??= PLUGIN_DIR_NAME;
-    /** agy's strict validation wants a version; follow the Home's package version. */
-    const version = asObject(readJson(join(ctx.homeRoot, "package.json")))?.version;
+    /** agy's strict validation wants a version; follow the package version. */
+    const version = asObject(readJson(join(PACKAGE_ROOT, "package.json")))?.version;
     if (typeof version === "string") manifest.version = version;
     /** Always overwritten, so a reinstall replaces an earlier install's text. */
     manifest.description = "Guildhall: one agent per Role, installed by `guild adapter install agy`.";

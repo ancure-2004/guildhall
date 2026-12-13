@@ -5,9 +5,9 @@
  * run the way agy runs it (`sh -c`, cwd = the folder holding hooks.json).
  */
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { runSync, test, createFixtureProject, HOME_ROOT, runGuild, tempDir } from "../harness.ts";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
+import { runSync, test, createFixtureProject, GUILD_BIN, HOME_ROOT, runGuild, tempDir } from "../harness.ts";
 
 type Handler = { command: string };
 /** A hooks file: the Chief's entry, if written, next to anything else there. */
@@ -19,8 +19,12 @@ function readHooks(dir: string): HooksFile {
 
 /** Run the registered command the way agy does, on one PreToolUse call. */
 function runHook(command: string, hooksDir: string, name: string, args: Record<string, unknown>): Record<string, string> {
+  const bin = tempDir("guild-hook-bin-");
+  writeFileSync(join(bin, "guild"), `#!/bin/sh\nexec "${process.execPath}" "${GUILD_BIN}" "$@"\n`);
+  chmodSync(join(bin, "guild"), 0o755);
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`, GUILD_HOME: HOME_ROOT };
   const payload = { hookEventName: "PreToolUse", cwd: HOME_ROOT, toolCall: { id: "1", name, args } };
-  const r = runSync("sh", ["-c", command], { cwd: hooksDir, input: JSON.stringify(payload), encoding: "utf8" });
+  const r = runSync("sh", ["-c", command], { cwd: hooksDir, env, input: JSON.stringify(payload), encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout) as Record<string, string>;
 }

@@ -1,11 +1,13 @@
 /**
- * `guild bridge slack`: Socket Mode bridge for inbound Requests and `guild today`.
+ * `guild bridge slack`: Socket Mode bridge for inbound Requests, outbound `Ready`/`Blocked` alerts, and `guild today` digests.
  */
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Command } from "../cli.ts";
+import { readConfig } from "../config/config.ts";
 import { HOME_ROOT } from "../config/home-root.ts";
 import { renderToday } from "../board/today.ts";
+import { startOutboundPollLoop } from "../bridge/slack-outbound.ts";
 import { saveRequest } from "../tickets/requests.ts";
 
 const USAGE = "bridge slack";
@@ -24,11 +26,16 @@ interface SlackConfig {
   inboxChannelId: string;
   allowedUsers: Set<string>;
   apiBase: string;
+  pollSeconds: number;
+  digestTime: string;
 }
 
-function loadSlackConfig(): SlackConfig | string[] {
+function loadSlackConfig(): SlackConfig | string[] | string {
   const missing = REQUIRED_ENV.filter((k) => !process.env[k]?.trim());
   if (missing.length > 0) return missing;
+
+  const guildCfg = readConfig();
+  if (typeof guildCfg === "string") return guildCfg;
 
   const botToken = process.env.SLACK_BOT_TOKEN!.trim();
   const appToken = process.env.SLACK_APP_TOKEN!.trim();
@@ -39,7 +46,16 @@ function loadSlackConfig(): SlackConfig | string[] {
   );
   const apiBase = (process.env.SLACK_API_BASE?.trim() || "https://slack.com/api").replace(/\/+$/, "");
 
-  return { botToken, appToken, channelId, inboxChannelId, allowedUsers, apiBase };
+  return {
+    botToken,
+    appToken,
+    channelId,
+    inboxChannelId,
+    allowedUsers,
+    apiBase,
+    pollSeconds: guildCfg.slack.pollSeconds,
+    digestTime: guildCfg.slack.digestTime,
+  };
 }
 
 /** Return lowercase -> canonical project name from `projects/` and `cards/`. */
@@ -129,7 +145,9 @@ async function connectOnce(cfg: SlackConfig, signal: AbortSignal): Promise<void>
 
   await new Promise<void>((resolve, reject) => {
     const ws = new WebSocket(url);
+    let stopOutbound: (() => void) | undefined;
     const onAbort = () => {
+      stopOutbound?.();
       ws.close();
       resolve();
     };
@@ -139,6 +157,10 @@ async function connectOnce(cfg: SlackConfig, signal: AbortSignal): Promise<void>
       return;
     }
     signal.addEventListener("abort", onAbort, { once: true });
+
+    ws.addEventListener("open", () => {
+      stopOutbound = startOutboundPollLoop(cfg, signal);
+    });
 
     ws.addEventListener("message", (ev) => {
       void (async () => {
@@ -164,10 +186,12 @@ async function connectOnce(cfg: SlackConfig, signal: AbortSignal): Promise<void>
     });
 
     ws.addEventListener("close", () => {
+      stopOutbound?.();
       signal.removeEventListener("abort", onAbort);
       resolve();
     });
     ws.addEventListener("error", () => {
+      stopOutbound?.();
       signal.removeEventListener("abort", onAbort);
       reject(new Error("WebSocket error"));
     });
@@ -176,6 +200,10 @@ async function connectOnce(cfg: SlackConfig, signal: AbortSignal): Promise<void>
 
 async function runSlackBridge(): Promise<number> {
   const cfg = loadSlackConfig();
+  if (typeof cfg === "string") {
+    console.error(`guild bridge slack: ${cfg}`);
+    return 1;
+  }
   if (Array.isArray(cfg)) {
     console.error(`guild bridge slack: missing required env var(s): ${cfg.join(", ")}`);
     return 1;

@@ -39,6 +39,8 @@ export type Config = {
   cloud: { workers: number; minutes: number };
   /** Watch mode (`guild run --watch`, ADR 0014): poll interval in seconds and max CI-fix attempts per PR. */
   watch: { intervalSeconds: number; maxCiFixes: number };
+  /** Slack bridge cadence (`guild bridge slack`, ADR 0017): poll interval in seconds and daily digest time ("HH:MM" or "off"). */
+  slack: { pollSeconds: number; digestTime: string };
 };
 
 export const DEFAULT_CONFIG: Config = {
@@ -49,6 +51,7 @@ export const DEFAULT_CONFIG: Config = {
   reviewer: { adapter: "claude-code" },
   cloud: { workers: 2, minutes: 30 },
   watch: { intervalSeconds: 60, maxCiFixes: 2 },
+  slack: { pollSeconds: 10, digestTime: "09:00" },
 };
 
 /** The hard stop of Attempt number `index` (0 is the first), counting along `stop` and staying at its last entry. */
@@ -116,6 +119,21 @@ function watchSettings(value: unknown): Config["watch"] | string {
   return { intervalSeconds, maxCiFixes };
 }
 
+/** The `slack` settings, defaults filled in; or the reason they are refused. */
+function slackSettings(value: unknown): Config["slack"] | string {
+  const obj = value === undefined ? {} : asObject(value);
+  if (!obj) return "slack must be an object with pollSeconds and digestTime";
+  const extra = unknownKey(obj, ["pollSeconds", "digestTime"]);
+  if (extra !== undefined) return `unknown setting slack.${extra}`;
+  const pollSeconds = obj.pollSeconds === undefined ? DEFAULT_CONFIG.slack.pollSeconds : count(obj.pollSeconds, "slack.pollSeconds");
+  if (typeof pollSeconds === "string") return pollSeconds;
+  const digestTime = obj.digestTime === undefined ? DEFAULT_CONFIG.slack.digestTime : obj.digestTime;
+  if (typeof digestTime !== "string" || (digestTime !== "off" && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(digestTime))) {
+    return 'slack.digestTime must be "HH:MM" (00:00-23:59) or "off"';
+  }
+  return { pollSeconds, digestTime };
+}
+
 /** The settings, defaults filled in; or the one-line reason the file is refused. */
 export function readConfig(): Config | string {
   const file = configFile();
@@ -128,7 +146,7 @@ export function readConfig(): Config | string {
   }
   const obj = asObject(raw);
   if (!obj) return `${file} must hold a JSON object`;
-  const extra = unknownKey(obj, ["adapter", "workers", "attempts", "turns", "reviewer", "cloud", "watch"]);
+  const extra = unknownKey(obj, ["adapter", "workers", "attempts", "turns", "reviewer", "cloud", "watch", "slack"]);
   if (extra !== undefined) return `${file}: unknown setting ${extra}`;
 
   const parsedAdapter = obj.adapter === undefined ? { value: DEFAULT_CONFIG.adapter } : parseAdapter(obj.adapter, "adapter");
@@ -173,9 +191,12 @@ export function readConfig(): Config | string {
   const watch = watchSettings(obj.watch);
   if (typeof watch === "string") return `${file}: ${watch}`;
 
+  const slack = slackSettings(obj.slack);
+  if (typeof slack === "string") return `${file}: ${slack}`;
+
   const reviewer: Config["reviewer"] = { adapter: reviewerAdapter };
   if (typeof model === "string") reviewer.model = model.trim();
   if (typeof fastModel === "string") reviewer.fastModel = fastModel.trim();
 
-  return { adapter, workers, attempts, turns: { warn, stop }, reviewer, cloud, watch };
+  return { adapter, workers, attempts, turns: { warn, stop }, reviewer, cloud, watch, slack };
 }

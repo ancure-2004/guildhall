@@ -21,6 +21,7 @@ test("no settings file means the defaults: 2 Workers, 3 Attempts, turns 40 and 8
     reviewer: { adapter: "claude-code" },
     cloud: { workers: 2, minutes: 30 },
     watch: { intervalSeconds: 60, maxCiFixes: 2 },
+    slack: { pollSeconds: 10, digestTime: "09:00" },
   });
 });
 
@@ -35,6 +36,7 @@ test("the Home's own guild.config.json holds the pilot's numbers", async () => {
     reviewer: { adapter: "claude-code", model: "gemini-4-hydrogen-medium", fastModel: "gemini-4-hydrogen-low" },
     cloud: { workers: 2, minutes: 30 },
     watch: { intervalSeconds: 60, maxCiFixes: 2 },
+    slack: { pollSeconds: 10, digestTime: "09:00" },
   });
 });
 
@@ -49,6 +51,7 @@ test("a key left out takes its default; the others are kept", async () => {
     reviewer: { adapter: "claude-code", model: "sonnet", fastModel: "haiku" },
     cloud: { workers: 2, minutes: 30 },
     watch: { intervalSeconds: 60, maxCiFixes: 2 },
+    slack: { pollSeconds: 10, digestTime: "09:00" },
   });
 });
 

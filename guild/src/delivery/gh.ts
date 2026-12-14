@@ -39,6 +39,17 @@ export function ghPrChecks(url: string, timeoutMs: number): SpawnSyncReturns<str
   });
 }
 
+/** Run `gh pr merge <url> --squash --delete-branch` non-interactively. */
+export function ghPrMerge(url: string, timeoutMs: number): SpawnSyncReturns<string> {
+  return runSync("gh", ["pr", "merge", url, "--squash", "--delete-branch"], {
+    cwd: tmpdir(),
+    encoding: "utf8",
+    timeout: timeoutMs,
+    killSignal: "SIGKILL",
+    env: { ...process.env, GH_PROMPT_DISABLED: "1" },
+  });
+}
+
 const MAX_LOG_LINES = 200;
 const MAX_LOG_BYTES = 12 * 1024;
 

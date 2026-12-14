@@ -1,6 +1,7 @@
 /** `guild bridge slack`: Socket Mode client and inbound Request / `today` handler. */
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
+import { writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { runGuild, startProcess, test, until } from "../harness.ts";
 import { setup, today } from "../runner-setup.ts";
 import { startFakeSlack } from "../fixtures/fake-slack.ts";
@@ -19,10 +20,13 @@ test("guild bridge slack exits non-zero naming missing required env vars", async
 
 test("guild bridge slack acks envelopes, routes Requests, replies with today, and ignores unauthorized/bot/thread messages", async () => {
   const t = setup();
+  const home = resolve(t.env.GUILD_BACKLOG, "../..");
+  writeFileSync(join(home, "guild.config.json"), JSON.stringify({ slack: { pollSeconds: 10, digestTime: "off" } }), "utf8");
   const slack = await startFakeSlack();
   const child = startProcess(process.execPath, [GUILD_BIN, "bridge", "slack"], {
     env: {
       ...t.env,
+      GUILD_HOME: home,
       SLACK_BOT_TOKEN: "xoxb-test",
       SLACK_APP_TOKEN: "xapp-test",
       SLACK_CHANNEL_ID: "C1",

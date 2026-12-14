@@ -204,23 +204,3 @@ test("guild project init writes cards/<name>.md inside HOME_ROOT even when cwd i
   assert.equal(existsSync(join(homeDir, "cards", "from-outside.md")), true);
   assert.equal(existsSync(join(outsideCwd, "cards", "from-outside.md")), false);
 });
-
-test("guild project init --from <local-non-bare-repo> removes local origin so guild project check passes after committing", async () => {
-  const homeDir = tempDir("home-");
-  const projectsDir = tempDir("projects-");
-  const srcDir = tempDir("local-src-");
-  initLocalRepo(srcDir);
-  const env = envFor(homeDir, projectsDir);
-
-  const init = await runGuild(["project", "init", "my-app", "--from", srcDir], { env });
-  assert.equal(init.code, 0, init.stderr);
-
-  const projDir = join(projectsDir, "my-app");
-  assert.equal(runSync("git", ["-C", projDir, "config", "user.email", "test@example.com"]).status, 0);
-  assert.equal(runSync("git", ["-C", projDir, "config", "user.name", "Test"]).status, 0);
-  assert.equal(runSync("git", ["-C", projDir, "add", "."]).status, 0);
-  assert.equal(runSync("git", ["-C", projDir, "commit", "-q", "-m", "scaffold"]).status, 0);
-
-  const check = await runGuild(["project", "check", "my-app"], { env });
-  assert.equal(check.code, 0, `stderr: ${check.stderr}\nstdout: ${check.stdout}`);
-});

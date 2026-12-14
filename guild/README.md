@@ -55,3 +55,41 @@ Home builder mode (day-4 ticket 19): a clone of Guildhall in `projects/guildhall
 `guild stats` (day-5 ticket 07, `guild/src/stats.ts`; zero tokens, read-only): the outcome log summarised per Project, with a total. Default: the last 7 days; `--since <days>` or `--all` change it. A line counts by its own `at`, so a Ticket's ends are filtered by time one line at a time. A Ticket counts once, by its latest end (ready, blocked or held) in the period: its Blocked state and must-fix count come from that line, and a Ticket whose latest end is held is not in the rates. Landed counts each Ticket's Landed line once; its turns and attempts are from its latest Ready line. Revert rate is printed as "not recorded yet" (reverts are not in the log). Under each Project's row one line `where: local <n> landed, <n> blocked · cloud <n> landed, <n> blocked` splits the same Landed and Blocked Tickets by the `where` of their outcome lines (a line with no `where` is local; a Landed Ticket takes the `where` of its latest ready, blocked or held line, as Landed lines carry none; C6.3). Malformed lines are skipped and counted in one note line.
 
 `guild peek <ticket>` (day-5 ticket 06, `guild/src/peek.ts`; zero tokens, read-only): prints the Ticket's latest Attempt's `worker.log` under a `--- attempt N of <ticket> ---` line, then follows it like `tail -f` while the Ticket is in flight in a live Runner, moving to a newer Attempt's log when one starts. It reads only the bytes past what it printed, prints whole lines only, and re-reads from the start (with a note line) when a log shrinks. A Ticket not running prints its last log and exits 0; an unknown Ticket is refused in one line. A Reviewer's log is not followed yet (later work). A `where: cloud` Ticket (its header read with `readTicket`; `guild/src/peek-cloud.ts`, C6.2) prints its latest Attempt's `screen.txt` instead, under a `── screen at HH:MM ──` line, and while it runs prints each changed version once (checked every 2 s); with no `screen.txt` it prints `<id> has no screen yet`.
+
+## Slack Bridge (`guild bridge slack`)
+
+`guild bridge slack` (`guild/src/commands/bridge.ts`, `guild/src/bridge/slack-outbound.ts`, `guild/src/bridge/slack-actions.ts`): zero-token Slack Socket Mode bridge that accepts inbound Requests (`<project>: <text>` or `today`), posts outbound `Ready` PR cards (with `[Merge PR]` and `[Hold]` buttons for `two-way` Tickets) and `Blocked` diagnoses, delivers daily `guild today` digests, and handles 1-tap `two-way` merges via `gh pr merge <url> --squash --delete-branch` (never allowing `one-way` Tickets or unauthorized users to merge).
+
+Required environment variables:
+- `SLACK_BOT_TOKEN` (`xoxb-...`)
+- `SLACK_APP_TOKEN` (`xapp-...`, with `connections:write`)
+- `SLACK_CHANNEL_ID` (outbound alerts and digests)
+- `SLACK_ALLOWED_USERS` (comma-separated Slack user IDs, e.g. `U01234567`)
+- Optional: `SLACK_INBOX_CHANNEL_ID` (defaults to `SLACK_CHANNEL_ID`), `SLACK_API_BASE` (defaults to `https://slack.com/api`)
+
+Copy-paste Slack App Manifest (YAML):
+
+```yaml
+display_information:
+  name: Guildhall Slack Bridge
+features:
+  bot_user:
+    display_name: Guildhall
+    always_online: true
+oauth_config:
+  scopes:
+    bot:
+      - channels:history
+      - chat:write
+      - groups:history
+settings:
+  interactivity:
+    is_enabled: true
+  event_subscriptions:
+    bot_events:
+      - message.channels
+      - message.groups
+  socket_mode_enabled: true
+  org_deploy_enabled: false
+  token_rotation_enabled: false
+```

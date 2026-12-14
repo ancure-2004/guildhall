@@ -1,5 +1,5 @@
 /**
- * `guild bridge slack`: Socket Mode bridge for inbound Requests, outbound `Ready`/`Blocked` alerts, and `guild today` digests.
+ * `guild bridge slack`: Socket Mode bridge for inbound Requests, outbound `Ready`/`Blocked` alerts, `guild today` digests, and interactive `[Merge PR]`/`[Hold]` actions.
  */
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -7,6 +7,7 @@ import type { Command } from "../cli.ts";
 import { readConfig } from "../config/config.ts";
 import { HOME_ROOT } from "../config/home-root.ts";
 import { renderToday } from "../board/today.ts";
+import { handleBlockActions } from "../bridge/slack-actions.ts";
 import { startOutboundPollLoop } from "../bridge/slack-outbound.ts";
 import { saveRequest } from "../tickets/requests.ts";
 
@@ -178,6 +179,8 @@ async function connectOnce(cfg: SlackConfig, signal: AbortSignal): Promise<void>
             if (event && typeof event === "object") {
               await handleMessageEvent(cfg, event as Record<string, unknown>);
             }
+          } else if (msg.type === "interactive" && msg.payload && typeof msg.payload === "object") {
+            await handleBlockActions(cfg, msg.payload as Record<string, unknown>);
           }
         } catch (err) {
           console.error(`guild bridge slack: ${err instanceof Error ? err.message : String(err)}`);

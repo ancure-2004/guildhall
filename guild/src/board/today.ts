@@ -34,7 +34,8 @@ function watchingLine(): string[] {
   return [`Runner: watching (every ${w.intervalSeconds}s${next})`];
 }
 
-async function today(): Promise<number> {
+/** Render `guild today` output as a plain-text string. */
+export async function renderToday(): Promise<string> {
   /** Active = everything not done: in flight, queued, blocked and held. */
   const all = listItems();
   const landed = await landedPass(all);
@@ -111,7 +112,11 @@ async function today(): Promise<number> {
       }
     }
   }
-  console.log(lines.join("\n"));
+  return lines.join("\n");
+}
+
+async function today(): Promise<number> {
+  console.log(await renderToday());
   return 0;
 }
 

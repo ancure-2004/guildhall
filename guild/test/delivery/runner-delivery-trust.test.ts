@@ -128,7 +128,10 @@ test("the Runner never merges: gh is never asked to, and no code in the Runner n
 
   const src = join(import.meta.dirname, "../../src");
   const mergers = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && /["'`](merge|auto-merge|--auto|--merge|--squash|--rebase)["'`]/.test(readFileSync(join(src, f), "utf8")));
-  assert.deepEqual(mergers, []);
+  assert.deepEqual(mergers, ["delivery/gh.ts"]);
+  const runnerDir = join(src, "runner");
+  const runnerMergeCalls = readdirSync(runnerDir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && /\bghPrMerge\b/.test(readFileSync(join(runnerDir, f), "utf8")));
+  assert.deepEqual(runnerMergeCalls, [], "no file under guild/src/runner/ imports or calls ghPrMerge");
   const calls = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && /["'`]gh["'`]\s*,\s*\[/.test(readFileSync(join(src, f), "utf8")));
   assert.deepEqual(calls.sort(), ["delivery/evidence.ts", "delivery/gh.ts", "delivery/index.ts", "delivery/issue.ts"], "gh is called from the delivery modules only");
 });

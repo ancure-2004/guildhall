@@ -34,6 +34,7 @@ test("guild bridge slack acks envelopes, routes Requests, replies with today, an
 
   try {
     await until(() => slack.apiCalls.some((c) => c.method === "apps.connections.open"), 5000);
+    await new Promise((r) => setTimeout(r, 150));
 
     const pushMessage = (envelopeId: string, event: Record<string, unknown>) => {
       slack.pushEnvelope({

@@ -156,8 +156,14 @@ function complete(segment: string[]): boolean {
  * nothing is checked inside an item. A heading may also be a bullet, `- **Suggestions**:` (day-4 ticket 18), with its items nested under it or
  * written after the colon (`- **Must-fix**: none (pass).`); every section is still required. Unreadable output Blocks the Ticket, it is never guessed at.
  */
+const GO_GLOG = /[IWEF]\d{4} \d{2}:\d{2}:\d{2}\.\d+\s+\d+ [^\]]+\] [^\n]*/g;
+
+function stripGoGlog(log: string): string {
+  return log.replace(GO_GLOG, "");
+}
+
 export function parseReview(log: string): Review | string {
-  const lines = outsideFences(linesOf(log));
+  const lines = outsideFences(linesOf(stripGoGlog(log)));
   const heads = lines.flatMap((line, i) => (isAnyHeading(line, SECTIONS[0]) ? [i] : []));
   const blocks = heads.map((at, n) => lines.slice(at, heads[n + 1] ?? lines.length)).filter(complete);
   if (blocks.length > 1) return SEVERAL;
@@ -188,7 +194,7 @@ export function stricterDoor(ticket: Door, reviewer: Door): Door {
 
 /** The Builder's PR summary in its log: the section under the last `PR summary` heading, up to the FOUND section or the next heading (code fences kept whole); "" when there is none. */
 export function parsePrSummary(log: string): string {
-  const lines = linesOf(log);
+  const lines = linesOf(stripGoGlog(log));
   let start = -1;
   lines.forEach((line, i) => {
     if (PR_HEADING.test(line)) start = i;

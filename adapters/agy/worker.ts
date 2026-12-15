@@ -84,7 +84,7 @@ async function main(): Promise<number> {
     makeAgyState(join(home, ".gemini"), join(throwawayHome, ".gemini"));
     makeLoginState(login ?? "", throwawayHome);
     const binds: Bind[] = [
-      ...(reviewing ? [...readOnlyBinds(ticketCopy ?? ""), { source: reviewDir ?? "", readOnly: true }] : projectBinds(ticketCopy ?? "")),
+      ...(reviewing ? [...readOnlyBinds(ticketCopy ?? ""), { source: reviewDir ?? "", readOnly: true }, { source: throwawayHome }] : projectBinds(ticketCopy ?? "")),
       ...installBinds,
       { source: state ?? "" },
       { source: ticketFile ?? "", readOnly: true },

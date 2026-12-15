@@ -141,3 +141,23 @@ test("a review is unreadable when a heading is missing or out of order, a list i
     assert.equal(records, undefined, name);
   }
 });
+
+test("reviewer strips mid-line agy Go glog stderr from Merge Danger safeBecause", async () => {
+  const { records } = await reviewed(
+    [
+      "MUST-FIX:",
+      "- none",
+      "SUGGESTIONS:",
+      "- none",
+      "MERGE DANGER:",
+      "- Door: two-way",
+      "- Blast radius: low",
+      "- Could break: schema push",
+      "- Safe because: additive tableE1215 12:16:11.046797     123 stager.go:117] Failed to save message for abc: mkdir /home/ancure/guild-work/state/runs/t-1/review-1/home/.gemini/antigravity-cli/conversations: read-only file system",
+      "CHECK IDEAS:",
+      "- none",
+    ].join("\n"),
+  );
+  const round = (records?.rounds as Array<{ mergeDanger: { safeBecause: string } }>)[0];
+  assert.equal(round.mergeDanger.safeBecause, "additive table");
+});

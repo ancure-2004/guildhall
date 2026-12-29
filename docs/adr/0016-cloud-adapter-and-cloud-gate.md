@@ -12,3 +12,7 @@ Local Workers currently share a single serial Verifier queue on the Master's lap
 
 - Public repositories get parallel, zero-cost **Cloud Gate** runs without starving the laptop's local Verifier queue.
 - **Cloud Adapter** v2 isolates vendor-specific APIs behind `start`, `status`, and `followup`, keeping the Runner and Gate vendor-neutral.
+
+## Amendment (2026-12-30)
+
+The installed `agy` CLI now supports headless remote-agent execution with structured output and session resume (`agy --remote-agent --project <name> -p "<prompt>" --output-format json --resume <conversation_id> --print-timeout <dur>`). This supersedes PTY screen-scraping as the primary `agy` `CloudAdapter` implementation (pending live smoke-test verification in Step 2 of Spec 0011). See ADR 0019 for the full Coordinator, Cloud Gate, local Independent Reviewer, and Fast-Dispatch architecture.

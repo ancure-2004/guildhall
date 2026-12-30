@@ -51,6 +51,24 @@ export function writeDoneRecord(recordsDir: string, done: CloudDone): void {
   writeFileSync(join(recordsDir, "cloud-done.json"), JSON.stringify(done, null, 2) + "\n");
 }
 
+function sessionRecordPath(stateDir: string, id: string): string {
+  const safeId = id.replace(/[^a-zA-Z0-9._-]/g, "_");
+  return join(stateDir, `${safeId}.json`);
+}
+
+/** Write a headless CloudAdapter session state JSON file to stateDir. */
+export function writeSessionRecord(stateDir: string, id: string, state: unknown): void {
+  mkdirSync(stateDir, { recursive: true });
+  writeFileSync(sessionRecordPath(stateDir, id), `${JSON.stringify(state, null, 2)}\n`, "utf8");
+}
+
+/** Read a headless CloudAdapter session state JSON file from stateDir, or undefined if missing. */
+export function readSessionRecord(stateDir: string, id: string): string | undefined {
+  const path = sessionRecordPath(stateDir, id);
+  if (!existsSync(path)) return undefined;
+  return readFileSync(path, "utf8");
+}
+
 /** Read the saved Cloud Worker conversation ID for this Ticket, if any. */
 export function readConversationId(records: string): string | undefined {
   try {

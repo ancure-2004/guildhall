@@ -50,6 +50,7 @@ const FILE_OWNERS = {
   "guild/src/commands/init.ts": "Home starter files (AGENTS.md, ABOUT_ME.md, guild.config.json, .gitignore, roles/, playbooks/, skills/, standards/base.md) and ~/.config/guildhall/home",
   "guild/src/commands/sync.ts": "Home starter asset sync (roles/, playbooks/, skills/, standards/) from PACKAGE_ROOT into HOME_ROOT",
   "guild/src/bridge/slack-state.ts": "state/slack-bridge.json, persisted Slack bridge notification and digest state",
+  "guild/src/commands/coord.ts": "state/projects/<project>/coord-session.json, notes.md and MEMORY.md checkpoints for guild coord",
 };
 const FS_WRITES = [
   "writeFile", "writeFileSync", "appendFile", "appendFileSync", "rename", "renameSync", "rm", "rmSync",

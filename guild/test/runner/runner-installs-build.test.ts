@@ -65,8 +65,8 @@ exit 0
 
   const r = await runBounded(t);
   assert.ok(r !== undefined, "guild run finished");
-  assert.match(r.stdout, /H-02: pushed guild\/H-02/);
-  assert.match(r.stdout, /H-03: pushed guild\/H-03/);
+  assert.match(r.stdout, /H-02: pushed feat\/add-a-constant-h-02/);
+  assert.match(r.stdout, /H-03: pushed feat\/add-a-constant-h-03/);
 
   assert.ok(existsSync(counterFile), "counter file exists");
   const countLines = readFileSync(counterFile, "utf8").trim().split("\n").filter(Boolean);

@@ -37,7 +37,7 @@ function wrapGhCiFix(t: Run): void {
     wrapper,
     `#!/usr/bin/env bash
 if [ "$1" = "pr" ] && [ "$2" = "view" ] && [[ "$*" == *"statusCheckRollup"* ]]; then
-  echo '{"headRefOid":"sha-fail-1","headRefName":"guild/H-01","statusCheckRollup":[{"name":"test","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://github.com/o/r/actions/runs/101/job/1"}]}'
+  echo '{"headRefOid":"sha-fail-1","headRefName":"feat/add-a-constant-h-01","statusCheckRollup":[{"name":"test","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://github.com/o/r/actions/runs/101/job/1"}]}'
   exit 0
 fi
 if [ "$1" = "run" ] && [ "$2" = "view" ] && [[ "$*" == *"--log-failed"* ]]; then
@@ -94,7 +94,7 @@ test("CI-fix run skips red-on-base when the seam test already passes on the PR b
     );
 
     assert.equal(prCreates(log).length, 1, "must not open a duplicate PR");
-    assert.equal(t.fixture.git("-C", bare, "show", "guild/H-01:src/fix.ts"), "export const fixed = true;");
+    assert.equal(t.fixture.git("-C", bare, "show", "feat/add-a-constant-h-01:src/fix.ts"), "export const fixed = true;");
     const redBlocked = outcomes(t).find((o) => o.ticket === "H-01" && /passes on the old code/.test(reasonOf(o)));
     assert.equal(redBlocked, undefined, "CI-fix run must not fail with 'passes on the old code'");
 

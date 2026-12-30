@@ -14,6 +14,7 @@ import { gitSync, gitUntrustedCopy, trustedGitDir } from "../sandbox/git-safe.ts
 import { MAX_GIT_OUTPUT } from "../project/neutral-repo.ts";
 import { tailOrWithheld } from "../config/private-words.ts";
 import { isSafeRefPart } from "../project/ref-names.ts";
+import type { TicketHeader } from "../tickets/ticket.ts";
 import { newHome, stepCaches, type StepHomes } from "../runner/home.ts";
 import { makeDeliveryFolder, removeRunnerPath, removeDeliveryLeftovers } from "../runner/state.ts";
 import { exec, gateStepTimeoutMs, gitIn, howItEnded, inheritedEnv, reasonTail, runSync } from "../runner/steps.ts";
@@ -48,16 +49,51 @@ export type TipEntry = { status: string; mode: string; id: string; path: string 
 /** The scratch ref a fetched tip is held under in the Master's copy. */
 const scratch = (ticket: string): string => `refs/guild-delivery/${ticket}`;
 
+/** Whether every slash-separated segment of a branch name is safe for a git ref. */
+function isSafeBranchName(branch: string): boolean {
+  const parts = branch.split("/");
+  return parts.length >= 1 && parts.length <= 3 && parts.every((part) => isSafeRefPart(part));
+}
+
+/** Resolve a stored branch id (`feat/slug` or legacy bare ticket id) to its full git branch name. */
+export function resolveBranchName(branchOrId: string): string {
+  return branchOrId.includes("/") ? branchOrId : `guild/${branchOrId}`;
+}
+
+/** Generate an industry-standard branch name (`feat/`, `fix/`, `docs/`, `refactor/`) from a Ticket's header and id. */
+export function branchNameForTicket(header: Pick<TicketHeader, "kind" | "playbook" | "title">, id: string): string {
+  const prefix = header.kind === "docs"
+    ? "docs"
+    : header.kind === "refactor"
+      ? "refactor"
+      : header.playbook === "bug-fix"
+        ? "fix"
+        : "feat";
+  const escapedId = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const rawTitle = header.title.replace(new RegExp(`^${escapedId}\\s*:\\s*`, "i"), "");
+  const slugify = (text: string): string =>
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 50)
+      .replace(/-+$/g, "");
+  const slug = slugify(rawTitle) || slugify(id) || "ticket";
+  return `${prefix}/${slug}`;
+}
+
 /** The branch's bundle, made inside the Box: its file and the folder to remove after, or why not. */
 export async function bundleTip(copy: string, ticket: string, base: string, records: string, homes: StepHomes, branchId = ticket): Promise<{ file: string; folder: string } | { error: string }> {
-  for (const id of [ticket, branchId]) if (!isSafeRefPart(id)) return { error: `the Ticket id ${id} cannot be used in a branch name` };
+  const branch = resolveBranchName(branchId);
+  if (!isSafeRefPart(ticket)) return { error: `the Ticket id ${ticket} cannot be used in a branch name` };
+  if (!isSafeBranchName(branch)) return { error: `the branch name ${branch} cannot be used in a git ref` };
   if (boxBinary() === undefined) return { error: boxMissingMessage() };
   removeDeliveryLeftovers(records);
   const folder = makeDeliveryFolder(records);
   const file = join(folder, "delivery.bundle");
   const trusted = trustedGitDir(copy);
   if (trusted === undefined) return { error: `${copy}/.git is not a git folder` };
-  const safe = gitUntrustedCopy(copy, trusted, ["bundle", "create", "--quiet", file, `refs/heads/guild/${branchId}`, `^${base}`], inheritedEnv());
+  const safe = gitUntrustedCopy(copy, trusted, ["bundle", "create", "--quiet", file, `refs/heads/${branch}`, `^${base}`], inheritedEnv());
   const failed = (why: string): { error: string } => {
     removeRunnerPath(folder);
     return { error: why };
@@ -89,7 +125,8 @@ export async function fetchBundle(master: string, file: string, ticket: string, 
   if (head.output !== BUNDLE_HEADER) return { error: "the branch's bundle is not a v2 git bundle, so it is not read" };
   const verified = await gitIn(master, trusted, ["bundle", "verify", "--quiet", "--", file], { timeoutMs: GIT_TIMEOUT_MS });
   if (verified.status !== 0 || verified.error !== undefined) return { error: `the branch's bundle did not verify: ${safeTail(verified.output || howItEnded(verified))}` };
-  const fetched = await gitIn(master, trusted, ["-c", "fetch.fsckObjects=true", "-c", "transfer.fsckObjects=true", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--", file, `+refs/heads/guild/${branchId}:${scratch(ticket)}`], { timeoutMs: GIT_TIMEOUT_MS });
+  const branch = resolveBranchName(branchId);
+  const fetched = await gitIn(master, trusted, ["-c", "fetch.fsckObjects=true", "-c", "transfer.fsckObjects=true", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--", file, `+refs/heads/${branch}:${scratch(ticket)}`], { timeoutMs: GIT_TIMEOUT_MS });
   if (fetched.status !== 0 || fetched.error !== undefined) return { error: `could not fetch the Ticket's branch from its bundle: ${safeTail(fetched.output || howItEnded(fetched))}` };
   const tip = gitSync(master, trusted, ["rev-parse", "--verify", "--quiet", `${scratch(ticket)}^{commit}`]).stdout.trim();
   if (tip === "") return { error: "the Ticket's branch has no commit" };
@@ -162,22 +199,24 @@ export function originUrl(master: string): string | undefined {
   return r.status === 0 && url !== "" ? url : undefined;
 }
 
-/** Push the tip to `url` as `refs/heads/guild/<branchId>` (the Ticket's own id, or the parent's for a follow-up; never forced), from the Master's copy, with the login from the Home; the reason it failed, or undefined. */
+/** Push the tip to `url` as `refs/heads/<branch>` (derived from the Ticket header, or the parent's branch for a follow-up; never forced), from the Master's copy, with the login from the Home; the reason it failed, or undefined. */
 export async function pushTip(master: string, url: string, tip: string, branchId: string, followUp = false): Promise<string | undefined> {
-  const r = await gitIn(master, trustedGitDir(master), ["-c", "credential.helper=!gh auth git-credential", "push", "--quiet", "--no-verify", "--no-recurse-submodules", "--", url, `${tip}:refs/heads/guild/${branchId}`], { timeoutMs: GIT_TIMEOUT_MS });
+  const branch = resolveBranchName(branchId);
+  const r = await gitIn(master, trustedGitDir(master), ["-c", "credential.helper=!gh auth git-credential", "push", "--quiet", "--no-verify", "--no-recurse-submodules", "--", url, `${tip}:refs/heads/${branch}`], { timeoutMs: GIT_TIMEOUT_MS });
   if (r.status === 0 && r.error === undefined) return undefined;
-  if (followUp && /rejected|non-fast-forward|fetch first/.test(r.output)) return `the push was rejected: another follow-up or a person pushed to guild/${branchId} first, so nothing was changed; check the branch by hand`;
+  if (followUp && /rejected|non-fast-forward|fetch first/.test(r.output)) return `the push was rejected: another follow-up or a person pushed to ${branch} first, so nothing was changed; check the branch by hand`;
   return `the push failed: ${safeTail(r.output || howItEnded(r))}`;
 }
 
 /**
  * A cloud Ticket's branch before its PR (C5.1): the copy's tip must be the commit its Cloud Worker pushed and the Gate checked, and
- * `guild/<branchId>` on origin must still point at it (`ls-remote`, the URL on the command line, the Home's login). The reason not, or undefined.
+ * `<branch>` on origin must still point at it (`ls-remote`, the URL on the command line, the Home's login). The reason not, or undefined.
  */
 export async function cloudTipCheck(master: string, url: string, branchId: string, tip: string, checked: string): Promise<string | undefined> {
+  const branch = resolveBranchName(branchId);
   if (tip !== checked) return `the copy's tip ${tip.slice(0, 8)} is not the ${checked.slice(0, 8)} the Gate checked, so no PR is opened`;
-  const r = await gitIn(master, trustedGitDir(master), ["-c", "credential.helper=!gh auth git-credential", "ls-remote", "--heads", "--", url, `refs/heads/guild/${branchId}`], { timeoutMs: GIT_TIMEOUT_MS });
-  if (r.status !== 0 || r.error !== undefined) return `could not read guild/${branchId} on origin: ${safeTail(r.output || howItEnded(r))}`;
+  const r = await gitIn(master, trustedGitDir(master), ["-c", "credential.helper=!gh auth git-credential", "ls-remote", "--heads", "--", url, `refs/heads/${branch}`], { timeoutMs: GIT_TIMEOUT_MS });
+  if (r.status !== 0 || r.error !== undefined) return `could not read ${branch} on origin: ${safeTail(r.output || howItEnded(r))}`;
   const onOrigin = r.output.trim().split(/\s+/)[0] ?? "";
   return onOrigin === checked ? undefined : `the branch moved after the Gate: ${checked.slice(0, 8)} != ${onOrigin.slice(0, 8) || "gone"}`;
 }

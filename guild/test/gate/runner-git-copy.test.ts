@@ -38,7 +38,7 @@ function assertMasterUnchanged(before: Map<string, string>, master: string): voi
 const VARIANTS = [{ name: "no origin", origin: false }, { name: "a local bare repo as origin", origin: true }];
 
 for (const variant of VARIANTS) {
-  test(`${variant.name}: the Ticket's folder is a full clone that shares no file with the Master's copy, on guild/H-02 at the base`, async () => {
+  test(`${variant.name}: the Ticket's folder is a full clone that shares no file with the Master's copy, on feat/add-a-constant-h-02 at the base`, async () => {
     const t = setup();
     oneAttempt(t);
     if (variant.origin) withOrigin(t);
@@ -63,8 +63,8 @@ for (const variant of VARIANTS) {
       compared += 1;
     }
     assert.ok(compared > 0, "the copy holds objects of its own");
-    assert.equal(t.fixture.git("-C", copy, "rev-parse", "--abbrev-ref", "HEAD"), "guild/H-02");
-    assert.equal(t.fixture.git("-C", copy, "rev-parse", "guild/H-02~1"), t.fixture.baseSha, "the branch starts at the base");
+    assert.equal(t.fixture.git("-C", copy, "rev-parse", "--abbrev-ref", "HEAD"), "feat/add-a-constant-h-02");
+    assert.equal(t.fixture.git("-C", copy, "rev-parse", "feat/add-a-constant-h-02~1"), t.fixture.baseSha, "the branch starts at the base");
   });
 }
 
@@ -81,7 +81,7 @@ test("with an origin, the base is origin/main after a fetch: a merge made on the
   assert.match(r.stdout, /H-02: blocked - gh pr create failed/);
 
   const copy = copyOf(t);
-  assert.equal(t.fixture.git("-C", copy, "rev-parse", "guild/H-02~1"), merged, "the Ticket starts at the remote's main");
+  assert.equal(t.fixture.git("-C", copy, "rev-parse", "feat/add-a-constant-h-02~1"), merged, "the Ticket starts at the remote's main");
   assert.equal(readFileSync(join(copy, "src", "remote.ts"), "utf8"), "export const remote = 1;\n");
   assert.equal((JSON.parse(readFileSync(join(t.env.STUB_ENV_DIR, "H-02.json"), "utf8")) as { GUILD_BASE?: string }).GUILD_BASE, merged);
   assert.equal(t.fixture.git("rev-parse", "main"), t.fixture.baseSha, "the Master's local main stays where it was");

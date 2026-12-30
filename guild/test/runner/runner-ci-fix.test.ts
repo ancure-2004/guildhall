@@ -46,15 +46,15 @@ mode="$(cat "${modeFile}")"
 if [ "$1" = "pr" ] && [ "$2" = "view" ] && [[ "$*" == *"statusCheckRollup"* ]]; then
   case "$mode" in
     fail-1)
-      echo '{"headRefOid":"sha-fail-1","headRefName":"guild/H-01","statusCheckRollup":[{"name":"test","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://github.com/o/r/actions/runs/101/job/1"}]}'
+      echo '{"headRefOid":"sha-fail-1","headRefName":"feat/add-a-constant-h-01","statusCheckRollup":[{"name":"test","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://github.com/o/r/actions/runs/101/job/1"}]}'
       exit 0
       ;;
     green-2)
-      echo '{"headRefOid":"sha-green-2","headRefName":"guild/H-01","statusCheckRollup":[{"name":"test","status":"COMPLETED","conclusion":"SUCCESS"}]}'
+      echo '{"headRefOid":"sha-green-2","headRefName":"feat/add-a-constant-h-01","statusCheckRollup":[{"name":"test","status":"COMPLETED","conclusion":"SUCCESS"}]}'
       exit 0
       ;;
     fail-2)
-      echo '{"headRefOid":"sha-fail-2","headRefName":"guild/H-01","statusCheckRollup":[{"name":"test","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://github.com/o/r/actions/runs/102/job/1"}]}'
+      echo '{"headRefOid":"sha-fail-2","headRefName":"feat/add-a-constant-h-01","statusCheckRollup":[{"name":"test","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://github.com/o/r/actions/runs/102/job/1"}]}'
       exit 0
       ;;
   esac
@@ -103,8 +103,8 @@ test("Ready PR fails CI -> Worker receives trimmed CI log, passes Gate + Reviewe
     );
 
     assert.equal(prCreates(log).length, 1, "must not open a duplicate PR");
-    assert.deepEqual(remoteBranches(t, bare), ["guild/H-01", "main"]);
-    assert.equal(t.fixture.git("-C", bare, "show", "guild/H-01:src/fix.ts"), "export const fixed = true;");
+    assert.deepEqual(remoteBranches(t, bare), ["feat/add-a-constant-h-01", "main"]);
+    assert.equal(t.fixture.git("-C", bare, "show", "feat/add-a-constant-h-01:src/fix.ts"), "export const fixed = true;");
 
     gh.setMode("green-2");
     await waitFor(() => ciGreenNotifs(t).length >= 1, 10_000, "green CI notification after fix");
@@ -163,7 +163,7 @@ test("Negative case: Worker that fails all local Attempts during CI-fix does not
   workerChanges(t, passingChange, "H-01");
   const first = await runner(t);
   assert.equal(first.code, 0, first.stderr);
-  const tipBefore = t.fixture.git("-C", bare, "rev-parse", "guild/H-01");
+  const tipBefore = t.fixture.git("-C", bare, "rev-parse", "feat/add-a-constant-h-01");
 
   workerChanges(t, {}, "H-01");
   wrapGhCiFix(t, "fail-1");
@@ -175,7 +175,7 @@ test("Negative case: Worker that fails all local Attempts during CI-fix does not
       "H-01 to become blocked",
     );
 
-    assert.equal(t.fixture.git("-C", bare, "rev-parse", "guild/H-01"), tipBefore, "must not push when all Attempts fail");
+    assert.equal(t.fixture.git("-C", bare, "rev-parse", "feat/add-a-constant-h-01"), tipBefore, "must not push when all Attempts fail");
     const board = await today(t.env, "herald");
     assert.match(board.section, /blocked +ticket +H-01 /);
 

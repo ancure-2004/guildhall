@@ -74,7 +74,7 @@ exit 0
 
   const r = await runBounded(t);
   assert.ok(r !== undefined, "guild run finished");
-  assert.match(r.stdout, /H-02: pushed guild\/H-02/);
+  assert.match(r.stdout, /H-02: pushed feat\/add-a-constant-h-02/);
 
   const workerLog = readFileSync(join(t.state, "runs", "H-02", "attempt-1", "worker.log"), "utf8");
   assert.match(workerLog, /planted-refused/, `the Worker's write into the bound store was refused; worker.log: ${workerLog.slice(-400)}`);
@@ -125,7 +125,7 @@ exit 0
 
   const r = await runBounded(t);
   assert.ok(r !== undefined, "guild run finished");
-  assert.match(r.stdout, /H-02: pushed guild\/H-02/);
+  assert.match(r.stdout, /H-02: pushed feat\/add-a-constant-h-02/);
 
   const reinstallCounter = join(t.state, "runs", "H-02", "cache", "pip", "setup-counter.txt");
   assert.ok(existsSync(reinstallCounter), "reinstall ran setup in the Ticket copy");
@@ -188,5 +188,5 @@ exit 1
 
   const r = await runBounded(t);
   assert.ok(r !== undefined, "guild run finished");
-  assert.match(r.stdout, /H-02: pushed guild\/H-02/);
+  assert.match(r.stdout, /H-02: pushed feat\/add-a-constant-h-02/);
 });

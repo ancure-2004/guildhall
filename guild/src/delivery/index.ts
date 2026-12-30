@@ -18,7 +18,7 @@ import { screenshotsIn } from "../tickets/screenshots.ts";
 import type { TicketHeader } from "../tickets/ticket.ts";
 import { prBody, titleOf } from "./body.ts";
 import { deliverySettings, EVIDENCE_REPO_HELP, prepareEvidence, uploadEvidence } from "./evidence.ts";
-import { bundleTip, cloudTipCheck, commitObjects, dropTip, entriesBetween, fetchBundle, originUrl, pushTip, repoOf, safeTail } from "./git.ts";
+import { branchNameForTicket, bundleTip, cloudTipCheck, commitObjects, dropTip, entriesBetween, fetchBundle, originUrl, pushTip, repoOf, resolveBranchName, safeTail } from "./git.ts";
 import { issueNumber } from "./issue.ts";
 import { hitReason, scanCommits, scanHistory, scanTextAndShots, tipProblem, type Privacy } from "./scan.ts";
 
@@ -59,7 +59,7 @@ const blocked = (reason: string): Delivery => ({ kind: "blocked", reason });
 const GH_PR_TIMEOUT_MS = 120_000;
 
 /** Said after a failure that comes once the branch is on the remote: how the Master recovers. */
-const pushed = (branchId: string): string => ` (guild/${branchId} is already pushed: delete that branch on the remote or open the PR by hand; the copy is kept)`;
+const pushed = (branchId: string): string => ` (${resolveBranchName(branchId)} is already pushed: delete that branch on the remote or open the PR by hand; the copy is kept)`;
 
 /** Deliver one reviewed Ticket: see the file's header. The bundle folder and the scratch ref are dropped on every path out. */
 export async function deliver(input: DeliveryInput): Promise<Delivery> {
@@ -79,7 +79,8 @@ export async function deliver(input: DeliveryInput): Promise<Delivery> {
   if (matchers === undefined) say(noListWarning());
   const privacy: Privacy = { matchers, roots: [HOME_ROOT, input.copy, input.projectDir, homedir()].filter((r) => r.length > 3) };
 
-  const branchId = input.followUp?.branch ?? ticket;
+  const branchId = input.followUp?.branch ?? (input.cloudCommit !== undefined ? ticket : branchNameForTicket(input.header, ticket));
+  const branchName = resolveBranchName(branchId);
   const bundle = await bundleTip(input.copy, ticket, input.base, input.records, input.homes, branchId);
   if ("error" in bundle) return blocked(bundle.error);
   try {
@@ -128,11 +129,11 @@ export async function deliver(input: DeliveryInput): Promise<Delivery> {
     if (input.cloudCommit !== undefined) {
       const onOrigin = await cloudTipCheck(input.projectDir, url, branchId, fetched.tip, input.cloudCommit);
       if (onOrigin !== undefined) return blocked(onOrigin);
-      say(`guild/${branchId} is on origin at ${fetched.tip.slice(0, 8)}, the commit the Gate checked; nothing pushed`);
+      say(`${branchName} is on origin at ${fetched.tip.slice(0, 8)}, the commit the Gate checked; nothing pushed`);
     } else {
       const failedPush = await pushTip(input.projectDir, url, fetched.tip, branchId, input.followUp !== undefined);
       if (failedPush !== undefined) return blocked(failedPush);
-      say(`pushed guild/${branchId}`);
+      say(`pushed ${branchName}`);
     }
     writeRunFile(ticket, "pushed.json", JSON.stringify({ branch: branchId, tip: fetched.tip }));
     const uploadFailed = await uploadEvidence(ticket, settings.evidenceRepo ?? "", input.evidence, ev.uploads);
@@ -141,7 +142,7 @@ export async function deliver(input: DeliveryInput): Promise<Delivery> {
       const commented = await exec("gh", ["pr", "comment", input.followUp.pr, "--body-file", bodyFile], tmpdir(), { ...process.env, GH_PROMPT_DISABLED: "1" }, { timeoutMs: GH_PR_TIMEOUT_MS });
       return commented.status === 0 && commented.error === undefined ? { kind: "ready", pr: input.followUp.pr } : blocked(`gh pr comment failed: ${safeTail(commented.output || howItEnded(commented))}${pushed(branchId)}`);
     }
-    const created = await exec("gh", ["pr", "create", "--repo", repo, "--base", "main", "--head", `guild/${ticket}`, "--title", title, "--body-file", bodyFile], tmpdir(), { ...process.env, GH_PROMPT_DISABLED: "1" }, { timeoutMs: GH_PR_TIMEOUT_MS });
+    const created = await exec("gh", ["pr", "create", "--repo", repo, "--base", "main", "--head", branchName, "--title", title, "--body-file", bodyFile], tmpdir(), { ...process.env, GH_PROMPT_DISABLED: "1" }, { timeoutMs: GH_PR_TIMEOUT_MS });
     if (created.status !== 0 || created.error !== undefined) return blocked(`gh pr create failed: ${safeTail(created.output || howItEnded(created))}${pushed(branchId)}`);
     const link = created.output.match(/https?:\/\/\S+/g)?.pop();
     return link === undefined ? blocked(`gh pr create printed no PR link${pushed(branchId)}`) : { kind: "ready", pr: link };

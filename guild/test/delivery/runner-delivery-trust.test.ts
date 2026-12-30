@@ -83,7 +83,7 @@ test("a hook, a login helper or a setting planted in the copy's git folder is ne
   assert.match(r.stdout, /H-02: blocked - gh pr create failed: .*already pushed/, "the push went through; the copy is kept by the failed PR");
   assert.equal(existsSync(join(t.projects, "herald--H-02", ".git", "hooks", "pre-push")), true, "the hook was planted");
   assert.match(readFileSync(join(t.projects, "herald--H-02", ".git", "config"), "utf8"), /pushurl = \/nowhere/, "the setting was planted");
-  assert.deepEqual(remoteBranches(t, bare), ["guild/H-02", "main"]);
+  assert.deepEqual(remoteBranches(t, bare), ["feat/add-a-constant-h-02", "main"]);
   assert.equal(prCreates(log).length, 1);
 });
 
@@ -112,9 +112,9 @@ test("a failed gh pr create Blocks with the reason and keeps the copy; the branc
   workerChanges(t, passingChange);
 
   const r = await runner(t);
-  assert.match(r.stdout, /H-02: blocked - gh pr create failed: .*pr create refused \(guild\/H-02 is already pushed: delete that branch on the remote or open the PR by hand/);
+  assert.match(r.stdout, /H-02: blocked - gh pr create failed: .*pr create refused \(feat\/add-a-constant-h-02 is already pushed: delete that branch on the remote or open the PR by hand/);
   assert.equal(existsSync(join(t.projects, "herald--H-02")), true);
-  assert.deepEqual(remoteBranches(t, bare), ["guild/H-02", "main"]);
+  assert.deepEqual(remoteBranches(t, bare), ["feat/add-a-constant-h-02", "main"]);
 });
 
 test("the Runner never merges: gh is never asked to, and no code in the Runner names a merge", async () => {

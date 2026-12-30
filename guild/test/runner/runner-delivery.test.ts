@@ -18,15 +18,15 @@ test("a reviewed Ticket's branch is pushed and one PR is opened with gh against 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /H-02: ready - https:\/\/github\.com\/stub-owner\/stub-repo\/pull\/7/);
-  assert.deepEqual(remoteBranches(t, bare), ["guild/H-02", "main"]);
-  assert.equal(t.fixture.git("-C", bare, "show", "guild/H-02:src/new.ts"), "export const n = 2;");
+  assert.deepEqual(remoteBranches(t, bare), ["feat/add-a-constant-h-02", "main"]);
+  assert.equal(t.fixture.git("-C", bare, "show", "feat/add-a-constant-h-02:src/new.ts"), "export const n = 2;");
   const creates = prCreates(log);
   assert.equal(creates.length, 1);
   const call = creates[0];
   assert.equal(flagValue(call, "--base"), "main");
-  assert.equal(flagValue(call, "--head"), "guild/H-02");
+  assert.equal(flagValue(call, "--head"), "feat/add-a-constant-h-02");
   assert.match(flagValue(call, "--repo") ?? "", /^[\w.-]+\/guild-origin-[\w-]+$/);
-  assert.equal(flagValue(call, "--title"), "Add a constant (#7)", "the PR title is the plain heading and the Issue number");
+  assert.equal(flagValue(call, "--title"), "Add a constant H-02 (#7)", "the PR title is the plain heading and the Issue number");
   assert.ok(flagValue(call, "--body-file"));
   const out = outcomes(t)[0];
   assert.equal(out.state, "ready");
@@ -107,7 +107,7 @@ test("the Summary opens with the Ticket's title and its What to fix lines in pla
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
   const summary = bodyOf(log).split("## Evidence")[0];
-  assert.match(summary, /^## Summary\n\n\*\*H-02: Add a constant\.\*\* The menu says Day Schedule where every other view says Evening Sprint\. Rename the label\. Change nothing else\.\n/, summary);
+  assert.match(summary, /^## Summary\n\n\*\*H-02: Add a constant H-02\.\*\* The menu says Day Schedule where every other view says Evening Sprint\. Rename the label\. Change nothing else\.\n/, summary);
   assert.doesNotMatch(summary, /fourth sentence/, "at most three sentences");
   assert.match(summary, /^> ```diff\n> --- a\/src\/menu\.tsx\n/m, "a diff-shaped block is marked diff");
 });

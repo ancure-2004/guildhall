@@ -46,7 +46,7 @@ backend/.venv/bin/tool || exit 1
 
   const r = await runBounded(t);
   assert.ok(r !== undefined, "guild run finished");
-  assert.match(r.stdout, /H-02: pushed guild\/H-02/, r.stdout);
+  assert.match(r.stdout, /H-02: pushed feat\/add-a-constant-h-02/, r.stdout);
   assert.doesNotMatch(r.stdout, /exit 12[67]|bad interpreter/);
 });
 
@@ -84,5 +84,5 @@ esac
 
   const r = await runBounded(t);
   assert.ok(r !== undefined, "guild run finished");
-  assert.match(r.stdout, /H-03: pushed guild\/H-03/, r.stdout);
+  assert.match(r.stdout, /H-03: pushed feat\/add-a-constant-h-03/, r.stdout);
 });

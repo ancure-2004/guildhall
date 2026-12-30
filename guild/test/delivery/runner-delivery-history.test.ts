@@ -52,7 +52,7 @@ test("a branch with a merge commit is refused: the history must be a line from t
   const { bare, log } = withDelivery(t);
   await queue(t);
   workerChanges(t, passingChange);
-  t.env.STUB_BOXED_CMD = `git checkout -q -b side HEAD~1 && echo x > side.txt && git add side.txt && ${COMMIT} -m side && git checkout -q guild/H-02 && git -c user.name=x -c user.email=x@example.invalid merge -q --no-ff -m merged side && git rm -q side.txt && ${COMMIT} -m unside`;
+  t.env.STUB_BOXED_CMD = `git checkout -q -b side HEAD~1 && echo x > side.txt && git add side.txt && ${COMMIT} -m side && git checkout -q feat/add-a-constant-h-02 && git -c user.name=x -c user.email=x@example.invalid merge -q --no-ff -m merged side && git rm -q side.txt && ${COMMIT} -m unside`;
   const r = await runner(t);
   assert.match(r.stdout, /H-02: blocked - .*(merge commit|not a straight line)/);
   assertNothingLeft(t, bare, log);

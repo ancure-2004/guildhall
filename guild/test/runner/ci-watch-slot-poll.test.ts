@@ -46,9 +46,9 @@ if [ "$1" = "pr" ] && [ "$2" = "view" ] && [[ "$*" == *"statusCheckRollup"* ]]; 
   n=$((n + 1))
   echo "$n" > "${countFile}"
   if [ "$n" -eq 1 ]; then
-    echo '{"headRefOid":"sha-fail-1","headRefName":"guild/H-01","statusCheckRollup":[{"name":"test","status":"IN_PROGRESS"}]}'
+    echo '{"headRefOid":"sha-fail-1","headRefName":"feat/add-a-constant-h-01","statusCheckRollup":[{"name":"test","status":"IN_PROGRESS"}]}'
   else
-    echo '{"headRefOid":"sha-fail-1","headRefName":"guild/H-01","statusCheckRollup":[{"name":"test","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://github.com/o/r/actions/runs/101/job/1"}]}'
+    echo '{"headRefOid":"sha-fail-1","headRefName":"feat/add-a-constant-h-01","statusCheckRollup":[{"name":"test","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://github.com/o/r/actions/runs/101/job/1"}]}'
   fi
   exit 0
 fi
@@ -106,7 +106,7 @@ test("pollCiWatch runs when a worker slot frees up and dispatches CI-fix before 
       true,
       "expected H-01 CI-fix to run before queue drained",
     );
-    assert.equal(t.fixture.git("-C", bare, "show", "guild/H-01:src/fix.ts"), "export const fixed = true;");
+    assert.equal(t.fixture.git("-C", bare, "show", "feat/add-a-constant-h-01:src/fix.ts"), "export const fixed = true;");
     assert.ok(h01ReadyIndices.length >= 2, "expected a second ready outcome for H-01 after CI-fix");
     assert.ok(
       h01ReadyIndices[1] < h03ReadyIndex,

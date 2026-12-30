@@ -24,18 +24,18 @@ async function readyParent(): Promise<{ t: Run; bare: string; log: string }> {
 
 test("a follow-up works on the parent's pushed branch and its push updates the same PR: no second PR, the parent stays Ready, the follow-up is Ready with the same link", async () => {
   const { t, bare, log } = await readyParent();
-  const parentTip = t.fixture.git("-C", bare, "rev-parse", "guild/H-02");
+  const parentTip = t.fixture.git("-C", bare, "rev-parse", "feat/add-a-constant-h-02");
   await queue(t, "H-03", "builder", { continues: "H-02" });
   workerChanges(t, { "src/more.ts": "export const m = 3;\n" }, "H-03");
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /H-03: copy .* \(base [0-9a-f]{8} from guild\/H-02 on origin/);
+  assert.match(r.stdout, /H-03: copy .* \(base [0-9a-f]{8} from feat\/add-a-constant-h-02 on origin/);
   assert.match(r.stdout, new RegExp(`H-03: ready - ${PR.replaceAll("/", "\\/")}`));
-  assert.deepEqual(remoteBranches(t, bare), ["guild/H-02", "main"], "no branch of its own");
-  assert.equal(t.fixture.git("-C", bare, "show", "guild/H-02:src/more.ts"), "export const m = 3;");
-  assert.equal(t.fixture.git("-C", bare, "show", "guild/H-02:src/new.ts"), "export const n = 2;", "the parent's work is still there");
-  t.fixture.git("-C", bare, "merge-base", "--is-ancestor", parentTip, "guild/H-02");
+  assert.deepEqual(remoteBranches(t, bare), ["feat/add-a-constant-h-02", "main"], "no branch of its own");
+  assert.equal(t.fixture.git("-C", bare, "show", "feat/add-a-constant-h-02:src/more.ts"), "export const m = 3;");
+  assert.equal(t.fixture.git("-C", bare, "show", "feat/add-a-constant-h-02:src/new.ts"), "export const n = 2;", "the parent's work is still there");
+  t.fixture.git("-C", bare, "merge-base", "--is-ancestor", parentTip, "feat/add-a-constant-h-02");
   assert.equal(prCreates(log).length, 1, "no second PR");
   const comments = ghCalls(log).filter((c) => c.argv[0] === "pr" && c.argv[1] === "comment");
   assert.equal(comments.length, 1);
@@ -56,11 +56,11 @@ test("a follow-up works on the parent's pushed branch and its push updates the s
 
 test("a follow-up's base is the parent's pushed tip: what the parent did is not in its diff, and a change outside its own work is not blamed on it", async () => {
   const { t, bare } = await readyParent();
-  const parentTip = t.fixture.git("-C", bare, "rev-parse", "guild/H-02");
+  const parentTip = t.fixture.git("-C", bare, "rev-parse", "feat/add-a-constant-h-02");
   await queue(t, "H-03", "builder", { continues: "H-02" });
   workerChanges(t, { "src/more.ts": "export const m = 3;\n" }, "H-03");
   await runner(t);
-  const files = t.fixture.git("-C", bare, "diff", "--name-only", `${parentTip}..guild/H-02`);
+  const files = t.fixture.git("-C", bare, "diff", "--name-only", `${parentTip}..feat/add-a-constant-h-02`);
   assert.equal(files, "src/more.ts");
 });
 
@@ -84,32 +84,32 @@ test("a follow-up of a Ticket that is not Ready or not in the Backlog is refused
 test("a follow-up is Blocked when the parent's branch moved on GitHub since it was delivered: nothing is cloned, pushed or commented", async () => {
   const { t, bare, log } = await readyParent();
   const work = join(tempDir("guild-moved-"), "w");
-  t.fixture.git("clone", "-q", "-b", "guild/H-02", bare, work);
+  t.fixture.git("clone", "-q", "-b", "feat/add-a-constant-h-02", bare, work);
   writeFileSync(join(work, "other.txt"), "someone else\n");
   t.fixture.git("-C", work, "add", "-A");
   t.fixture.git("-C", work, "commit", "-q", "-m", "pushed by hand");
-  t.fixture.git("-C", work, "push", "-q", "origin", "guild/H-02");
-  const moved = t.fixture.git("-C", bare, "rev-parse", "guild/H-02");
+  t.fixture.git("-C", work, "push", "-q", "origin", "feat/add-a-constant-h-02");
+  const moved = t.fixture.git("-C", bare, "rev-parse", "feat/add-a-constant-h-02");
   await queue(t, "H-03", "builder", { continues: "H-02" });
   workerChanges(t, { "src/more.ts": "export const m = 3;\n" }, "H-03");
 
   const r = await runner(t);
-  assert.match(r.stdout, /H-03: blocked - the parent's branch guild\/H-02 moved on GitHub since it was delivered; check it by hand/);
+  assert.match(r.stdout, /H-03: blocked - the parent's branch feat\/add-a-constant-h-02 moved on GitHub since it was delivered; check it by hand/);
   assert.equal(existsSync(join(t.projects, "herald--H-03")), false);
-  assert.equal(t.fixture.git("-C", bare, "rev-parse", "guild/H-02"), moved);
+  assert.equal(t.fixture.git("-C", bare, "rev-parse", "feat/add-a-constant-h-02"), moved);
   assert.equal(ghCalls(log).some((c) => c.argv[1] === "comment"), false);
 });
 
 /** Since guild run lands merged PRs when it starts, a parent whose PR was merged is Landed (done) before its follow-up runs, so the follow-up is refused there; delivery's own last-moment check of the PR is not reached by this test. */
 test("a follow-up is Blocked, with nothing pushed or commented, when the parent's PR is no longer open", async () => {
   const { t, bare, log } = await readyParent();
-  const tip = t.fixture.git("-C", bare, "rev-parse", "guild/H-02");
+  const tip = t.fixture.git("-C", bare, "rev-parse", "feat/add-a-constant-h-02");
   await queue(t, "H-03", "builder", { continues: "H-02" });
   workerChanges(t, { "src/more.ts": "export const m = 3;\n" }, "H-03");
   t.env.STUB_GH_PR_STATE = "merged";
 
   const r = await runner(t);
   assert.match(r.stdout, /H-03: blocked - continues: H-02 is not Ready \(it is done\), so there is no open PR to update/);
-  assert.equal(t.fixture.git("-C", bare, "rev-parse", "guild/H-02"), tip);
+  assert.equal(t.fixture.git("-C", bare, "rev-parse", "feat/add-a-constant-h-02"), tip);
   assert.equal(ghCalls(log).some((c) => c.argv[1] === "comment"), false);
 });

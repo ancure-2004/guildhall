@@ -9,13 +9,13 @@ import { passingChange, queue, runner, setup, workerChanges } from "../runner-se
 test("a branch that exists only on the remote Blocks the Ticket, and nothing is cloned, pushed or deleted", async () => {
   const t = setup();
   const { bare } = withDelivery(t);
-  t.fixture.git("push", "-q", "origin", "main:refs/heads/guild/H-02");
+  t.fixture.git("push", "-q", "origin", "main:refs/heads/feat/add-a-constant-h-02");
   await queue(t);
   workerChanges(t, passingChange);
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /H-02: blocked - branch guild\/H-02 already exists on origin/);
+  assert.match(r.stdout, /H-02: blocked - branch feat\/add-a-constant-h-02 already exists on origin/);
   assert.equal(existsSync(join(t.projects, "herald--H-02")), false);
-  assert.deepEqual(remoteBranches(t, bare), ["guild/H-02", "main"]);
+  assert.deepEqual(remoteBranches(t, bare), ["feat/add-a-constant-h-02", "main"]);
 });

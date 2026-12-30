@@ -81,6 +81,26 @@ function cardTemplate(name: string, tickets: TicketsMode): string {
   return `---\nname: ${name}\ntickets: ${tickets}\n---\n\n# ${name}\n`;
 }
 
+function principlesTemplate(name: string): string {
+  return `# ${name} Principles\n\nGuiding principles for ${name}.\n`;
+}
+
+function goalsTemplate(name: string): string {
+  return `# ${name} Goals\n\nCurrent goals for ${name}.\n`;
+}
+
+function preferencesTemplate(name: string): string {
+  return `# ${name} Preferences\n\nPublic preferences and conventions for ${name}.\n`;
+}
+
+function notesTemplate(name: string): string {
+  return `# ${name} Notes\n\nPrivate working notes for ${name}.\n`;
+}
+
+function memoryTemplate(name: string): string {
+  return `# ${name} Memory\n\nPrivate coordinator memory for ${name}.\n`;
+}
+
 function tryGitOrigin(repoPath: string): string | undefined {
   const result = gitSync(repoPath, trustedGitDir(repoPath), ["remote", "get-url", "origin"]);
   if (result.status !== 0) return undefined;
@@ -206,6 +226,28 @@ export async function initProject(name: string, options: ProjectInitOptions = {}
     writeScaffoldFile(join(target, "AGENTS.md"), agentsTemplate(name), force, lines, join(name, "AGENTS.md"));
   }
 
+  writeScaffoldFile(
+    join(target, ".guild", "PRINCIPLES.md"),
+    principlesTemplate(name),
+    force,
+    lines,
+    join(name, ".guild/PRINCIPLES.md"),
+  );
+  writeScaffoldFile(
+    join(target, ".guild", "GOALS.md"),
+    goalsTemplate(name),
+    force,
+    lines,
+    join(name, ".guild/GOALS.md"),
+  );
+  writeScaffoldFile(
+    join(target, ".guild", "preferences.md"),
+    preferencesTemplate(name),
+    force,
+    lines,
+    join(name, ".guild/preferences.md"),
+  );
+
   if (options.ci !== false) {
     const ciResult = ciProject(name, force);
     if ("refused" in ciResult) {
@@ -221,6 +263,27 @@ export async function initProject(name: string, options: ProjectInitOptions = {}
   const tickets: TicketsMode = options.tickets ?? (isGitHubOrigin(repo.inferredOrigin) ? "github" : "local");
   const cardPath = join(HOME_ROOT, "cards", `${name}.md`);
   writeScaffoldFile(cardPath, cardTemplate(name, tickets), force, lines, join("cards", `${name}.md`));
+
+  const privateProjectDir = join(HOME_ROOT, "state", "projects", name);
+  writeScaffoldFile(
+    join(privateProjectDir, "notes.md"),
+    notesTemplate(name),
+    force,
+    lines,
+    join("state", "projects", name, "notes.md"),
+  );
+  writeScaffoldFile(
+    join(privateProjectDir, "MEMORY.md"),
+    memoryTemplate(name),
+    force,
+    lines,
+    join("state", "projects", name, "MEMORY.md"),
+  );
+  const topicsDir = join(privateProjectDir, "topics");
+  if (!existsSync(topicsDir)) {
+    mkdirSync(topicsDir, { recursive: true });
+    lines.push(`created ${join("state", "projects", name, "topics")}`);
+  }
 
   if (options.check === false) {
     return { lines, passed: true };

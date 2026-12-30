@@ -6,7 +6,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { ADAPTER_NAMES, readConfig, type AdapterName } from "../config/config.ts";
+import { ADAPTER_NAMES, readConfig, readProjectWorkerMode, type AdapterName, type WorkerMode } from "../config/config.ts";
 import { HOME_ROOT } from "../config/home-root.ts";
 import { isKnownModel } from "../config/models.ts";
 import { isSafeRefPart } from "../project/ref-names.ts";
@@ -35,8 +35,10 @@ export type TicketHeader = {
   door: Door;
   /** Whether the Ticket changes what a person sees, so the Verifier's screenshots belong in its PR (default no). */
   visual: boolean;
+  /** Optional per-Ticket adapter override (`agy` | `claude-code` | `opencode`). */
+  adapter?: AdapterName;
   /** Where its Worker runs (Day 6 ticket C4.1, ADR 0010): `local` on this machine (the default) or `cloud` on a vendor's machine. */
-  where: "local" | "cloud";
+  where: WorkerMode;
   /** The Ready Ticket this one carries on (a follow-up: same branch, same PR); undefined for an ordinary Ticket (day-4 ticket 11). */
   continues?: string;
   /** Same-Project Ticket IDs that must land before this Ticket can start. */
@@ -61,6 +63,7 @@ const ALL_SCALAR_FIELDS = [
   "parent",
   "visual",
   "where",
+  "adapter",
   "continues",
 ] as const;
 
@@ -193,11 +196,18 @@ export function readTicket(file: string): TicketHeader | string {
     if (children !== undefined) return `children: not allowed on a ${kind} Ticket`;
   }
 
+  const rawAdapter = scalars.get("adapter");
+  if (rawAdapter !== undefined && !(ADAPTER_NAMES as readonly string[]).includes(rawAdapter)) {
+    return `adapter: must be ${ADAPTER_NAMES.join(", ")}, not ${rawAdapter}`;
+  }
+  const ticketAdapter = rawAdapter as AdapterName | undefined;
+
   const envAdapter = process.env.GUILD_ADAPTER;
   const cfg = readConfig();
-  const adapter: AdapterName = envAdapter && (ADAPTER_NAMES as readonly string[]).includes(envAdapter)
-    ? (envAdapter as AdapterName)
-    : (typeof cfg === "string" ? "agy" : cfg.adapter);
+  const adapter: AdapterName = ticketAdapter
+    ?? (envAdapter && (ADAPTER_NAMES as readonly string[]).includes(envAdapter)
+      ? (envAdapter as AdapterName)
+      : (typeof cfg === "string" ? "agy" : cfg.adapter));
   const isWorker = who === "worker" && kind !== "parent";
   if (isWorker) {
     const required = adapter === "agy" ? ["role", "playbook", "model", "red-on-base"] : ["role", "playbook", "red-on-base"];
@@ -228,7 +238,9 @@ export function readTicket(file: string): TicketHeader | string {
 
   const visual = scalars.get("visual") ?? "no";
   if (visual !== "yes" && visual !== "no") return `visual: must be yes or no, not ${visual}`;
-  const where = scalars.get("where") ?? "local";
+  const projectMode = readProjectWorkerMode(project);
+  if (typeof projectMode === "object" && "error" in projectMode) return projectMode.error;
+  const where = scalars.get("where") ?? projectMode ?? "local";
   if (where !== "local" && where !== "cloud") return `where: must be local or cloud, not ${where}`;
   const continues = scalars.get("continues");
   if (continues !== undefined && !isSafeRefPart(continues)) return `continues: not a Ticket id: ${continues}`;
@@ -257,6 +269,7 @@ export function readTicket(file: string): TicketHeader | string {
     redOnBase: redOnBase === "yes",
     door,
     visual: visual === "yes",
+    ...(ticketAdapter === undefined ? {} : { adapter: ticketAdapter }),
     where,
     ...(continues === undefined ? {} : { continues }),
     blockedBy: blockedBy ?? [],

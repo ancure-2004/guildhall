@@ -8,10 +8,15 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { HOME_ROOT } from "./home-root.ts";
 import { asObject, readJson } from "./json.ts";
+import { stateDir } from "./state.ts";
 
 export type AdapterName = "agy" | "claude-code" | "opencode";
 
 export const ADAPTER_NAMES: readonly AdapterName[] = ["agy", "claude-code", "opencode"];
+
+export type WorkerMode = "local" | "cloud";
+
+export const WORKER_MODES: readonly WorkerMode[] = ["local", "cloud"];
 
 const REVIEWER_MODEL_DEFAULTS: Record<AdapterName, { model?: string; fastModel?: string }> = {
   agy: { model: "gemini-4-hydrogen-medium", fastModel: "gemini-4-hydrogen-low" },
@@ -199,4 +204,21 @@ export function readConfig(): Config | string {
   if (typeof fastModel === "string") reviewer.fastModel = fastModel.trim();
 
   return { adapter, workers, attempts, turns: { warn, stop }, reviewer, cloud, watch, slack };
+}
+
+/** Read the default worker mode (`local` | `cloud`) for `project` from `state/projects/<project>.json`. */
+export function readProjectWorkerMode(project: string): WorkerMode | undefined | { error: string } {
+  const file = join(stateDir(), "projects", `${project}.json`);
+  if (!existsSync(file)) return undefined;
+  let raw: unknown;
+  try {
+    raw = readJson(file);
+  } catch {
+    return { error: `${file} is not valid JSON` };
+  }
+  const obj = asObject(raw);
+  if (!obj) return { error: `${file} must hold a JSON object` };
+  if (obj.mode === undefined) return undefined;
+  if (obj.mode === "local" || obj.mode === "cloud") return obj.mode;
+  return { error: `${file}: mode must be local or cloud, not ${JSON.stringify(obj.mode)}` };
 }

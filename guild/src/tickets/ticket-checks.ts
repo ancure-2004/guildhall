@@ -133,7 +133,7 @@ export function checkWorkerTicket(
         }
       }
 
-      if (trusted !== undefined && mainReady) {
+      if (trusted !== undefined && mainReady && header.kind !== "refactor") {
         const content = readAtRef(masterDir, trusted, touch, baseRef);
         if (content !== undefined) {
           const lines = countLines(content);

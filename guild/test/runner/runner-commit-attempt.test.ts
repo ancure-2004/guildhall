@@ -38,9 +38,9 @@ test("a hard-stopped Attempt runs the Gate immediately and deterministically com
   assert.equal(first.GUILD_TURN_STOP, "5");
   assert.equal(existsSync(join(t.env.STUB_ENV_DIR, "H-02.attempt-2.json")), false, "no extra Worker attempt");
 
-  const log = t.fixture.git("-C", bare, "log", "-1", "--pretty=%B", "refs/heads/guild/H-02");
+  const log = t.fixture.git("-C", bare, "log", "-1", "--pretty=%B", "refs/heads/feat/add-a-constant-h-02");
   assert.equal(log.trim(), "Commit changes from attempt 1");
-  const committed = t.fixture.git("-C", bare, "show", "refs/heads/guild/H-02:src/extra.ts");
+  const committed = t.fixture.git("-C", bare, "show", "refs/heads/feat/add-a-constant-h-02:src/extra.ts");
   assert.equal(committed, "export const extra = 1;");
 });
 

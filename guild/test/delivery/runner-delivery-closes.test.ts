@@ -29,5 +29,5 @@ test("a delivered Ticket without an Issue opens a PR that closes nothing", async
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
   assert.doesNotMatch(prCreates(log)[0]?.bodyFile ?? "", /Closes #/);
-  assert.equal(flagValue(prCreates(log)[0], "--title"), "Add a constant", "no Issue number in the PR title");
+  assert.equal(flagValue(prCreates(log)[0], "--title"), "Add a constant H-02", "no Issue number in the PR title");
 });

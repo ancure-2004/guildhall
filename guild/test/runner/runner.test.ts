@@ -19,7 +19,7 @@ test("a queued Ticket whose stub diff passes ends held with the note, its branch
   assert.match(r.stdout, /H-02: Verifier exit 0/);
   assert.match(r.stdout, /H-02: held - Reviewed; the Project has no origin remote, so no PR is opened/);
 
-  assert.equal(t.fixture.git("-C", join(t.projects, "herald--H-02"), "show", "guild/H-02:src/new.ts"), "export const n = 2;");
+  assert.equal(t.fixture.git("-C", join(t.projects, "herald--H-02"), "show", "feat/add-a-constant-h-02:src/new.ts"), "export const n = 2;");
 
   const board = await today(t.env, "herald");
   assert.match(board.section, /held +ticket +H-02 +H-02: Add a constant/);
@@ -205,13 +205,13 @@ test("a branch that already exists blocks the Ticket, and nothing is reused or d
   writeFileSync(cfg, '{"adapter":"agy"}\n');
   t.env.GUILD_CONFIG = cfg;
   await queue(t);
-  t.fixture.git("branch", "guild/H-02");
+  t.fixture.git("branch", "feat/add-a-constant-h-02");
 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /H-02: blocked - branch guild\/H-02 already exists/);
+  assert.match(r.stdout, /H-02: blocked - branch feat\/add-a-constant-h-02 already exists/);
   assert.equal(existsSync(join(t.projects, "herald--H-02")), false);
-  assert.equal(t.fixture.git("rev-parse", "--verify", "guild/H-02").length, 40);
+  assert.equal(t.fixture.git("rev-parse", "--verify", "feat/add-a-constant-h-02").length, 40);
 });
 
 test("a failing Project setup command blocks the Ticket with the setup reason", async () => {

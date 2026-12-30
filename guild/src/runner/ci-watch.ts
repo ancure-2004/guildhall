@@ -48,8 +48,9 @@ function runIdFromUrl(url: string | undefined): string | undefined {
 /**
  * Poll CI status for all open Ready PRs, sending at most one notification per commit SHA
  * for green or 0-check PRs, and returning actionable failures for the CI-fix runner.
+ * Tickets listed in `inFlight` are skipped so active CI-fix runs are not re-polled mid-flight.
  */
-export function pollCiWatch(maxCiFixes: number): CiFailure[] {
+export function pollCiWatch(maxCiFixes: number, inFlight?: ReadonlySet<string>): CiFailure[] {
   const prs = openReadyPrs();
   if (prs.length === 0) return [];
 
@@ -58,6 +59,7 @@ export function pollCiWatch(maxCiFixes: number): CiFailure[] {
   const failures: CiFailure[] = [];
 
   for (const { ticket, pr } of prs) {
+    if (inFlight?.has(ticket)) continue;
     const res = ghPrChecks(pr, GH_TIMEOUT_MS);
     if (res.status !== 0 || !res.stdout) continue;
 

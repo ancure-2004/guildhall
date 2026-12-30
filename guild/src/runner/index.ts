@@ -118,9 +118,16 @@ async function runClaimed(live: RunnerLive, options: { adapter: string; adapterN
       writeRunnerLive(live);
       for (const line of (await landedPass(listItems())).lines) console.log(line);
       const cfg = readConfig();
-      const ciFailures = pollCiWatch(typeof cfg === "string" ? 2 : cfg.watch.maxCiFixes);
+      const maxCiFixes = typeof cfg === "string" ? 2 : cfg.watch.maxCiFixes;
+      const ciFailures = pollCiWatch(maxCiFixes);
       if (queuedTickets().length > 0 || ciFailures.length > 0) {
-        await runPool({ adapter: options.adapter, adapterName: options.adapterName, reviewerAdapter: options.reviewerAdapter, reviewerAdapterName: options.reviewerAdapterName, cloudAdapter: cloudAdapter(), cloudMinutes: options.cloudMinutes, attempts: options.attempts, reviewerModel: options.reviewerModel, reviewerFastModel: options.reviewerFastModel, live, tally, alarm }, { local: options.workers, cloud: options.cloudWorkers }, only, ciFailures);
+        await runPool(
+          { adapter: options.adapter, adapterName: options.adapterName, reviewerAdapter: options.reviewerAdapter, reviewerAdapterName: options.reviewerAdapterName, cloudAdapter: cloudAdapter(), cloudMinutes: options.cloudMinutes, attempts: options.attempts, reviewerModel: options.reviewerModel, reviewerFastModel: options.reviewerFastModel, live, tally, alarm },
+          { local: options.workers, cloud: options.cloudWorkers },
+          only,
+          ciFailures,
+          (inFlight) => pollCiWatch(maxCiFixes, inFlight),
+        );
         const halt = newTicketsHalt(alarm);
         if (halt !== undefined) {
           console.log(`guild run: ${halt}`);

@@ -44,6 +44,16 @@ function gitPathOf(path: string): string | undefined {
   return cleaned;
 }
 
+/** Whether a Python test function target (e.g. `test_name` or `Class::test_name[param]`) already exists at `baseRef`. */
+function functionExistsAtRef(masterDir: string, trusted: string, file: string, target: string, baseRef: string): boolean {
+  const content = readAtRef(masterDir, trusted, file, baseRef);
+  if (content === undefined) return false;
+  const leaf = target.split("::").pop()?.replace(/\[.*$/, "") ?? "";
+  if (leaf === "") return true;
+  const escaped = leaf.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^\\s*(?:async\\s+)?def\\s+${escaped}\\s*\\(`, "m").test(content);
+}
+
 /** Whether `origin/main` resolves to a commit in `masterDir`. */
 function hasOriginMain(masterDir: string, trusted: string): boolean {
   return gitSync(masterDir, trusted, ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]).status === 0;
@@ -178,9 +188,17 @@ export function checkWorkerTicket(
 
     if (header.redOnBase) {
       for (const cmd of header.seamTests) {
-        const matches = [...cmd.matchAll(/([^\s'"]+?\.(?:test\.ts)|(?:[^\s'"]*\/)?test_[^\s'"]+?\.py)/g)].map((m) => m[1]);
-        for (const testFile of matches) {
-          if (existsAtRef(masterDir, trusted, testFile, baseRef)) {
+        const matches = [...cmd.matchAll(/([^\s'"]+?\.(?:test\.ts)|(?:[^\s'"]*\/)?test_[^\s'"]+?\.py(?:::[^\s'"]+)?)/g)].map((m) => m[1]);
+        for (const raw of matches) {
+          const sep = raw.indexOf("::");
+          const testFile = sep === -1 ? raw : raw.slice(0, sep);
+          const testTarget = sep === -1 ? undefined : raw.slice(sep + 2);
+          if (!existsAtRef(masterDir, trusted, testFile, baseRef)) continue;
+          if (testTarget !== undefined) {
+            if (functionExistsAtRef(masterDir, trusted, testFile, testTarget, baseRef)) {
+              refusals.push(`${raw}: Seam test function already exists at ${baseRef}`);
+            }
+          } else {
             refusals.push(`${testFile}: Seam test file already exists at ${baseRef}`);
           }
         }

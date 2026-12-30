@@ -7,7 +7,7 @@ import { runGuild, tempDir, test } from "../harness.ts";
 function setup(fakeAgyScript?: string): { state: string; env: Record<string, string> } {
   const state = tempDir("guild-state-");
   const backlog = join(tempDir("guild-backlog-"), "backlog.md");
-  const env: Record<string, string> = { GUILD_STATE: state, GUILD_BACKLOG: backlog };
+  const env: Record<string, string> = { GUILD_STATE: state, GUILD_BACKLOG: backlog, GUILD_ADAPTER: "agy" };
   if (fakeAgyScript !== undefined) {
     const binDir = tempDir("guild-fake-agy-");
     const binPath = join(binDir, "agy");

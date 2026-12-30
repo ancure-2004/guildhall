@@ -9,6 +9,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { listItems, prOf } from "./backlog.ts";
+import { resolveBranchName } from "../delivery/git.ts";
 import { gitSync, trustedGitDir } from "../sandbox/git-safe.ts";
 import { asObject, readJson } from "../config/json.ts";
 import { isSafeRefPart } from "../project/ref-names.ts";
@@ -41,7 +42,8 @@ export function pushedOf(ticket: string): { branch: string; tip: string } | { er
   try {
     if (!existsSync(file)) return none;
     const { branch, tip } = asObject(readJson(file)) ?? {};
-    return typeof branch === "string" && isSafeRefPart(branch) && typeof tip === "string" && /^[0-9a-f]{40}$/.test(tip) ? { branch, tip } : none;
+    const safeBranch = typeof branch === "string" && branch.split("/").every((part) => isSafeRefPart(part));
+    return safeBranch && typeof tip === "string" && /^[0-9a-f]{40}$/.test(tip) ? { branch, tip } : none;
   } catch {
     return none;
   }
@@ -50,18 +52,19 @@ export function pushedOf(ticket: string): { branch: string; tip: string } | { er
 /** The scratch ref the parent's pushed tip is held under in the Master's copy while the follow-up's copy is made. */
 const scratch = (ticket: string): string => `refs/guild-follow-up/${ticket}`;
 
-/** Fetch `guild/<branch>` from the Master's copy's `origin` and return its tip, which must be `expected`, the tip delivery pushed; the reason it is not, instead. The login is the Home's (`gh auth git-credential`), nothing from any copy. */
+/** Fetch `<branch>` (or legacy `guild/<branch>`) from the Master's copy's `origin` and return its tip, which must be `expected`, the tip delivery pushed; the reason it is not, instead. The login is the Home's (`gh auth git-credential`), nothing from any copy. */
 export async function parentTip(master: string, branch: string, expected: string, ticket: string): Promise<{ tip: string } | { error: string }> {
+  const branchRef = resolveBranchName(branch);
   const trusted = trustedGitDir(master);
   const url = gitSync(master, trusted, ["config", "--get", "remote.origin.url"]).stdout.trim();
   if (url === "") return { error: "the Project has no origin remote, so the Ready Ticket's pushed branch cannot be fetched" };
-  const fetched = await gitIn(master, trusted, ["-c", "credential.helper=!gh auth git-credential", "-c", "fetch.fsckObjects=true", "-c", "transfer.fsckObjects=true", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--", url, `+refs/heads/guild/${branch}:${scratch(ticket)}`], { timeoutMs: FETCH_TIMEOUT_MS });
-  if (fetched.status !== 0 || fetched.error !== undefined) return { error: `could not fetch guild/${branch} from origin: ${reasonTail(fetched.output || howItEnded(fetched))}` };
+  const fetched = await gitIn(master, trusted, ["-c", "credential.helper=!gh auth git-credential", "-c", "fetch.fsckObjects=true", "-c", "transfer.fsckObjects=true", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--", url, `+refs/heads/${branchRef}:${scratch(ticket)}`], { timeoutMs: FETCH_TIMEOUT_MS });
+  if (fetched.status !== 0 || fetched.error !== undefined) return { error: `could not fetch ${branchRef} from origin: ${reasonTail(fetched.output || howItEnded(fetched))}` };
   const tip = gitSync(master, trusted, ["rev-parse", "--verify", "--quiet", `${scratch(ticket)}^{commit}`]).stdout.trim();
-  if (tip === "") return { error: `guild/${branch} on origin has no commit` };
+  if (tip === "") return { error: `${branchRef} on origin has no commit` };
   if (tip !== expected) {
     dropParentTip(master, ticket);
-    return { error: `the parent's branch guild/${branch} moved on GitHub since it was delivered; check it by hand` };
+    return { error: `the parent's branch ${branchRef} moved on GitHub since it was delivered; check it by hand` };
   }
   return { tip };
 }

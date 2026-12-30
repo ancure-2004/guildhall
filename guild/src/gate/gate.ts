@@ -196,15 +196,14 @@ export function buildCloudGateReport(input: {
   const exitCode = normalizeCloudGateExit(input.exitCode);
   const status = exitCode === 0 ? "pass" : exitCode === 1 ? "fail" : "infra";
   let failures: CloudGateFailure[] = [];
+  const lastLine = input.output.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop();
   if (exitCode === 1) {
     failures = parseVerifyFailures(input.output);
     if (failures.length === 0) {
-      const lastLine = input.output.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop() ?? "verify failed";
-      failures.push({ check: "verify", reason: lastLine });
+      failures.push({ check: "verify", reason: lastLine ?? "verify failed" });
     }
   } else if (exitCode === 2) {
-    const lastLine = input.output.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop() ?? `infra error (exit ${input.exitCode})`;
-    failures.push({ check: "infra", reason: lastLine });
+    failures.push({ check: "infra", reason: lastLine ?? `infra error (exit ${input.exitCode})` });
   }
   return {
     schemaVersion: 1,

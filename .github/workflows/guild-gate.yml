@@ -1,0 +1,70 @@
+name: Guild Gate
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cloud-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+      - name: Run ./setup and ./verify
+        id: verify
+        run: |
+          START_MS="$(date +%s%3N)"
+          set +e
+          ./setup > verify.log 2>&1
+          SETUP_EXIT=$?
+          if [ "$SETUP_EXIT" -ne 0 ]; then
+            VERIFY_EXIT=2
+          else
+            VERIFY_BASE="${{ github.event.pull_request.base.sha || '' }}" ./verify >> verify.log 2>&1
+            VERIFY_EXIT=$?
+          fi
+          set -e
+          END_MS="$(date +%s%3N)"
+          DURATION_MS="$((END_MS - START_MS))"
+          echo "exit_code=${VERIFY_EXIT}" >> "$GITHUB_OUTPUT"
+          echo "duration_ms=${DURATION_MS}" >> "$GITHUB_OUTPUT"
+          cat verify.log
+      - name: Emit gate-report.json
+        if: always()
+        run: |
+          SCREENSHOTS=""
+          if [ -d evidence ] || [ -d test-results ]; then
+            SCREENSHOTS="$(find evidence test-results -name '*.png' 2>/dev/null | sort | paste -sd, - || true)"
+          fi
+          node guild/src/gate/gate.ts --emit-report gate-report.json \
+            --exit-code "${{ steps.verify.outputs.exit_code || '2' }}" \
+            --log verify.log \
+            --duration-ms "${{ steps.verify.outputs.duration_ms || '0' }}" \
+            --commit "${{ github.sha }}" \
+            --screenshots "$SCREENSHOTS"
+      - name: Upload gate-report.json and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guild-gate-report
+          path: |
+            gate-report.json
+            evidence/**/*.png
+            test-results/**/*.png
+          if-no-files-found: warn
+      - name: Exit with Cloud Gate status
+        if: always()
+        run: exit "${{ steps.verify.outputs.exit_code || '2' }}"

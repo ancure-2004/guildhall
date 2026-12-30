@@ -49,8 +49,9 @@ test("a pushed branch that fails the Gate: each later Attempt's Cloud Worker get
   assert.match(lines[1][1], /attempt-2\/gate-report\.md$/);
   assert.match(lines[2][1], /attempt-3\/gate-report\.md$/);
   assert.equal(new Set(lines.map((l) => l[2])).size, 3, "each Attempt pushed a new commit on the same branch");
+  assert.doesNotMatch(r.stdout, /Worker exited [1-9]/, r.stdout);
   const perAttempt = outcomes(t)[0].perAttempt as Array<{ checkedCommit?: string }>;
-  assert.deepEqual(perAttempt.map((a) => a.checkedCommit), lines.map((l) => l[2]));
+  assert.deepEqual(perAttempt.map((a) => a.checkedCommit), lines.map((l) => l[2]), r.stdout);
 });
 
 test("a branch moved after the Cloud Worker finished is Blocked with both commits, before the Gate", async () => {

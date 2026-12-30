@@ -64,12 +64,12 @@ function readCiWatchState(t: Run): Record<string, { fixCount: number; lastHandle
 test("CI-fix run skips red-on-base when the seam test already passes on the PR branch", async () => {
   const t = setup();
   const { bare, log } = withDelivery(t);
-  await queue(t, "H-01", "builder", { redOnBase: true, seamTests: ["node test/seam.test.mjs"] });
+  await queue(t, "H-01", "builder", { redOnBase: true, seamTests: ["sh tests/seam.test.sh"] });
   workerChanges(
     t,
     {
-      "src/feature.mjs": "export const ok = true;\n",
-      "test/seam.test.mjs": 'import assert from "node:assert/strict";\nimport { ok } from "../src/feature.mjs";\nassert.equal(ok, true);\n',
+      "src/feature.ts": "export const ok = true;\n",
+      "tests/seam.test.sh": "#!/bin/sh\ntest -f src/feature.ts\n",
     },
     "H-01",
   );
@@ -107,12 +107,12 @@ test("CI-fix run skips red-on-base when the seam test already passes on the PR b
 
 test("Normal non-CI-fix run still enforces red-on-base", async () => {
   const t = setup();
-  await queue(t, "H-02", "builder", { redOnBase: true, seamTests: ["node test/always-pass.test.mjs"] });
+  await queue(t, "H-02", "builder", { redOnBase: true, seamTests: ["sh tests/always-pass.test.sh"] });
   workerChanges(
     t,
     {
       "src/b.ts": "export const b = 2;\n",
-      "test/always-pass.test.mjs": "process.exit(0);\n",
+      "tests/always-pass.test.sh": "#!/bin/sh\nexit 0\n",
     },
     "H-02",
   );

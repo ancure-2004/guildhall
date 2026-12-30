@@ -66,7 +66,7 @@ export function clearModelCache(): void {
   cachedModels = undefined;
 }
 
-/** Whether `model` is a known `agy` model slug. */
+/** Whether `model` is a known `agy` model slug, checking built-in `KNOWN_MODELS` before spawning `agy models`. */
 export function isKnownModel(model: string): boolean {
-  return loadKnownModels().has(model);
+  return KNOWN_MODEL_SET.has(model) || loadKnownModels().has(model);
 }

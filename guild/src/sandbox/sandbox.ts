@@ -12,7 +12,7 @@
  * (boxEnv). The network stays on. The binary is $GUILD_BWRAP, else `bwrap` on PATH. This module writes nothing itself.
  */
 import { accessSync, constants, existsSync, realpathSync, statSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { HOME_ROOT } from "../config/home-root.ts";
 import { sandboxExecBinary, seatbeltCommand } from "./sandbox-seatbelt.ts";
 
@@ -147,9 +147,18 @@ export function sessionMaskOptions(): string[] {
   return args;
 }
 
-/** The PATH folders under the real home, which a throwaway home gives back read-only so the tools installed there still run. */
+/** The PATH folders under the real home (plus sibling `lib` dirs for `bin` folders so symlinked global npm CLIs resolve), which a throwaway home gives back read-only so the tools installed there still run. */
 function pathUnderHome(realHome: string): string[] {
-  return (process.env.PATH ?? "").split(delimiter).filter((dir) => dir.startsWith(`${realHome}/`) && existsSync(dir));
+  const result = new Set<string>();
+  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+    if (!dir.startsWith(`${realHome}/`) || !existsSync(dir)) continue;
+    result.add(dir);
+    if (dir.endsWith("/bin")) {
+      const siblingLib = join(dirname(dir), "lib");
+      if (siblingLib.startsWith(`${realHome}/`) && existsSync(siblingLib)) result.add(siblingLib);
+    }
+  }
+  return [...result];
 }
 
 /** How a box differs from the default: `home` is a throwaway HOME on disk, fresh for each step, which also makes the real $HOME an empty tmpfs (Gate steps and setup), and `cache` a shared writable cache folder named to npm and pip by environment, never HOME, and `npmCache` npm's own folder when it is kept apart (one per Project: npm checks each package against the lock file's checksum, pip does not), bound read-only when `npmCacheReadOnly` (a step that runs Worker-written code: npm then also prefers the cache, `prefer_offline`, and keeps its logs in the step's HOME); `emptyHome` makes the real $HOME an empty tmpfs and leaves HOME as it is (a lint run with nowhere to keep a cache). */

@@ -15,9 +15,10 @@ import {
   type SpawnSyncOptionsWithStringEncoding,
   type SpawnSyncReturns,
 } from "node:child_process";
-import { existsSync, lstatSync } from "node:fs";
-import { join } from "node:path";
+import { accessSync, constants, existsSync, lstatSync } from "node:fs";
+import { delimiter, dirname, join } from "node:path";
 import { errorMessage } from "../config/errors.ts";
+import { HOME_ROOT, PACKAGE_ROOT } from "../config/home-root.ts";
 import { gitUntrustedCopy, trustedGitDir } from "../sandbox/git-safe.ts";
 import { interrupted, stopGroup, trackGroup, untrackGroup } from "../sandbox/process-group.ts";
 import { boxBinary, boxMissingMessage, boxedCommand, projectBinds } from "../sandbox/sandbox.ts";
@@ -187,12 +188,48 @@ export function spawnInherit(file: string, args: string[], env: NodeJS.ProcessEn
   });
 }
 
+/** Whether `dir` contains an executable file named `name`. */
+function hasExecutable(dir: string, name: string): boolean {
+  if (!dir) return false;
+  try {
+    accessSync(join(dir, name), constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ensure the directory containing `tasks-axi` is present on `env.PATH` when available
+ * on `hostPath` or in `fallbackDirs` (defaulting to `GUILD_TASKS_AXI`, `HOME_ROOT`, and `PACKAGE_ROOT` `.bin`).
+ */
+export function ensureTasksAxiOnPath(
+  env: NodeJS.ProcessEnv,
+  hostPath: string | undefined = process.env.PATH,
+  fallbackDirs?: readonly string[],
+): NodeJS.ProcessEnv {
+  const currentDirs = (env.PATH ?? "").split(delimiter).filter(Boolean);
+  if (currentDirs.some((dir) => hasExecutable(dir, "tasks-axi"))) return env;
+  const candidates = [
+    ...(hostPath ?? "").split(delimiter),
+    ...(fallbackDirs ?? [
+      process.env.GUILD_TASKS_AXI ? dirname(process.env.GUILD_TASKS_AXI) : "",
+      join(HOME_ROOT, "node_modules", ".bin"),
+      join(PACKAGE_ROOT, "node_modules", ".bin"),
+    ]),
+  ];
+  const foundDir = candidates.find((dir) => hasExecutable(dir, "tasks-axi"));
+  if (!foundDir || currentDirs.includes(foundDir)) return env;
+  return { ...env, PATH: [...currentDirs, foundDir].join(delimiter) };
+}
+
 /**
  * The Runner's own environment without its GUILD_* and VERIFY_* keys (STUB_* test
- * hooks pass through). A Worker or Verifier adds only what its step gives it.
+ * hooks pass through), with `tasks-axi`'s directory added to PATH when found.
+ * A Worker or Verifier adds only what its step gives it.
  */
 export function inheritedEnv(): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(GUILD|VERIFY)_/.test(key)));
+  return ensureTasksAxiOnPath(Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(GUILD|VERIFY)_/.test(key))));
 }
 
 /** A timeout's span as the Gate reports it: "30 min" for whole minutes, else milliseconds. */

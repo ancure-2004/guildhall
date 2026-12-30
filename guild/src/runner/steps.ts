@@ -225,7 +225,8 @@ export function ensureTasksAxiOnPath(
 
 /**
  * The Runner's own environment without its GUILD_* and VERIFY_* keys (STUB_* test
- * hooks pass through). A Worker or Verifier adds only what its step gives it.
+ * hooks pass through), with `tasks-axi`'s directory added to PATH when found.
+ * A Worker or Verifier adds only what its step gives it.
  */
 export function inheritedEnv(): NodeJS.ProcessEnv {
   return ensureTasksAxiOnPath(Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(GUILD|VERIFY)_/.test(key))));

@@ -1,10 +1,19 @@
 /**
- * Zero-token GitHub CI watcher for open Ready PRs during `guild run --watch` (watch-and-ci-fix.5).
+ * Zero-token GitHub CI watcher for open Ready PRs during `guild run --watch` (watch-and-ci-fix.5)
+ * and Cloud Gate `gate-report.json` polling, PR comment posting, and `--resume` retry routing (Step 4.2, Spec 0011).
  */
-import { ghFailedRunLog, ghPrChecks } from "../delivery/gh.ts";
+import { existsSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import type { AdapterName } from "../config/config.ts";
+import { ghDownloadGateReport, ghFailedRunLog, ghPrChecks, ghPrComment } from "../delivery/gh.ts";
+import { readCloudGateReport, type CloudGateFailure, type CloudGateReport } from "../gate/gate.ts";
+import type { Door } from "../review/review-output.ts";
 import { asObject } from "../config/json.ts";
 import { notify } from "../config/notify.ts";
 import { readOutcomes } from "../board/outcomes-read.ts";
+import { startAlarm } from "./alarm.ts";
+import { newReview, reviewAfterCloudGate } from "./review.ts";
 import { readCiWatch, writeCiWatch, type CiWatchEntry } from "./state.ts";
 
 export type CiFailure = {
@@ -123,4 +132,231 @@ export function pollCiWatch(maxCiFixes: number, inFlight?: ReadonlySet<string>):
 
   if (dirty) writeCiWatch(state);
   return failures;
+}
+
+/** Maximum automatic Worker retries routed from Cloud Gate failures or Reviewer must-fix comments. */
+export const MAX_CLOUD_GATE_RETRIES = 2;
+
+export type CloudGatePrInput = {
+  ticket: string;
+  pr: string;
+  ticketFile: string;
+  projectDir: string;
+  copy: string;
+  base: string;
+  adapter: string;
+  adapterName: AdapterName;
+  model?: string;
+  fastModel?: string;
+  door?: Door;
+  conversationId?: string;
+  maxRetries?: number;
+  repo?: string;
+};
+
+export type CloudGateAction =
+  | { kind: "pending"; ticket: string; pr: string }
+  | { kind: "skipped"; ticket: string; pr: string; reason: string }
+  | { kind: "infra-error"; ticket: string; pr: string; headRefOid: string; report: CloudGateReport; retriesUsed: number }
+  | {
+      kind: "resume-worker";
+      ticket: string;
+      pr: string;
+      headRefOid: string;
+      reason: "gate-failed" | "must-fix";
+      retriesUsed: number;
+      maxRetries: number;
+      conversationId?: string;
+      prompt: string;
+      commentPosted?: boolean;
+    }
+  | { kind: "approved"; ticket: string; pr: string; headRefOid: string; evidencePack: string; commentPosted: boolean }
+  | { kind: "blocked"; ticket: string; pr: string; headRefOid: string; reason: string; retriesUsed: number };
+
+function pickCloudGateRunId(checks: CheckRun[]): string | undefined {
+  const preferred = checks.find((c) => c.name && /cloud-gate|guild gate/i.test(c.name));
+  const preferredId = runIdFromUrl(preferred?.detailsUrl);
+  if (preferredId) return preferredId;
+  for (const c of checks) {
+    const id = runIdFromUrl(c.detailsUrl);
+    if (id) return id;
+  }
+  return undefined;
+}
+
+function formatFailurePrompt(failures: CloudGateFailure[]): string {
+  const lines = failures.map((f) => {
+    const loc = f.file ? ` (${f.file}${f.line !== undefined ? `:${f.line}` : ""})` : "";
+    return `- [${f.check}]${loc}: ${f.reason}`;
+  });
+  return ["Cloud Gate mechanical checks failed. Fix these issues and push:", "", ...lines].join("\n");
+}
+
+function formatMustFixPrompt(findings: string[]): string {
+  return ["The local Independent Reviewer requested changes. Fix each item and push:", "", ...findings.map((f) => `- ${f}`)].join("\n");
+}
+
+/**
+ * Poll one open dispatched PR for `gate-report.json`, route exit 1 (code fail) and Reviewer must-fix
+ * to `--resume` (max 2 auto-fix retries), never burn retries on exit 2 infra errors, and post the
+ * unified Evidence Pack or must-fix comment via `gh` on exit 0.
+ */
+export async function handleCloudGatePr(input: CloudGatePrInput): Promise<CloudGateAction> {
+  const maxRetries = input.maxRetries ?? MAX_CLOUD_GATE_RETRIES;
+  const res = ghPrChecks(input.pr, GH_TIMEOUT_MS);
+  if (res.status !== 0 || !res.stdout) return { kind: "skipped", ticket: input.ticket, pr: input.pr, reason: "gh pr view failed" };
+
+  let parsed: Record<string, unknown> | undefined;
+  try {
+    parsed = asObject(JSON.parse(res.stdout) as unknown);
+  } catch {
+    return { kind: "skipped", ticket: input.ticket, pr: input.pr, reason: "invalid gh pr view json" };
+  }
+  const headRefOid = typeof parsed?.headRefOid === "string" ? parsed.headRefOid : undefined;
+  const rawChecks = Array.isArray(parsed?.statusCheckRollup) ? (parsed.statusCheckRollup as CheckRun[]) : undefined;
+  if (!headRefOid || !rawChecks) return { kind: "skipped", ticket: input.ticket, pr: input.pr, reason: "missing statusCheckRollup or headRefOid" };
+  if (rawChecks.some((c) => c.status !== "COMPLETED")) return { kind: "pending", ticket: input.ticket, pr: input.pr };
+
+  const state = readCiWatch();
+  const entry: CiWatchEntry = state[input.pr] ?? { fixCount: 0 };
+  if (!state[input.pr]) state[input.pr] = entry;
+  if (entry.notifiedGreenSha === headRefOid || entry.lastHandledFailSha === headRefOid) {
+    return { kind: "skipped", ticket: input.ticket, pr: input.pr, reason: "commit already handled" };
+  }
+
+  const runId = pickCloudGateRunId(rawChecks);
+  if (!runId) return { kind: "skipped", ticket: input.ticket, pr: input.pr, reason: "no GitHub Actions run ID found" };
+
+  const destDir = join(tmpdir(), `guild-gate-${input.ticket}-${runId}`);
+  mkdirSync(destDir, { recursive: true });
+  const dl = ghDownloadGateReport(runId, destDir, GH_TIMEOUT_MS, input.repo);
+  const reportPath = join(destDir, "gate-report.json");
+  if (dl.status !== 0 || !existsSync(reportPath)) {
+    return { kind: "skipped", ticket: input.ticket, pr: input.pr, reason: "guild-gate-report artifact unavailable" };
+  }
+  const report = readCloudGateReport(reportPath);
+
+  if (report.exitCode === 2) {
+    notify(`Guildhall: ${input.ticket} Cloud Gate infra error`, `Infra error on ${input.pr} (0 retries burned)`);
+    return { kind: "infra-error", ticket: input.ticket, pr: input.pr, headRefOid, report, retriesUsed: entry.fixCount };
+  }
+
+  if (report.exitCode === 1) {
+    entry.lastHandledFailSha = headRefOid;
+    if (entry.fixCount >= maxRetries) {
+      writeCiWatch(state);
+      notify(`Guildhall: ${input.ticket} Blocked`, `Cloud Gate failed on ${input.pr} (max retries ${maxRetries} reached)`);
+      return { kind: "blocked", ticket: input.ticket, pr: input.pr, headRefOid, reason: `Cloud Gate failed after ${maxRetries} retries`, retriesUsed: entry.fixCount };
+    }
+    entry.fixCount += 1;
+    writeCiWatch(state);
+    return {
+      kind: "resume-worker",
+      ticket: input.ticket,
+      pr: input.pr,
+      headRefOid,
+      reason: "gate-failed",
+      retriesUsed: entry.fixCount,
+      maxRetries,
+      ...(input.conversationId ? { conversationId: input.conversationId } : {}),
+      prompt: formatFailurePrompt(report.failures),
+    };
+  }
+
+  const reviewState = newReview(input.ticket, input.model ?? "gemini-4-hydrogen-medium", input.fastModel ?? "gemini-4-hydrogen-low", input.door ?? "two-way");
+  const outcome = await reviewAfterCloudGate(report, reviewState, {
+    adapter: input.adapter,
+    adapterName: input.adapterName,
+    ticket: input.ticket,
+    ticketFile: input.ticketFile,
+    projectDir: input.projectDir,
+    copy: input.copy,
+    base: input.base,
+    attempt: entry.fixCount + 1,
+    builderLog: undefined,
+    alarm: startAlarm(input.adapterName),
+    say: (line) => console.error(line),
+  });
+
+  if (outcome.kind === "approved") {
+    const posted = ghPrComment(input.pr, outcome.evidencePack, GH_TIMEOUT_MS);
+    entry.notifiedGreenSha = headRefOid;
+    writeCiWatch(state);
+    notify(`Guildhall: ${input.ticket} Ready`, `Cloud Gate passed and Reviewer approved (${input.pr})`);
+    return { kind: "approved", ticket: input.ticket, pr: input.pr, headRefOid, evidencePack: outcome.evidencePack, commentPosted: posted.status === 0 };
+  }
+
+  if (outcome.kind === "must-fix") {
+    const posted = ghPrComment(input.pr, outcome.comment, GH_TIMEOUT_MS);
+    entry.lastHandledFailSha = headRefOid;
+    if (entry.fixCount >= maxRetries) {
+      writeCiWatch(state);
+      notify(`Guildhall: ${input.ticket} Blocked`, `Reviewer requested must-fix on ${input.pr} (max retries ${maxRetries} reached)`);
+      return { kind: "blocked", ticket: input.ticket, pr: input.pr, headRefOid, reason: `Reviewer must-fix after ${maxRetries} retries`, retriesUsed: entry.fixCount };
+    }
+    entry.fixCount += 1;
+    writeCiWatch(state);
+    return {
+      kind: "resume-worker",
+      ticket: input.ticket,
+      pr: input.pr,
+      headRefOid,
+      reason: "must-fix",
+      retriesUsed: entry.fixCount,
+      maxRetries,
+      ...(input.conversationId ? { conversationId: input.conversationId } : {}),
+      prompt: formatMustFixPrompt(outcome.findings),
+      commentPosted: posted.status === 0,
+    };
+  }
+
+  entry.lastHandledFailSha = headRefOid;
+  writeCiWatch(state);
+  return { kind: "blocked", ticket: input.ticket, pr: input.pr, headRefOid, reason: outcome.kind === "blocked" ? outcome.reason : `unexpected outcome: ${outcome.kind}`, retriesUsed: entry.fixCount };
+}
+
+function flagValue(args: string[], flag: string): string | undefined {
+  const idx = args.indexOf(flag);
+  if (idx === -1) return undefined;
+  const val = args[idx + 1];
+  if (val === undefined || val.startsWith("--")) return undefined;
+  return val;
+}
+
+async function runPollCloudGateCli(args: string[]): Promise<number> {
+  const ticket = flagValue(args, "--ticket");
+  const pr = flagValue(args, "--pr");
+  const ticketFile = flagValue(args, "--ticket-file");
+  const projectDir = flagValue(args, "--project-dir");
+  const copy = flagValue(args, "--copy");
+  const base = flagValue(args, "--base");
+  const adapter = flagValue(args, "--adapter");
+  if (!ticket || !pr || !ticketFile || !projectDir || !copy || !base || !adapter) {
+    console.error("ci-watch.ts: --poll-cloud-gate requires --ticket, --pr, --ticket-file, --project-dir, --copy, --base, --adapter");
+    return 1;
+  }
+  const adapterName = (flagValue(args, "--adapter-name") ?? "agy") as AdapterName;
+  const rawMax = Number(flagValue(args, "--max-retries") ?? String(MAX_CLOUD_GATE_RETRIES));
+  const action = await handleCloudGatePr({
+    ticket,
+    pr,
+    ticketFile,
+    projectDir,
+    copy,
+    base,
+    adapter,
+    adapterName,
+    model: flagValue(args, "--model"),
+    fastModel: flagValue(args, "--fast-model"),
+    door: flagValue(args, "--door") === "one-way" ? "one-way" : "two-way",
+    conversationId: flagValue(args, "--conversation-id"),
+    maxRetries: Number.isFinite(rawMax) && rawMax >= 0 ? rawMax : MAX_CLOUD_GATE_RETRIES,
+    repo: flagValue(args, "--repo"),
+  });
+  console.log(JSON.stringify(action));
+  return 0;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename) && process.argv.includes("--poll-cloud-gate")) {
+  process.exitCode = await runPollCloudGateCli(process.argv.slice(2));
 }

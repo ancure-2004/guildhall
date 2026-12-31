@@ -1,5 +1,5 @@
 /**
- * GitHub CLI (`gh`) calls for landed-PR checks (guild/gh-door, ADR 0009).
+ * GitHub CLI (`gh`) calls for landed-PR checks, PR comments, and Cloud Gate artifact downloads (guild/gh-door, ADR 0009).
  */
 import type { SpawnSyncReturns } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -69,5 +69,30 @@ export function ghFailedRunLog(runId: string, timeoutMs: number): string | undef
     trimmed = trimmed.slice(-MAX_LOG_BYTES);
   }
   return trimmed;
+}
+
+/** Post a comment body onto a GitHub PR via `gh pr comment --body-file -` non-interactively. */
+export function ghPrComment(url: string, body: string, timeoutMs: number): SpawnSyncReturns<string> {
+  return runSync("gh", ["pr", "comment", url, "--body-file", "-"], {
+    cwd: tmpdir(),
+    encoding: "utf8",
+    input: body,
+    timeout: timeoutMs,
+    killSignal: "SIGKILL",
+    env: { ...process.env, GH_PROMPT_DISABLED: "1" },
+  });
+}
+
+/** Download the `guild-gate-report` artifact for a GitHub Actions run ID into `destDir`. */
+export function ghDownloadGateReport(runId: string, destDir: string, timeoutMs: number, repo?: string): SpawnSyncReturns<string> {
+  const args = ["run", "download", runId, "--name", "guild-gate-report", "--dir", destDir];
+  if (repo) args.push("--repo", repo);
+  return runSync("gh", args, {
+    cwd: tmpdir(),
+    encoding: "utf8",
+    timeout: timeoutMs,
+    killSignal: "SIGKILL",
+    env: { ...process.env, GH_PROMPT_DISABLED: "1" },
+  });
 }
 

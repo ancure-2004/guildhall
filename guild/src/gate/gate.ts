@@ -11,8 +11,8 @@
  * Nothing the Worker says is passed in here, so a Worker's own claim of
  * verification can never become a recorded pass.
  */
-import { appendFileSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { stateDir } from "../config/state.ts";
 import { gitSync } from "../sandbox/git-safe.ts";
 import { reviewerChanges } from "../review/review-baseline.ts";
@@ -121,4 +121,147 @@ export function requestGate(req: GateRequest): GateVerdict {
   const record = { at: new Date().toISOString(), ...req, ...verdict };
   appendFileSync(join(dir, "gate-requests.jsonl"), JSON.stringify(record) + "\n");
   return verdict;
+}
+
+export type CloudGateExit = 0 | 1 | 2;
+
+export type CloudGateFailure = {
+  check: string;
+  file?: string;
+  line?: number;
+  reason: string;
+};
+
+export type CloudGateReport = {
+  schemaVersion: 1;
+  exitCode: CloudGateExit;
+  status: "pass" | "fail" | "infra";
+  verifyCmd: string;
+  durationMs: number;
+  commit?: string;
+  screenshots: string[];
+  failures: CloudGateFailure[];
+};
+
+const TSC_ERROR_RE = /^(.+?)\((\d+),\d+\):\s*error\s+(TS\d+:\s*.+)$/;
+const ESLINT_FILE_RE = /^(\/|\.{0,2}\/|[\w.-]+\/)[^\s:]+\.[cm]?[jt]sx?$/;
+const ESLINT_RULE_RE = /^\s+(\d+):\d+\s+error\s+(.+)$/;
+
+/** Normalize any raw exit code into the Cloud Gate contract: 0 pass, 1 code fail, 2 infra. */
+export function normalizeCloudGateExit(raw: number): CloudGateExit {
+  if (raw === 0) return 0;
+  if (raw === 1) return 1;
+  return 2;
+}
+
+/** Extract structured TypeScript, ESLint, and verify step failures from a combined verify log. */
+export function parseVerifyFailures(output: string): CloudGateFailure[] {
+  const failures: CloudGateFailure[] = [];
+  let currentEslintFile: string | undefined;
+  for (const rawLine of output.split(/\r?\n/)) {
+    const line = rawLine.trimEnd();
+    const tsc = line.match(TSC_ERROR_RE);
+    if (tsc) {
+      failures.push({ check: "typecheck", file: tsc[1], line: Number(tsc[2]), reason: tsc[3].trim() });
+      continue;
+    }
+    const eslint = line.match(ESLINT_RULE_RE);
+    if (eslint && currentEslintFile) {
+      failures.push({ check: "lint", file: currentEslintFile, line: Number(eslint[1]), reason: eslint[2].trim() });
+      continue;
+    }
+    if (ESLINT_FILE_RE.test(line.trim())) {
+      currentEslintFile = line.trim();
+      continue;
+    }
+    if (/^verify:\s+.+\s+FAILED\b/.test(line)) {
+      const check = line.replace(/^verify:\s+/, "").replace(/\s+FAILED.*$/, "").trim();
+      if (!failures.some((f) => f.check === check)) {
+        failures.push({ check, reason: line.trim() });
+      }
+    }
+  }
+  return failures;
+}
+
+/** Build a structured CloudGateReport from a raw verify exit code and combined log output. */
+export function buildCloudGateReport(input: {
+  exitCode: number;
+  output: string;
+  durationMs: number;
+  verifyCmd?: string;
+  commit?: string;
+  screenshots?: string[];
+}): CloudGateReport {
+  const exitCode = normalizeCloudGateExit(input.exitCode);
+  const status = exitCode === 0 ? "pass" : exitCode === 1 ? "fail" : "infra";
+  let failures: CloudGateFailure[] = [];
+  const lastLine = input.output.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop();
+  if (exitCode === 1) {
+    failures = parseVerifyFailures(input.output);
+    if (failures.length === 0) {
+      failures.push({ check: "verify", reason: lastLine ?? "verify failed" });
+    }
+  } else if (exitCode === 2) {
+    failures.push({ check: "infra", reason: lastLine ?? `infra error (exit ${input.exitCode})` });
+  }
+  return {
+    schemaVersion: 1,
+    exitCode,
+    status,
+    verifyCmd: input.verifyCmd ?? "./verify",
+    durationMs: input.durationMs,
+    ...(input.commit ? { commit: input.commit } : {}),
+    screenshots: input.screenshots ?? [],
+    failures,
+  };
+}
+
+/** Write a CloudGateReport JSON file, creating parent directories as needed. */
+export function writeCloudGateReport(filePath: string, report: CloudGateReport): void {
+  mkdirSync(dirname(filePath), { recursive: true });
+  writeFileSync(filePath, JSON.stringify(report, null, 2) + "\n", "utf8");
+}
+
+/** Read and parse a CloudGateReport JSON file. */
+export function readCloudGateReport(filePath: string): CloudGateReport {
+  return JSON.parse(readFileSync(filePath, "utf8")) as CloudGateReport;
+}
+
+function flagValue(args: string[], flag: string): string | undefined {
+  const idx = args.indexOf(flag);
+  if (idx === -1) return undefined;
+  const val = args[idx + 1];
+  if (val === undefined || val.startsWith("--")) return undefined;
+  return val;
+}
+
+function runEmitReportCli(args: string[]): number {
+  const outPath = flagValue(args, "--emit-report");
+  if (!outPath) {
+    console.error("gate.ts: --emit-report <path> is required");
+    return 1;
+  }
+  const rawExit = Number(flagValue(args, "--exit-code") ?? "2");
+  const logPath = flagValue(args, "--log");
+  const durationMs = Number(flagValue(args, "--duration-ms") ?? "0");
+  const verifyCmd = flagValue(args, "--verify-cmd");
+  const commit = flagValue(args, "--commit");
+  const screenshotsRaw = flagValue(args, "--screenshots") ?? "";
+  const screenshots = screenshotsRaw.split(",").map((s) => s.trim()).filter(Boolean);
+  const output = logPath ? readFileSync(logPath, "utf8") : "";
+  const report = buildCloudGateReport({
+    exitCode: Number.isFinite(rawExit) ? rawExit : 2,
+    output,
+    durationMs: Number.isFinite(durationMs) ? durationMs : 0,
+    ...(verifyCmd ? { verifyCmd } : {}),
+    ...(commit ? { commit } : {}),
+    screenshots,
+  });
+  writeCloudGateReport(outPath, report);
+  return 0;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename) && process.argv.includes("--emit-report")) {
+  process.exitCode = runEmitReportCli(process.argv.slice(2));
 }

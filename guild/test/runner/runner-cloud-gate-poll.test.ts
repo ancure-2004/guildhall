@@ -121,6 +121,7 @@ function makeFixture(opts: {
     PATH: `${binDir}:${process.env.PATH ?? ""}`,
     GUILD_STATE: state,
     GUILD_HOME: root,
+    GUILD_NOTIFY: "/bin/true",
     STUB_ENV_DIR: envDir,
   };
   if (opts.reviewText !== undefined) {

@@ -2,20 +2,25 @@
  * The Reviewer step (day-4 ticket 09; roles/reviewer/reviewer.md): after the Gate passes an Attempt, one Reviewer Worker runs in the Ticket's copy,
  * read-only inside the Box (adapters/agy/worker.ts binds the copy read-only; the Rail denies the Role every write), on config.reviewer.model
  * for Round 1 of a one-way door and config.reviewer.fastModel otherwise.
+ * Also supports Cloud Gate-first local review (`reviewAfterCloudGate` and `--cloud-review`, Step 3.2, Spec 0011): skips the Reviewer
+ * entirely when `gate-report.json` is exit 1 (code fail) or exit 2 (infra), and builds the unified Evidence Pack on APPROVE or the
+ * sanitized `must-fix` comment on reject.
  * It does not take the Verifier queue. It is given the Ticket, the base standards, the Project's coding standards, the diff from the base
  * (review-diff.ts, built from the Gate's trusted changed-files list) and the Builder's PR summary, in a folder under
  * `state/runs/<ticket>/review-<round>/` with its worker.log. Its fixed output is read by review-output.ts.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { configFile, type AdapterName } from "../config/config.ts";
 import { HOME_ROOT } from "../config/home-root.ts";
+import { cloudEvidencePackBody, formatMustFixComment } from "../delivery/body.ts";
+import { readCloudGateReport, type CloudGateFailure, type CloudGateReport } from "../gate/gate.ts";
 import { copyChanges } from "../tickets/copy-changes.ts";
 import { baselineText } from "../review/review-baseline.ts";
 import { reviewDiff } from "../review/review-diff.ts";
 import { parsePrSummary, parseReview, REVIEW_TEMPLATE, stricterDoor, type Door, type MergeDanger } from "../review/review-output.ts";
 import { stateDir } from "../config/state.ts";
-import type { Alarm } from "./alarm.ts";
+import { startAlarm, type Alarm } from "./alarm.ts";
 import { makeRunDir, writeRunFile } from "./state.ts";
 import { inheritedEnv } from "./steps.ts";
 import { loginDir, runBoxedWorker, writeHooks } from "./worker.ts";
@@ -173,4 +178,101 @@ export async function reviewAttempt(state: ReviewState, input: ReviewInput): Pro
   if (review.mustFix.length === 0) return { kind: "passed" };
   if (state.round >= 2) return { kind: "blocked", reason: `the Reviewer still asks for changes after its second review: ${review.mustFix.join("; ")}`, end: "must-fix" };
   return { kind: "must-fix", findings: review.mustFix };
+}
+
+/** Decision of the Cloud Gate + local Independent Reviewer step (Step 3.2, Spec 0011). */
+export type CloudReviewOutcome =
+  | { kind: "approved"; report: CloudGateReport; verdict: Extract<Verdict, { kind: "passed" }>; records: Records; evidencePack: string }
+  | { kind: "must-fix"; report: CloudGateReport; findings: string[]; comment: string; records: Records }
+  | { kind: "gate-failed"; report: CloudGateReport; failures: CloudGateFailure[] }
+  | { kind: "gate-infra"; report: CloudGateReport; failures: CloudGateFailure[] }
+  | { kind: "blocked"; report: CloudGateReport; reason: string; end: string };
+
+/**
+ * Run the local Independent Reviewer ONLY when a Cloud Gate report passed (exit 0).
+ * Exit 1 (code fail) and exit 2 (infra) return immediately without invoking the Reviewer (0 tokens spent).
+ */
+export async function reviewAfterCloudGate(
+  report: CloudGateReport,
+  state: ReviewState,
+  input: ReviewInput,
+  runReview?: (state: ReviewState, input: ReviewInput) => Promise<Verdict>,
+): Promise<CloudReviewOutcome> {
+  if (report.exitCode === 1) return { kind: "gate-failed", report, failures: report.failures };
+  if (report.exitCode !== 0) return { kind: "gate-infra", report, failures: report.failures };
+  const verdict = await (runReview ?? reviewAttempt)(state, input);
+  if (verdict.kind === "passed") {
+    const latest = state.records.rounds.at(-1);
+    const evidencePack = cloudEvidencePackBody({
+      ticket: input.ticket,
+      report,
+      reviewerModel: state.records.model,
+      door: state.records.door,
+      mergeDanger: latest?.mergeDanger,
+      suggestions: latest?.suggestions ?? [],
+      strip: [input.copy, input.projectDir],
+    });
+    return { kind: "approved", report, verdict, records: state.records, evidencePack };
+  }
+  if (verdict.kind === "must-fix") {
+    const comment = formatMustFixComment(verdict.findings, {
+      ticket: input.ticket,
+      round: state.round,
+      strip: [input.copy, input.projectDir],
+    });
+    return { kind: "must-fix", report, findings: verdict.findings, comment, records: state.records };
+  }
+  return { kind: "blocked", report, reason: verdict.reason, end: verdict.end };
+}
+
+function flagValue(args: string[], flag: string): string | undefined {
+  const idx = args.indexOf(flag);
+  if (idx === -1) return undefined;
+  const val = args[idx + 1];
+  if (val === undefined || val.startsWith("--")) return undefined;
+  return val;
+}
+
+async function runCloudReviewCli(args: string[]): Promise<number> {
+  const gateReportPath = flagValue(args, "--gate-report");
+  const ticket = flagValue(args, "--ticket");
+  const ticketFile = flagValue(args, "--ticket-file");
+  const projectDir = flagValue(args, "--project-dir");
+  const copy = flagValue(args, "--copy");
+  const base = flagValue(args, "--base");
+  const adapter = flagValue(args, "--adapter");
+  const adapterNameRaw = flagValue(args, "--adapter-name") ?? "agy";
+  if (!gateReportPath || !ticket || !ticketFile || !projectDir || !copy || !base || !adapter) {
+    console.error("review.ts: --cloud-review requires --gate-report, --ticket, --ticket-file, --project-dir, --copy, --base, --adapter");
+    return 1;
+  }
+  const adapterName = adapterNameRaw as AdapterName;
+  const model = flagValue(args, "--model") ?? "gemini-4-hydrogen-medium";
+  const fastModel = flagValue(args, "--fast-model") ?? "gemini-4-hydrogen-low";
+  const door: Door = flagValue(args, "--door") === "one-way" ? "one-way" : "two-way";
+  const rawAttempt = Number(flagValue(args, "--attempt") ?? "1");
+  const attempt = Number.isFinite(rawAttempt) && rawAttempt >= 1 ? rawAttempt : 1;
+  const builderLog = flagValue(args, "--builder-log");
+  const report = readCloudGateReport(gateReportPath);
+  const state = newReview(ticket, model, fastModel, door);
+  const alarm = startAlarm(adapterName);
+  const outcome = await reviewAfterCloudGate(report, state, {
+    adapter,
+    adapterName,
+    ticket,
+    ticketFile,
+    projectDir,
+    copy,
+    base,
+    attempt,
+    builderLog,
+    alarm,
+    say: (line) => console.error(line),
+  });
+  console.log(JSON.stringify(outcome));
+  return 0;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename) && process.argv.includes("--cloud-review")) {
+  process.exitCode = await runCloudReviewCli(process.argv.slice(2));
 }

@@ -1,11 +1,13 @@
 /**
  * The PR body and title (day-4 ticket 10), filled into a fixed template whose sections come in this order: Summary, Evidence,
- * Merge Danger, Acceptance criteria, Reviewer suggestions, Local Evidence. Text a Worker wrote (the Builder's PR summary, the
- * Reviewer's findings) enters only through `slot`: absolute paths stripped, every line quoted and every character that could make
- * a heading, a link, an image, an HTML tag, a code fence or a mention escaped.
+ * Merge Danger, Acceptance criteria, Reviewer suggestions, Local Evidence. Also builds the unified Cloud Gate + local Independent
+ * Reviewer Evidence Pack and the `must-fix` comment body (Step 3.2, Spec 0011). Text a Worker wrote (the Builder's PR summary, the
+ * Reviewer's findings) enters only through `slot` or `inline`: absolute paths stripped, every line quoted and every character that
+ * could make a heading, a link, an image, an HTML tag, a code fence or a mention escaped.
  */
 import { readFileSync } from "node:fs";
 import { HOME_ROOT } from "../config/home-root.ts";
+import type { CloudGateReport } from "../gate/gate.ts";
 import { plainTitle } from "../tickets/issue-body.ts";
 import type { Door, MergeDanger } from "../review/review-output.ts";
 import type { Pairs } from "./evidence.ts";
@@ -126,6 +128,7 @@ export type BodyInput = {
   mergeDanger: MergeDanger | undefined;
   suggestions: string[];
   strip: string[];
+  cloudGate?: CloudGateReport;
 };
 
 /** The Evidence table: one row per journey, its before screenshot ("new" when the base made none) beside its after one. */
@@ -151,7 +154,11 @@ function evidenceLines(i: BodyInput): string[] {
       ? ["- **Screenshots:** none."]
       : ["- **Screenshots:**", ...i.screenshots.map((s) => `  - [${s.name.replace(/[[\]\\]/g, "_")}](${s.url})`), ...(i.moreScreenshots > 0 ? [`  - and ${i.moreScreenshots} more in the local Evidence`] : [])];
   const verifier = i.verifierExit === 0 ? "passed (exit 0)" : `exit ${i.verifierExit ?? "unknown"}`;
-  return [...red, ...shots, `- **Verifier:** ${verifier}.`];
+  const cloud =
+    i.cloudGate === undefined
+      ? []
+      : [`- **Cloud Gate:** ${i.cloudGate.status.toUpperCase()} (exit ${i.cloudGate.exitCode}, \`${inline(i.cloudGate.verifyCmd, i.strip)}\`, ${i.cloudGate.durationMs}ms).`];
+  return [...red, ...shots, ...cloud, `- **Verifier:** ${verifier}.`];
 }
 
 /** The Merge Danger section's lines. */
@@ -196,6 +203,85 @@ export function prBody(i: BodyInput): string {
     "## Local Evidence",
     "",
     `evidence/${i.ticket}/attempt-${i.attempt} in the Home (not published).`,
+    "",
+  ].join("\n");
+}
+
+/** Inputs for the unified PR Evidence Pack posted after Cloud Gate pass and Reviewer approval (Step 3.2, Spec 0011). */
+export type CloudEvidencePackInput = {
+  ticket: string;
+  report: CloudGateReport;
+  reviewerModel: string;
+  door: Door;
+  mergeDanger: MergeDanger | undefined;
+  suggestions: string[];
+  screenshotUrls?: Array<{ name: string; url: string }>;
+  strip?: string[];
+};
+
+/** Unified PR Evidence Pack combining a passing Cloud Gate report and local Independent Reviewer approval. */
+export function cloudEvidencePackBody(input: CloudEvidencePackInput): string {
+  if (input.report.exitCode !== 0) {
+    throw new Error(`Cannot build an approved Evidence Pack for a non-passing Cloud Gate report (exit ${input.report.exitCode}).`);
+  }
+  const strip = input.strip ?? [];
+  const commitSuffix = input.report.commit ? `, commit \`${inline(input.report.commit, strip)}\`` : "";
+  const shots =
+    input.screenshotUrls !== undefined && input.screenshotUrls.length > 0
+      ? ["- **Screenshots:**", ...input.screenshotUrls.map((s) => `  - [${inline(s.name, strip).replace(/[[\]\\]/g, "_")}](${s.url})`)]
+      : input.report.screenshots.length > 0
+      ? ["- **Screenshots:**", ...input.report.screenshots.map((s) => `  - \`${inline(s, strip)}\``)]
+      : ["- **Screenshots:** none."];
+  const suggestions = input.suggestions.length === 0 ? ["None."] : input.suggestions.map((s) => `- ${inline(s, strip)}`);
+  const danger = dangerLines({
+    ticket: input.ticket,
+    ticketFile: "",
+    heading: "",
+    attempt: 0,
+    prSummary: "",
+    redOnBase: false,
+    seamTests: [],
+    verifierExit: undefined,
+    screenshots: [],
+    moreScreenshots: 0,
+    screenshotsOn: false,
+    door: input.door,
+    mergeDanger: input.mergeDanger,
+    suggestions: input.suggestions,
+    strip,
+  });
+  return [
+    "## Guildhall Evidence Pack",
+    "",
+    `- **Ticket:** \`${inline(input.ticket, strip)}\``,
+    `- **Cloud Gate:** PASSED (exit 0, \`${inline(input.report.verifyCmd, strip)}\`, ${input.report.durationMs}ms${commitSuffix})`,
+    `- **Independent Reviewer:** APPROVED (\`${inline(input.reviewerModel, strip)}\`)`,
+    ...shots,
+    "",
+    "## Merge Danger",
+    "",
+    ...danger,
+    "",
+    "## Reviewer suggestions",
+    "",
+    ...suggestions,
+    "",
+  ].join("\n");
+}
+
+/** PR comment body for Reviewer must-fix findings when rejecting after a passing Cloud Gate report. */
+export function formatMustFixComment(findings: string[], opts?: { ticket?: string; round?: number; strip?: string[] }): string {
+  const strip = opts?.strip ?? [];
+  const headingParts = ["Reviewer Must-Fix"];
+  if (opts?.ticket) headingParts.push(`(${inline(opts.ticket, strip)}${opts.round !== undefined ? `, round ${opts.round}` : ""})`);
+  else if (opts?.round !== undefined) headingParts.push(`(round ${opts.round})`);
+  const lines = findings.map((f) => `- ${inline(f, strip)}`);
+  return [
+    `## ${headingParts.join(" ")}`,
+    "",
+    "The local Independent Reviewer requested these changes after Cloud Gate mechanical checks passed:",
+    "",
+    ...lines,
     "",
   ].join("\n");
 }

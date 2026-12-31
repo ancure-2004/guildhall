@@ -277,10 +277,50 @@ export function closeLog(fd: number, tail = ""): void {
   closeSync(fd);
 }
 
-/** Append one finished Ticket to the outcome log. */
+/** Lifecycle event kinds emitted to `state/events.jsonl` for Coordinator and Chief of Staff consumers (Step 4.3, Spec 0011). */
+export type LifecycleEventKind = "Ready" | "Blocked" | "Done";
+
+/** Structured NDJSON lifecycle event written to `state/events.jsonl`. */
+export type LifecycleEvent = {
+  schemaVersion: 1;
+  at: string;
+  event: LifecycleEventKind;
+  ticket: string;
+  project: string;
+  pr?: string;
+  reason?: string;
+};
+
+/** Append one structured NDJSON lifecycle event to `state/events.jsonl`. */
+export function appendLifecycleEvent(event: LifecycleEvent): void {
+  mkdirSync(stateDir(), { recursive: true });
+  appendFileSync(join(stateDir(), "events.jsonl"), JSON.stringify(event) + "\n");
+}
+
+/** Read all valid NDJSON lifecycle events from `state/events.jsonl`. */
+export function readLifecycleEvents(): LifecycleEvent[] {
+  const text = readText(join(stateDir(), "events.jsonl"));
+  if (text === undefined) return [];
+  const out: LifecycleEvent[] = [];
+  for (const line of text.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      out.push(JSON.parse(trimmed) as LifecycleEvent);
+    } catch {
+      continue;
+    }
+  }
+  return out;
+}
+
+/** Append one finished Ticket to the outcome log, and emit `Done` when a PR lands. */
 export function appendOutcome(outcome: Outcome | LandedOutcome): void {
   mkdirSync(stateDir(), { recursive: true });
   appendFileSync(join(stateDir(), "outcomes.jsonl"), JSON.stringify(outcome) + "\n");
+  if (outcome.state === "landed") {
+    appendLifecycleEvent({ schemaVersion: 1, at: outcome.at, event: "Done", ticket: outcome.ticket, project: outcome.project, pr: outcome.pr, reason: "PR merged" });
+  }
 }
 
 /** Take the Verifier queue's lock: true when this call created lock file (its whole content at once, see claimFile). */

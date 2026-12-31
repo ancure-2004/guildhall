@@ -51,6 +51,7 @@ const FILE_OWNERS = {
   "guild/src/commands/sync.ts": "Home starter asset sync (roles/, playbooks/, skills/, standards/) from PACKAGE_ROOT into HOME_ROOT",
   "guild/src/bridge/slack-state.ts": "state/slack-bridge.json, persisted Slack bridge notification and digest state",
   "guild/src/commands/coord.ts": "state/projects/<project>/coord-session.json, notes.md and MEMORY.md checkpoints for guild coord",
+  "guild/src/commands/dispatch.ts": "state/tickets/<project>/dispatch-*.md standalone fast-dispatch Ticket files",
 };
 const FS_WRITES = [
   "writeFile", "writeFileSync", "appendFile", "appendFileSync", "rename", "renameSync", "rm", "rmSync",

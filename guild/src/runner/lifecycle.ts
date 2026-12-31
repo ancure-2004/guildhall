@@ -1,7 +1,7 @@
 /**
  * Ticket start/end lifecycle and crash recovery: the start marker (`state/runs/<ticket>/started.json`, counting outcome lines rather
- * than clock times), `recordEnd` (writing the Backlog hold, then the outcome line through runner/state.ts), and `endedHold` for
- * restoring a lost Backlog hold when a Runner crashed right after recording an outcome.
+ * than clock times), `recordEnd` (writing the Backlog hold, the outcome line, and structured NDJSON lifecycle events `Ready`/`Blocked`
+ * through runner/state.ts), and `endedHold` for restoring a lost Backlog hold when a Runner crashed right after recording an outcome.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,7 +13,7 @@ import { readOutcomes } from "../board/outcomes-read.ts";
 import { stateDir } from "../config/state.ts";
 import { holdTicket } from "../tickets/tickets.ts";
 import type { ReviewLog } from "./review.ts";
-import { appendOutcome, writeRunFile, type AttemptRecord } from "./state.ts";
+import { appendLifecycleEvent, appendOutcome, writeRunFile, type AttemptRecord, type LifecycleEvent, type LifecycleEventKind } from "./state.ts";
 
 /** The text a failed hold write adds to an outcome line's reason (`recordEnd`). */
 const HOLD_FAILURE = "; recording the end failed:";
@@ -63,10 +63,18 @@ export function endedHold(id: string, lines: Array<Record<string, unknown>>, cou
   return endHold({ state, reason: cut < 0 ? last.reason : last.reason.slice(0, cut), ...(typeof last.pr === "string" ? { pr: last.pr } : {}) });
 }
 
+/** Append one structured NDJSON lifecycle event, logging and ignoring errors so event emission never stops the Runner. */
+export function emitLifecycleEvent(input: Omit<LifecycleEvent, "schemaVersion" | "at"> & { at?: string }): void {
+  try {
+    appendLifecycleEvent({ schemaVersion: 1, at: input.at ?? new Date().toISOString(), ...input });
+  } catch (err) {
+    console.error(`${input.ticket}: could not write lifecycle event: ${errorMessage(err)}`);
+  }
+}
+
 /**
- * Record how a Ticket ended: its Backlog hold, then its outcome line. A failed hold is
- * written into the outcome line's reason, and a failed outcome write is reported; neither
- * stops the queue.
+ * Record how a Ticket ended: its Backlog hold, its outcome line, and (for Ready/Blocked) its NDJSON lifecycle event.
+ * A failed hold is written into the outcome line's reason, and a failed outcome or event write is reported; none stops the queue.
  */
 export function recordEnd(item: Item, finish: Finish, seen: Seen): void {
   let failure = "";
@@ -76,9 +84,10 @@ export function recordEnd(item: Item, finish: Finish, seen: Seen): void {
   } catch (err) {
     failure = `${HOLD_FAILURE} ${errorMessage(err)}`;
   }
+  const at = new Date().toISOString();
   try {
     appendOutcome({
-      at: new Date().toISOString(),
+      at,
       ticket: item.id,
       project: item.project,
       role: seen.role,
@@ -96,5 +105,16 @@ export function recordEnd(item: Item, finish: Finish, seen: Seen): void {
     });
   } catch (err) {
     console.error(`${item.id}: could not write the outcome line: ${errorMessage(err)}`);
+  }
+  const event: LifecycleEventKind | undefined = finish.state === "ready" ? "Ready" : finish.state === "blocked" ? "Blocked" : undefined;
+  if (event !== undefined) {
+    emitLifecycleEvent({
+      at,
+      event,
+      ticket: item.id,
+      project: item.project,
+      ...(finish.pr === undefined ? {} : { pr: finish.pr }),
+      reason: finish.reason + failure,
+    });
   }
 }

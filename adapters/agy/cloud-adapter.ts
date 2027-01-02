@@ -53,6 +53,7 @@ function saveSession(stateDir: string, id: string, state: SessionState): void {
   writeSessionRecord(stateDir, id, state);
 }
 
+/** Default `--print-timeout` for headless Worker turns (`adapters/agy/FACTS.md` [HR]). */
 export const DEFAULT_CLOUD_TIMEOUT = "20m";
 
 function buildAgyArgs(opts: {

@@ -371,4 +371,35 @@ test("universal normal GitHub CI (no guild-gate-report) handles green, infra tim
   assert.equal(failAction.kind, "resume-worker");
   assert.equal(failAction.reason, "gate-failed");
   assert.match(failAction.prompt ?? "", /AssertionError: expected 1 to equal 2/);
+
+  const fGreen = makeFixture({
+    report: { exitCode: 0 },
+    reviewText: [
+      "MUST-FIX",
+      "- none",
+      "SUGGESTIONS",
+      "- none",
+      "MERGE DANGER",
+      "door: two-way",
+      "blast radius: low",
+      "could break: none",
+      "safe because: tests pass",
+      "CHECK IDEAS",
+      "- none",
+    ].join("\n"),
+  });
+  const greenBin = makeNormalCiGh(
+    fGreen.root,
+    {
+      headRefOid: "sha-green-normal",
+      headRefName: "feat/demo",
+      statusCheckRollup: [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: "https://github.com/ancure-2004/demo/actions/runs/503" }],
+    },
+    fGreen.commentLog,
+  );
+  fGreen.env.PATH = `${greenBin}:${process.env.PATH ?? ""}`;
+  const greenAction = runPoll(fGreen, "conv-3");
+  assert.equal(greenAction.kind, "approved");
+  assert.equal(greenAction.commentPosted, true);
+  assert.match(readFileSync(fGreen.commentLog, "utf8"), /## Guildhall Evidence Pack/);
 });

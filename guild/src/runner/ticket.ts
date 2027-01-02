@@ -1,10 +1,12 @@
 /**
  * One Ticket's run (day-3 tickets 03, 04, 07; day-4 ticket 10): its Issue rewritten when the Ticket file changed since (delivery/issue.ts),
  * the Ticket's copy (a clone of the Master's copy, branch from origin/main or main; ticket 16), the Project's setup (gate/setup.ts runSetup),
- * then Attempts (up to config.attempts): a fresh Worker on the same copy (runner/worker.ts), then the Gate (gate/run.ts) and, once it
- * passes, the Reviewer (runner/review.ts). A Ticket that passes both is delivered (delivery/index.ts: pushed, a PR opened, the copy deleted: Ready),
- * or held when its Project has no origin; a failed Attempt starts the next with the Gate report, a must-fix review starts one with the list;
- * any other end is Blocked. Its outcome line and Backlog hold are written at the end (runner/lifecycle.ts).
+ * then Attempts (up to config.attempts): a fresh Worker on the same copy (runner/worker.ts). In `ci-first` mode when GitHub Actions workflows
+ * and an `origin` remote exist, the PR is opened immediately with `pendingCiReview: true` so normal GitHub CI runs before local review;
+ * otherwise it runs the Gate (gate/run.ts) and, once it passes, the Reviewer (runner/review.ts). A Ticket that passes both is delivered
+ * (delivery/index.ts: pushed, a PR opened, the copy deleted: Ready), or held when its Project has no origin; a failed Attempt starts the next
+ * with the Gate report, a must-fix review starts one with the list; any other end is Blocked. Its outcome line and Backlog hold are written
+ * at the end (runner/lifecycle.ts).
  */
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";

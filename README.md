@@ -114,8 +114,8 @@ seam-tests:
 
 When `guild run` finishes, it opens a PR containing:
 - `## Summary`: concise diff/flow overview
-- `## Evidence`: red-on-base Seam output + `./verify` exit status (and before/after screenshots for `visual: yes` Tickets)
-- `## Merge Danger`: `two-way` door and blast radius
+- `## Verification`: red-on-base Seam output + `./verify` exit status (and before/after screenshots for `visual: yes` Tickets)
+- `## Merge Danger & Undo`: `two-way` door and blast radius
 
 </details>
 

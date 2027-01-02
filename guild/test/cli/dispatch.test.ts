@@ -112,3 +112,14 @@ test("guild dispatch uses worker.defaultModel from config and allows --model ove
   assert.equal(overridden.code, 0, overridden.stderr || overridden.stdout);
   assert.match(overridden.stdout, /^model: gemini-4-hydrogen-medium$/m);
 });
+
+test("guild dispatch writes visual: no by default and visual: yes with --visual", async () => {
+  const h = setupDispatchHome();
+  const off = await runGuild(["dispatch", "herald", "Text change", "--dry-run"], { env: h.env });
+  assert.equal(off.code, 0, off.stderr || off.stdout);
+  assert.match(off.stdout, /^visual: no$/m);
+
+  const on = await runGuild(["dispatch", "herald", "UI spacing tweak", "--visual", "--dry-run"], { env: h.env });
+  assert.equal(on.code, 0, on.stderr || on.stdout);
+  assert.match(on.stdout, /^visual: yes$/m);
+});

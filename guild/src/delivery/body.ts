@@ -94,6 +94,15 @@ function inline(text: string, extra: string[] = []): string {
   return slot(text.replace(/\s+/g, " ").trim(), extra, false).replace(/^> ?/, "").replace(/\n> ?/g, " ");
 }
 
+/** One-line prose keeping inline code and bold intact while stripping paths and neutralizing HTML, mentions, issue refs, and links. */
+function inlineProse(text: string, extra: string[] = []): string {
+  let clean = [...text.replace(/\s+/g, " ").trim()].filter((c) => c === "\t" || (c.charCodeAt(0) >= 32 && c.charCodeAt(0) !== 127)).join("");
+  for (const folder of [HOME_ROOT, ...extra]) if (folder.length > 1) clean = clean.split(folder).join("(path removed)");
+  clean = clean.replace(CLOSING, (word) => `${word[0]}\u200b${word.slice(1)}`).replace(/file:\/\/\S*/gi, "(path removed)").replace(ABSOLUTE_PATH, "(path removed)");
+  if (clean.length > SLOT_LIMIT) clean = `${clean.slice(0, SLOT_LIMIT)} ... (cut)`;
+  return sanitizeProseLine(clean).trim();
+}
+
 /** The `- [ ]` and `- [x]` lines of the Ticket file's text, after its front matter. */
 function criteriaOf(ticketFile: string): string[] {
   const text = readFileSync(ticketFile, "utf8").split("\n");
@@ -172,7 +181,7 @@ function evidenceLines(i: BodyInput): string[] {
       : i.screenshots.length === 0
       ? ["- **Screenshots:** none."]
       : ["- **Screenshots:**", ...i.screenshots.map((s) => `  - ![${s.name.replace(/[[\]\\]/g, "_")}](${s.url})`), ...(i.moreScreenshots > 0 ? [`  - and ${i.moreScreenshots} more in the local Evidence`] : [])];
-  const verifier = i.verifierExit === 0 ? "passed (exit 0)" : `exit ${i.verifierExit ?? "unknown"}`;
+  const verifier = i.verifierExit === 0 ? "passed (exit 0)" : i.verifierExit === undefined ? "pending GitHub CI" : `exit ${i.verifierExit}`;
   const cloud =
     i.cloudGate === undefined
       ? []
@@ -187,8 +196,12 @@ function evidenceLines(i: BodyInput): string[] {
 /** The Merge Danger & Undo section's lines. */
 function dangerLines(i: BodyInput): string[] {
   const d = i.mergeDanger;
-  const undoText = i.undo ?? (i.door === "two-way" ? "Revert this PR (`git revert <merge-sha>`)." : "Requires explicit rollback steps; see Merge Danger above.");
-  const undo = `- **Undo:** ${inline(undoText, i.strip)}`;
+  const undo =
+    i.undo !== undefined
+      ? `- **Undo:** ${inlineProse(i.undo, i.strip)}`
+      : i.door === "two-way"
+      ? "- **Undo:** Revert this PR (`git revert <merge-sha>`)."
+      : "- **Undo:** Requires explicit rollback steps; see Merge Danger above.";
   if (d === undefined) return [`- **Door:** ${i.door}`, "- The Reviewer gave no Merge Danger.", undo];
   return [`- **Door:** ${i.door}`, `- **Blast radius:** ${inline(d.blastRadius, i.strip)}`, `- **Could break:** ${inline(d.couldBreak, i.strip)}`, `- **Safe because:** ${inline(d.safeBecause, i.strip)}`, undo];
 }
@@ -239,7 +252,7 @@ export function prBody(i: BodyInput): string {
       "",
       "The Gate (Seam tests, red-on-base, `./verify`) and the Reviewer passed this Ticket as a whole; its criteria are not judged one by one.",
       "",
-      ...shownCriteria.map((c) => `- ${inline(c, i.strip)}`),
+      ...shownCriteria.map((c) => `- ${inlineProse(c, i.strip)}`),
       ...(moreCriteria > 0 ? [`- and ${moreCriteria} more in the Ticket`] : []),
       "",
     );

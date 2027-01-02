@@ -35,7 +35,7 @@ import { ticketHomes } from "./home.ts";
 import { blocked, markStarted, recordEnd, type Finish, type Seen } from "./lifecycle.ts";
 import { type CiFailure } from "./ci-watch.ts";
 import { prepareCopy } from "./prepare.ts";
-import { newReview, reviewAttempt, writeMustFix, type ReviewState } from "./review.ts";
+import { newReview, prSummaryOf, reviewAttempt, writeMustFix, type ReviewState } from "./review.ts";
 import { attemptDir, consumeRetryMustFix, readCiWatch, removeDeliveryLeftovers, removeRunnerPath, writeCiWatch, writeGateReport, writeRunnerLive, type AttemptRecord, type RunnerLive } from "./state.ts";
 import { commitCopyBoxed, inheritedEnv } from "./steps.ts";
 import { hideHooks, loginDir, runBoxedWorker, writeHooks } from "./worker.ts";
@@ -237,6 +237,7 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
       }
       const checked = copyChanges(projectDir, copy, base);
       if (checked !== undefined) {
+        review.records.prSummary = prSummaryOf(found.lastLog) || review.records.prSummary;
         const handed = await handOver({ ticket: id, header, ticketFile, projectDir, copy, base, ...(followUp === undefined ? {} : { followUp }), ...(record.checkedCommit === undefined ? {} : { cloudCommit: record.checkedCommit }), attempt, checked, verifierExit: undefined, review: review.records, evidence, records: dir, homes, say }, options.alarm);
         closeAttempt(record, started, handed.kind === "blocked" ? handed.end : handed.kind);
         if (handed.kind === "blocked") return blocked(handed.reason, verifierExits, attempt, turns, perAttempt);

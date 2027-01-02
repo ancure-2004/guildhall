@@ -2,6 +2,7 @@
  * `guild coord <project> [--new] (<message> | --open)`: talks to a Project Coordinator
  * via a persistent local `agy` session stored in Home state, with automatic
  * Checkpoint & Rotate based on `coord.rotateHours` (default 24h) and optional interactive `--open`.
+ * Headless `--resume` / `--output-format json` behaviour is documented in `adapters/agy/FACTS.md`.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

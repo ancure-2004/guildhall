@@ -1,7 +1,7 @@
 /**
- * Seam tests for `guild coord <project> [--new] <message>` (step1-coordinator-brain.3):
- * verifies persistent `agy` session reuse within 24h and Checkpoint & Rotate on
- * `--new` or session age > 24h.
+ * Seam tests for `guild coord <project> [--new] (<message> | --open)` (step1-coordinator-brain.3, #233):
+ * verifies persistent `agy` session reuse, `--open` interactive resume, `coord.model` / `coord.rotateHours`,
+ * and Checkpoint & Rotate on `--new` or session age > `rotateHours`.
  */
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

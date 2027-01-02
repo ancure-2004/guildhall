@@ -52,20 +52,20 @@ test("the PR body has its sections in the fixed order, with the Reviewer's door 
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
   const body = bodyOf(log);
-  const headings = body.split("\n").filter((l) => l.startsWith("#"));
-  assert.deepEqual(headings, ["## Summary", "## Evidence", "## Merge Danger", "## Acceptance criteria", "## Reviewer suggestions", "## Local Evidence"]);
+  const headings = body.split("\n").filter((l) => l.startsWith("## "));
+  assert.deepEqual(headings, ["## Summary", "## Surfaces", "## Verification", "## Merge Danger & Undo", "## Reviewer suggestions", "## Local Evidence"]);
   assert.match(body, /\*\*Door:\*\* one-way/, "the Reviewer said two-way, the Ticket said one-way");
   assert.match(body, /Red on base:.*before.*fail on the base.*after.*pass on the branch/i);
   assert.match(body, /\*\*Verifier:\*\* passed \(exit 0\)/);
   assert.match(body, /Blast radius:\*\* low/);
   assert.match(body, /name the constant clearly/);
   assert.match(body, /evidence\/H-02\/attempt-1/);
-  assert.match(body, /^> ```\n> # Fake heading\n> ```$/m, "a fenced block in Worker text stays a code block (no heading renders inside one), quoted");
+  assert.match(body, /^```\n# Fake heading\n```$/m, "a fenced block in Worker text stays a code block (no heading renders inside one)");
   assert.doesNotMatch(body, /\/home\/someone/, "absolute paths are stripped");
   assert.match(body, /\(path removed\)/);
   assert.doesNotMatch(body, /!\[x\]\(/, "no image or link markup from a Worker");
   assert.doesNotMatch(body, /@everyone/);
-  assert.doesNotMatch(body, /^[^>\n]*`rm -rf`/m);
+  assert.doesNotMatch(body, /^> /m, "no grey blockquotes");
 });
 
 test("a Worker's fenced block is kept as code that its own backticks cannot close, and text after it is escaped as before", async () => {
@@ -77,8 +77,8 @@ test("a Worker's fenced block is kept as code that its own backticks cannot clos
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
   const body = bodyOf(log);
-  assert.match(body, /^> `````\n> src\/\n> └── new\.ts {3}# adds n, see #12 and @someone\n> ` `` ````\n> `````$/m, "a fence longer than any backtick run inside, content kept as code");
-  assert.match(body, /^> \\- \\\[a link\\\]\(http:\/\/evil\.example\) for @\u200bsomeone$/m, "text after the block is escaped as before");
+  assert.match(body, /^`````ts\nsrc\/\n└── new\.ts {3}# adds n, see #12 and @someone\n` `` ````\n`````$/m, "a fence longer than any backtick run inside, content kept as code");
+  assert.match(body, /^- \\\[a link\\\]\\\(http:\/\/evil\.example\\\) for @\u200bsomeone$/m, "links are defanged and mentions neutralized while clean bullets stay intact");
 });
 
 test("the Reviewer can make a two-way door one-way, and the body says so", async () => {
@@ -106,10 +106,10 @@ test("the Summary opens with the Ticket's title and its What to fix lines in pla
   finalMessage(t, "Done.\n\n## PR summary\n\n```\n--- a/src/menu.tsx\n+++ b/src/menu.tsx\n@@ -1 +1 @@\n-Day Schedule\n+Evening Sprint\n```\n\nFOUND (not fixed)\n- none\n");
   const r = await runner(t);
   assert.equal(r.code, 0, r.stderr);
-  const summary = bodyOf(log).split("## Evidence")[0];
+  const summary = bodyOf(log).split("## Surfaces")[0];
   assert.match(summary, /^## Summary\n\n\*\*H-02: Add a constant H-02\.\*\* The menu says Day Schedule where every other view says Evening Sprint\. Rename the label\. Change nothing else\.\n/, summary);
   assert.doesNotMatch(summary, /fourth sentence/, "at most three sentences");
-  assert.match(summary, /^> ```diff\n> --- a\/src\/menu\.tsx\n/m, "a diff-shaped block is marked diff");
+  assert.match(summary, /^```diff\n--- a\/src\/menu\.tsx\n/m, "a diff-shaped block is marked diff");
 });
 
 test("acceptance criteria from the Ticket file are listed with pass", async () => {

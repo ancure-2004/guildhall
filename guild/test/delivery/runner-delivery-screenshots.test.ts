@@ -29,7 +29,7 @@ test("the Verifier's screenshots go to the Evidence repo with gh api and the bod
   assert.equal(Buffer.from(sent.content, "base64").subarray(1, 4).toString(), "PNG");
   const body = prCreates(log)[0].bodyFile ?? "";
   assert.match(body, /\(https:\/\/github\.com\/evidence-owner\/evidence-store\/blob\/main\/herald\/H-02\/attempt-1\/home\.png\?raw=true\)/);
-  assert.match(body, /\[journeys\/lead_page\.png\]/);
+  assert.match(body, /!\[journeys\/lead_page\.png\]/);
   assert.equal(t.fixture.git("-C", bare, "ls-tree", "-r", "--name-only", "feat/add-a-constant-h-02").split("\n").some((f) => f.endsWith(".png")), false, "no screenshot is committed to the Project");
   assert.deepEqual(remoteBranches(t, bare), ["feat/add-a-constant-h-02", "main"]);
 });
@@ -85,7 +85,7 @@ test("a Ticket that is not visual uploads nothing, even when the Verifier left s
   const r = await runner(t);
   assert.match(r.stdout, /H-02: ready - /);
   assert.equal(ghCalls(log).filter((c) => c.argv[0] === "api").length, 0);
-  assert.match(prCreates(log)[0].bodyFile ?? "", /Screenshots:\*\* off for this Ticket/);
+  assert.doesNotMatch(prCreates(log)[0].bodyFile ?? "", /Screenshots:\*\*/);
 });
 
 test("a file named .png whose bytes are not an image is not uploaded", async () => {

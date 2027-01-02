@@ -15,7 +15,7 @@ import { PROJECT_NAME, TICKET_ROLES, type TicketRole } from "../tickets/ticket.t
 import { ticketCommand } from "../tickets/tickets.ts";
 
 const DISPATCH_USAGE =
-  'dispatch <project> "<prompt>" [--mode cloud|local] [--adapter agy|opencode|claude-code] [--door one-way|two-way] [--role <role>] [--playbook <playbook>] [--model <model>] [--dry-run]';
+  'dispatch <project> "<prompt>" [--mode cloud|local] [--adapter agy|opencode|claude-code] [--door one-way|two-way] [--role <role>] [--playbook <playbook>] [--model <model>] [--visual] [--dry-run]';
 
 type ParsedDispatch =
   | { help: true }
@@ -30,6 +30,7 @@ type ParsedDispatch =
       role: TicketRole;
       playbook: string;
       model?: string;
+      visual: boolean;
       dryRun: boolean;
     };
 
@@ -42,6 +43,7 @@ function parseDispatchArgs(args: string[]): ParsedDispatch {
   let role: TicketRole = "builder";
   let playbook = "feature";
   let model: string | undefined;
+  let visual = false;
   let dryRun = false;
   const positional: string[] = [];
 
@@ -49,6 +51,10 @@ function parseDispatchArgs(args: string[]): ParsedDispatch {
     const arg = args[i];
     if (arg === "--dry-run") {
       dryRun = true;
+      continue;
+    }
+    if (arg === "--visual") {
+      visual = true;
       continue;
     }
     if (arg === "--mode" || arg === "--adapter" || arg === "--door" || arg === "--role" || arg === "--playbook" || arg === "--model") {
@@ -86,7 +92,7 @@ function parseDispatchArgs(args: string[]): ParsedDispatch {
   const prompt = promptParts.join(" ").trim();
   if (!project || !prompt) return { error: `usage: guild ${DISPATCH_USAGE}` };
   if (!PROJECT_NAME.test(project)) return { error: `invalid project name: ${project}` };
-  return { help: false, project, prompt, mode, adapter, door, role, playbook, model, dryRun };
+  return { help: false, project, prompt, mode, adapter, door, role, playbook, model, visual, dryRun };
 }
 
 /** Build a short, readable, unique standalone Ticket ID from a prompt. */
@@ -114,7 +120,7 @@ function renderDispatchTicket(id: string, parsed: Extract<ParsedDispatch, { help
     `model: ${model}`,
     `door: ${parsed.door}`,
     "red-on-base: no",
-    "visual: no",
+    `visual: ${parsed.visual ? "yes" : "no"}`,
     ...(parsed.mode === undefined ? [] : [`where: ${parsed.mode}`]),
     ...(parsed.adapter === undefined ? [] : [`adapter: ${parsed.adapter}`]),
     "---",

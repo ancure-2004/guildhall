@@ -7,7 +7,7 @@ import { deliverySettings, ghCalls, pairVerifier, prCreates, remoteBranches, scr
 import { passingChange, queue, runner, setup, workerChanges } from "../runner-setup.ts";
 
 const EVIDENCE = "https://github.com/evidence-owner/evidence-store/blob/main/herald/H-02/attempt-1";
-const shot = (path: string) => `[${path}](${EVIDENCE}/${path}?raw=true)`;
+const shot = (path: string) => `![${path}](${EVIDENCE}/${path}?raw=true)`;
 
 test("a visual: yes Ticket's body pairs each journey's before and after screenshot", async () => {
   const t = setup();
@@ -21,7 +21,7 @@ test("a visual: yes Ticket's body pairs each journey's before and after screensh
   assert.match(r.stdout, /H-02: ready - /);
   const body = (prCreates(log)[0].bodyFile ?? "");
   assert.ok(body.includes(`| Journey | Before | After |\n| --- | --- | --- |\n| checkout/cart | ${shot("before/checkout/cart.png")} | ${shot("checkout/cart.png")} |\n| login | ${shot("before/login.png")} | ${shot("login.png")} |`), body);
-  assert.ok(body.indexOf("## Evidence") < body.indexOf("| Journey") && body.indexOf("| Journey") < body.indexOf("## Merge Danger"), "the table sits in the Evidence section");
+  assert.ok(body.indexOf("## Verification") < body.indexOf("| Journey") && body.indexOf("| Journey") < body.indexOf("## Merge Danger & Undo"), "the table sits in the Verification section");
 });
 
 test("a journey with no base screenshot shows new in its Before cell, and the Ticket is still ready", async () => {
@@ -91,7 +91,7 @@ test("visual: no uploads nothing and its body has no pair table", async () => {
   assert.match(r.stdout, /H-02: ready - /);
   assert.equal(ghCalls(log).filter((c) => c.argv[0] === "api").length, 0);
   const body = (prCreates(log)[0].bodyFile ?? "");
-  assert.match(body, /Screenshots:\*\* off for this Ticket/);
+  assert.doesNotMatch(body, /Screenshots:\*\*/);
   assert.equal(body.includes("| Journey |"), false);
 });
 
@@ -106,7 +106,7 @@ test("a pipe in a journey name is escaped in its table cell, so it stays one cel
   const r = await runner(t);
   assert.match(r.stdout, /H-02: ready - /);
   const body = prCreates(log)[0].bodyFile ?? "";
-  assert.ok(body.includes("| a\\|b | [before/a_b.png]"), body);
+  assert.ok(body.includes("| a\\|b | ![before/a_b.png]"), body);
 });
 
 test("a branch Verifier that writes its own before.json and before/ has them replaced by the real base run's", async () => {

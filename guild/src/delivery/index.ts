@@ -106,6 +106,7 @@ export async function deliver(input: DeliveryInput): Promise<Delivery> {
       redOnBase: input.header.redOnBase, seamTests: input.header.seamTests, verifierExit: input.verifierExit,
       screenshots: ev.listed.map((s) => ({ name: s.name, url: s.url })), moreScreenshots: ev.moreScreenshots, screenshotsOn: input.header.visual,
       pairs: ev.pairs, door: input.review.door, mergeDanger: danger, suggestions: last?.suggestions ?? [], strip: [input.copy, input.projectDir], issue,
+      surfaces: input.checked.files.length > 0 ? { touched: input.checked.files } : undefined,
     });
     const hits = [
       ...history.hits,

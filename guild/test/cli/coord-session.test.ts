@@ -124,3 +124,44 @@ test("guild coord starts a session, reuses it within 24h, and rotates with check
   assert.doesNotMatch(calls[2], /--resume/);
   assert.doesNotMatch(calls[3], /--resume/);
 });
+
+test("guild coord --open launches interactive agy with --resume and respects coord.model and coord.rotateHours", async () => {
+  const home = tempDir("guild-coord-open-");
+  const project = "demo-app";
+  const stateDir = join(home, "state", "projects", project);
+  const sessionPath = join(stateDir, "coord-session.json");
+  const configFile = join(home, "guild.config.json");
+  mkdirSync(join(home, "projects", project), { recursive: true });
+  mkdirSync(stateDir, { recursive: true });
+  writeFileSync(configFile, JSON.stringify({ coord: { model: "gemini-4-hydrogen-medium", rotateHours: 6 } }));
+  const { binDir, logFile } = makeFakeAgy();
+  const env = { GUILD_HOME: home, GUILD_CONFIG: configFile, PATH: `${binDir}:${process.env.PATH ?? ""}` };
+
+  const recentAt = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+  writeFileSync(
+    sessionPath,
+    `${JSON.stringify({ conversation_id: "conv-open-1", created_at: recentAt, updated_at: recentAt, last_message: "hi" }, null, 2)}\n`,
+    "utf8",
+  );
+
+  const resumed = await runGuild(["coord", project, "--open"], { env });
+  assert.equal(resumed.code, 0, resumed.stderr);
+
+  const expiredAt = new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString();
+  writeFileSync(
+    sessionPath,
+    `${JSON.stringify({ conversation_id: "conv-open-1", created_at: expiredAt, updated_at: expiredAt, last_message: "hi" }, null, 2)}\n`,
+    "utf8",
+  );
+
+  const rotated = await runGuild(["coord", project, "--open"], { env });
+  assert.equal(rotated.code, 0, rotated.stderr);
+  assert.match(readFileSync(join(stateDir, "notes.md"), "utf8"), /rotated age > 6h.*conv-open-1/);
+
+  const calls = readFileSync(logFile, "utf8").trim().split("\n");
+  assert.equal(calls.length, 2);
+  assert.match(calls[0], /--resume conv-open-1 --model gemini-4-hydrogen-medium/);
+  assert.doesNotMatch(calls[0], /-p |--output-format/);
+  assert.doesNotMatch(calls[1], /--resume/);
+  assert.match(calls[1], /--model gemini-4-hydrogen-medium/);
+});

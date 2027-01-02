@@ -1,17 +1,18 @@
 /**
- * `guild coord <project> [--new] <message>`: talks to a Project Coordinator
+ * `guild coord <project> [--new] (<message> | --open)`: talks to a Project Coordinator
  * via a persistent local `agy` session stored in Home state, with automatic
- * 24-hour Checkpoint & Rotate.
+ * Checkpoint & Rotate based on `coord.rotateHours` (default 24h) and optional interactive `--open`.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Command } from "../cli.ts";
+import { readConfig } from "../config/config.ts";
 import { HOME_ROOT } from "../config/home-root.ts";
 import { runSync } from "../runner/steps.ts";
 import { projectsDir } from "../tickets/copies.ts";
 
 const PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const MAX_SESSION_AGE_MS = 24 * 60 * 60 * 1000;
+const COORD_USAGE = "coord <project> [--new] (<message> | --open)";
 
 interface CoordSession {
   conversation_id: string;
@@ -23,24 +24,42 @@ interface CoordSession {
 type ParsedArgs =
   | { help: true }
   | { error: string }
-  | { help: false; project: string; message: string; forceNew: boolean };
+  | { help: false; project: string; message: string; forceNew: boolean; open: boolean };
 
 /** Parse CLI arguments for `guild coord`. */
 function parseCoordArgs(args: string[]): ParsedArgs {
   if (args.includes("--help") || args.includes("-h")) {
     return { help: true };
   }
-  const forceNew = args.includes("--new");
-  const positional = args.filter((arg) => arg !== "--new");
+  let forceNew = false;
+  let open = false;
+  const positional: string[] = [];
+  for (const arg of args) {
+    if (arg === "--new") {
+      forceNew = true;
+    } else if (arg === "--open") {
+      open = true;
+    } else if (arg.startsWith("--")) {
+      return { error: `Unknown flag ${arg}. Usage: guild ${COORD_USAGE}` };
+    } else {
+      positional.push(arg);
+    }
+  }
   const [project, ...messageParts] = positional;
   if (!project || !PLAIN_NAME.test(project)) {
-    return { error: "Usage: guild coord <project> [--new] <message>" };
+    return { error: `Usage: guild ${COORD_USAGE}` };
   }
   const message = messageParts.join(" ").trim();
-  if (!message) {
-    return { error: "Usage: guild coord <project> [--new] <message>" };
+  if (open) {
+    if (message) {
+      return { error: `Usage: guild ${COORD_USAGE}` };
+    }
+    return { help: false, project, message: "", forceNew, open: true };
   }
-  return { help: false, project, message, forceNew };
+  if (!message) {
+    return { error: `Usage: guild ${COORD_USAGE}` };
+  }
+  return { help: false, project, message, forceNew, open: false };
 }
 
 /** Read saved Coordinator session metadata, or undefined if missing or malformed. */
@@ -126,12 +145,12 @@ function parseAgyReply(stdout: string, fallbackId?: string): { conversationId?: 
 
 const coord: Command = {
   name: "coord",
-  usage: "coord <project> [--new] <message>",
-  summary: "Talk to a Project Coordinator (persistent agy session with 24h checkpoint & rotate)",
+  usage: COORD_USAGE,
+  summary: "Talk to a Project Coordinator (persistent agy session with checkpoint & rotate, or --open interactively)",
   run(args: string[]): number {
     const parsed = parseCoordArgs(args);
     if ("help" in parsed && parsed.help) {
-      console.log("Usage: guild coord <project> [--new] <message>");
+      console.log(`Usage: guild ${COORD_USAGE}`);
       return 0;
     }
     if ("error" in parsed) {
@@ -139,23 +158,40 @@ const coord: Command = {
       return 1;
     }
 
-    const { project, message, forceNew } = parsed;
+    const cfg = readConfig();
+    if (typeof cfg === "string") {
+      console.error(`guild coord: ${cfg}`);
+      return 1;
+    }
+
+    const { project, message, forceNew, open } = parsed;
     const stateDir = join(HOME_ROOT, "state", "projects", project);
     const sessionPath = join(stateDir, "coord-session.json");
     const now = new Date();
     const nowIso = now.toISOString();
     const existing = readSession(sessionPath);
+    const maxSessionAgeMs = cfg.coord.rotateHours * 60 * 60 * 1000;
     const ageMs = existing ? now.getTime() - Date.parse(existing.created_at) : 0;
-    const shouldRotate = existing !== undefined && (forceNew || !Number.isFinite(ageMs) || ageMs > MAX_SESSION_AGE_MS);
-
+    const shouldRotate = existing !== undefined && (forceNew || !Number.isFinite(ageMs) || ageMs > maxSessionAgeMs);
     const resumeId = !shouldRotate && existing ? existing.conversation_id : undefined;
-
-    const agyArgs = resumeId
-      ? ["--resume", resumeId, "-p", message, "--output-format", "json"]
-      : ["-p", message, "--output-format", "json"];
+    const modelArgs = cfg.coord.model ? ["--model", cfg.coord.model] : [];
     const projectPath = join(projectsDir(), project);
     const cwd = existsSync(projectPath) ? projectPath : HOME_ROOT;
 
+    if (open) {
+      if (shouldRotate && existing) {
+        appendCheckpoint(stateDir, existing, forceNew ? "--new" : `age > ${cfg.coord.rotateHours}h`, nowIso, "(interactive --open)");
+      }
+      const agyArgs = [...(resumeId ? ["--resume", resumeId] : []), ...modelArgs];
+      const result = runSync("agy", agyArgs, { cwd, stdio: "inherit" });
+      if (result.error) {
+        console.error(`guild coord: failed to start agy: ${result.error.message}`);
+        return 1;
+      }
+      return result.status ?? 0;
+    }
+
+    const agyArgs = [...(resumeId ? ["--resume", resumeId] : []), ...modelArgs, "-p", message, "--output-format", "json"];
     const result = runSync("agy", agyArgs, { cwd, encoding: "utf8" });
     if (result.error) {
       console.error(`guild coord: failed to start agy: ${result.error.message}`);
@@ -168,7 +204,7 @@ const coord: Command = {
     }
 
     if (shouldRotate && existing) {
-      appendCheckpoint(stateDir, existing, forceNew ? "--new" : "age > 24h", nowIso, message);
+      appendCheckpoint(stateDir, existing, forceNew ? "--new" : `age > ${cfg.coord.rotateHours}h`, nowIso, message);
     }
 
     const { conversationId, reply } = parseAgyReply(result.stdout ?? "", resumeId);

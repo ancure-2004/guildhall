@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Command } from "../cli.ts";
-import { ADAPTER_NAMES, type AdapterName, type WorkerMode } from "../config/config.ts";
+import { ADAPTER_NAMES, readConfig, type AdapterName, type WorkerMode } from "../config/config.ts";
 import { stateDir } from "../config/state.ts";
 import type { Door } from "../review/review-output.ts";
 import { projectsDir } from "../tickets/copies.ts";
@@ -29,7 +29,7 @@ type ParsedDispatch =
       door: Door;
       role: TicketRole;
       playbook: string;
-      model: string;
+      model?: string;
       dryRun: boolean;
     };
 
@@ -41,7 +41,7 @@ function parseDispatchArgs(args: string[]): ParsedDispatch {
   let door: Door = "two-way";
   let role: TicketRole = "builder";
   let playbook = "feature";
-  let model = "gemini-helium-low";
+  let model: string | undefined;
   let dryRun = false;
   const positional: string[] = [];
 
@@ -102,7 +102,7 @@ function makeDispatchId(prompt: string): string {
 }
 
 /** Render a standalone fast-dispatch Ticket markdown document with no Parent Ticket. */
-function renderDispatchTicket(id: string, parsed: Extract<ParsedDispatch, { help: false }>): string {
+function renderDispatchTicket(id: string, parsed: Extract<ParsedDispatch, { help: false }>, model: string): string {
   const summary = parsed.prompt.replace(/\s+/g, " ").trim().slice(0, 120);
   const frontmatter = [
     "---",
@@ -111,7 +111,7 @@ function renderDispatchTicket(id: string, parsed: Extract<ParsedDispatch, { help
     "kind: build",
     `role: ${parsed.role}`,
     `playbook: ${parsed.playbook}`,
-    `model: ${parsed.model}`,
+    `model: ${model}`,
     `door: ${parsed.door}`,
     "red-on-base: no",
     "visual: no",
@@ -153,8 +153,13 @@ const dispatchCommand: Command = {
       console.error(`guild dispatch: unknown project: ${parsed.project}`);
       return 1;
     }
+    const cfg = readConfig();
+    if (typeof cfg === "string") {
+      console.error(`guild dispatch: ${cfg}`);
+      return 1;
+    }
     const id = makeDispatchId(parsed.prompt);
-    const content = renderDispatchTicket(id, parsed);
+    const content = renderDispatchTicket(id, parsed, parsed.model ?? cfg.worker.defaultModel);
     if (parsed.dryRun) {
       console.log(`Dry run: ${id}\n\n${content}`);
       return 0;

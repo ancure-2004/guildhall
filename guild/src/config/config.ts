@@ -18,6 +18,10 @@ export type WorkerMode = "local" | "cloud";
 
 export const WORKER_MODES: readonly WorkerMode[] = ["local", "cloud"];
 
+export type ReviewMode = "ci-first" | "local-first";
+
+export const REVIEW_MODES: readonly ReviewMode[] = ["ci-first", "local-first"];
+
 const REVIEWER_MODEL_DEFAULTS: Record<AdapterName, { model?: string; fastModel?: string }> = {
   agy: { model: "gemini-4-hydrogen-medium", fastModel: "gemini-4-hydrogen-low" },
   "claude-code": { model: "sonnet", fastModel: "haiku" },
@@ -40,8 +44,14 @@ export type Config = {
   turns: { warn: number; stop: number | number[] };
   /** The Reviewer Worker (day-4 ticket 09): the model for one-way Round 1 reviews, and fastModel for two-way or Round 2 reviews. */
   reviewer: { adapter: AdapterName; model?: string; fastModel?: string };
-  /** Cloud Workers (Day 6 ticket C4.1, ADR 0010): how many at once, apart from the local `workers`, and each one's time limit in minutes. */
-  cloud: { workers: number; minutes: number };
+  /** Cloud Workers (Day 6 ticket C4.1, ADR 0010): whether enabled, how many at once apart from local `workers`, and each one's time limit in minutes. */
+  cloud: { enabled: boolean; workers: number; minutes: number };
+  /** Worker defaults: default model for fast-dispatch Tickets. */
+  worker: { defaultModel: string };
+  /** Coordinator settings: optional model override and session rotation age in hours. */
+  coord: { model?: string; rotateHours: number };
+  /** Review routing mode: CI-first (normal GitHub CI before local review) or local-first. */
+  review: { mode: ReviewMode };
   /** Watch mode (`guild run --watch`, ADR 0014): poll interval in seconds and max CI-fix attempts per PR. */
   watch: { intervalSeconds: number; maxCiFixes: number };
   /** Slack bridge cadence (`guild bridge slack`, ADR 0017): poll interval in seconds and daily digest time ("HH:MM" or "off"). */
@@ -54,7 +64,10 @@ export const DEFAULT_CONFIG: Config = {
   attempts: 3,
   turns: { warn: 40, stop: 80 },
   reviewer: { adapter: "claude-code" },
-  cloud: { workers: 2, minutes: 30 },
+  cloud: { enabled: false, workers: 2, minutes: 30 },
+  worker: { defaultModel: "gemini-helium-low" },
+  coord: { rotateHours: 24 },
+  review: { mode: "ci-first" },
   watch: { intervalSeconds: 60, maxCiFixes: 2 },
   slack: { pollSeconds: 10, digestTime: "09:00" },
 };
@@ -101,14 +114,53 @@ function parseAdapter(value: unknown, name: string): { value: AdapterName } | { 
 /** The `cloud` settings, defaults filled in; or the reason they are refused. */
 function cloudSettings(value: unknown): Config["cloud"] | string {
   const obj = value === undefined ? {} : asObject(value);
-  if (!obj) return "cloud must be an object with workers and minutes";
-  const extra = unknownKey(obj, ["workers", "minutes"]);
+  if (!obj) return "cloud must be an object with enabled, workers, and minutes";
+  const extra = unknownKey(obj, ["enabled", "workers", "minutes"]);
   if (extra !== undefined) return `unknown setting cloud.${extra}`;
+  const enabled = obj.enabled === undefined ? DEFAULT_CONFIG.cloud.enabled : obj.enabled;
+  if (typeof enabled !== "boolean") return "cloud.enabled must be true or false";
   const workers = obj.workers === undefined ? DEFAULT_CONFIG.cloud.workers : count(obj.workers, "cloud.workers");
   if (typeof workers === "string") return workers;
   const minutes = obj.minutes === undefined ? DEFAULT_CONFIG.cloud.minutes : count(obj.minutes, "cloud.minutes");
   if (typeof minutes === "string") return minutes;
-  return { workers, minutes };
+  return { enabled, workers, minutes };
+}
+
+/** The `worker` settings, defaults filled in; or the reason they are refused. */
+function workerSettings(value: unknown): Config["worker"] | string {
+  const obj = value === undefined ? {} : asObject(value);
+  if (!obj) return "worker must be an object with defaultModel";
+  const extra = unknownKey(obj, ["defaultModel"]);
+  if (extra !== undefined) return `unknown setting worker.${extra}`;
+  const defaultModel = obj.defaultModel === undefined ? DEFAULT_CONFIG.worker.defaultModel : obj.defaultModel;
+  if (typeof defaultModel !== "string" || defaultModel.trim() === "") return "worker.defaultModel must be a model name";
+  return { defaultModel: defaultModel.trim() };
+}
+
+/** The `coord` settings, defaults filled in; or the reason they are refused. */
+function coordSettings(value: unknown): Config["coord"] | string {
+  const obj = value === undefined ? {} : asObject(value);
+  if (!obj) return "coord must be an object with model and rotateHours";
+  const extra = unknownKey(obj, ["model", "rotateHours"]);
+  if (extra !== undefined) return `unknown setting coord.${extra}`;
+  const rotateHours = obj.rotateHours === undefined ? DEFAULT_CONFIG.coord.rotateHours : count(obj.rotateHours, "coord.rotateHours");
+  if (typeof rotateHours === "string") return rotateHours;
+  const model = obj.model;
+  if (model !== undefined && (typeof model !== "string" || model.trim() === "")) return "coord.model must be a model name";
+  return model === undefined ? { rotateHours } : { model: model.trim(), rotateHours };
+}
+
+/** The `review` settings, defaults filled in; or the reason they are refused. */
+function reviewSettings(value: unknown): Config["review"] | string {
+  const obj = value === undefined ? {} : asObject(value);
+  if (!obj) return "review must be an object with mode";
+  const extra = unknownKey(obj, ["mode"]);
+  if (extra !== undefined) return `unknown setting review.${extra}`;
+  const mode = obj.mode === undefined ? DEFAULT_CONFIG.review.mode : obj.mode;
+  if (typeof mode !== "string" || !(REVIEW_MODES as readonly string[]).includes(mode)) {
+    return `review.mode must be one of ${REVIEW_MODES.join(", ")}`;
+  }
+  return { mode: mode as ReviewMode };
 }
 
 /** The `watch` settings, defaults filled in; or the reason they are refused. */
@@ -151,7 +203,7 @@ export function readConfig(): Config | string {
   }
   const obj = asObject(raw);
   if (!obj) return `${file} must hold a JSON object`;
-  const extra = unknownKey(obj, ["adapter", "workers", "attempts", "turns", "reviewer", "cloud", "watch", "slack"]);
+  const extra = unknownKey(obj, ["adapter", "workers", "attempts", "turns", "reviewer", "cloud", "worker", "coord", "review", "watch", "slack"]);
   if (extra !== undefined) return `${file}: unknown setting ${extra}`;
 
   const parsedAdapter = obj.adapter === undefined ? { value: DEFAULT_CONFIG.adapter } : parseAdapter(obj.adapter, "adapter");
@@ -193,6 +245,15 @@ export function readConfig(): Config | string {
   const cloud = cloudSettings(obj.cloud);
   if (typeof cloud === "string") return `${file}: ${cloud}`;
 
+  const worker = workerSettings(obj.worker);
+  if (typeof worker === "string") return `${file}: ${worker}`;
+
+  const coord = coordSettings(obj.coord);
+  if (typeof coord === "string") return `${file}: ${coord}`;
+
+  const review = reviewSettings(obj.review);
+  if (typeof review === "string") return `${file}: ${review}`;
+
   const watch = watchSettings(obj.watch);
   if (typeof watch === "string") return `${file}: ${watch}`;
 
@@ -203,7 +264,7 @@ export function readConfig(): Config | string {
   if (typeof model === "string") reviewer.model = model.trim();
   if (typeof fastModel === "string") reviewer.fastModel = fastModel.trim();
 
-  return { adapter, workers, attempts, turns: { warn, stop }, reviewer, cloud, watch, slack };
+  return { adapter, workers, attempts, turns: { warn, stop }, reviewer, cloud, worker, coord, review, watch, slack };
 }
 
 /** Read the default worker mode (`local` | `cloud`) for `project` from `state/projects/<project>.json`. */

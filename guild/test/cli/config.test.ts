@@ -19,7 +19,10 @@ test("no settings file means the defaults: 2 Workers, 3 Attempts, turns 40 and 8
     attempts: 3,
     turns: { warn: 40, stop: 80 },
     reviewer: { adapter: "claude-code" },
-    cloud: { workers: 2, minutes: 30 },
+    cloud: { enabled: false, workers: 2, minutes: 30 },
+    worker: { defaultModel: "gemini-helium-low" },
+    coord: { rotateHours: 24 },
+    review: { mode: "ci-first" },
     watch: { intervalSeconds: 60, maxCiFixes: 2 },
     slack: { pollSeconds: 10, digestTime: "09:00" },
   });
@@ -34,7 +37,10 @@ test("the Home's own guild.config.json holds the pilot's numbers", async () => {
     attempts: 3,
     turns: { warn: 40, stop: 80 },
     reviewer: { adapter: "claude-code", model: "gemini-4-hydrogen-medium", fastModel: "gemini-4-hydrogen-low" },
-    cloud: { workers: 2, minutes: 30 },
+    cloud: { enabled: false, workers: 2, minutes: 30 },
+    worker: { defaultModel: "gemini-helium-low" },
+    coord: { rotateHours: 24 },
+    review: { mode: "ci-first" },
     watch: { intervalSeconds: 60, maxCiFixes: 2 },
     slack: { pollSeconds: 10, digestTime: "09:00" },
   });
@@ -49,10 +55,37 @@ test("a key left out takes its default; the others are kept", async () => {
     attempts: 3,
     turns: { warn: 40, stop: 60 },
     reviewer: { adapter: "claude-code", model: "sonnet", fastModel: "haiku" },
-    cloud: { workers: 2, minutes: 30 },
+    cloud: { enabled: false, workers: 2, minutes: 30 },
+    worker: { defaultModel: "gemini-helium-low" },
+    coord: { rotateHours: 24 },
+    review: { mode: "ci-first" },
     watch: { intervalSeconds: 60, maxCiFixes: 2 },
     slack: { pollSeconds: 10, digestTime: "09:00" },
   });
+});
+
+test("Phase 1.1 config knobs accept valid custom values", async () => {
+  const r = await runGuild(["config"], {
+    env: configWith(
+      JSON.stringify({
+        cloud: { enabled: true },
+        worker: { defaultModel: "gemini-4-hydrogen-low" },
+        coord: { model: "gemini-4-hydrogen-medium", rotateHours: 12 },
+        review: { mode: "local-first" },
+      }),
+    ),
+  });
+  assert.equal(r.code, 0, r.stderr);
+  const parsed = JSON.parse(r.stdout.slice(r.stdout.indexOf("{"))) as {
+    cloud: unknown;
+    worker: unknown;
+    coord: unknown;
+    review: unknown;
+  };
+  assert.deepEqual(parsed.cloud, { enabled: true, workers: 2, minutes: 30 });
+  assert.deepEqual(parsed.worker, { defaultModel: "gemini-4-hydrogen-low" });
+  assert.deepEqual(parsed.coord, { model: "gemini-4-hydrogen-medium", rotateHours: 12 });
+  assert.deepEqual(parsed.review, { mode: "local-first" });
 });
 
 test("reviewer.fastModel defaults to reviewer.model when omitted, or keeps its configured value", async () => {
@@ -88,6 +121,14 @@ test("a malformed settings file is refused with one line naming the problem", as
     ['{"reviewer": {"fastModel": 3}}', /reviewer.fastModel must be a model name/],
     ['{"reviewer": {"name": "x"}}', /unknown setting reviewer.name/],
     ['{"reviewer": 1}', /reviewer must be an object/],
+    ['{"cloud": {"enabled": "yes"}}', /cloud\.enabled must be true or false/],
+    ['{"worker": {"defaultModel": ""}}', /worker\.defaultModel must be a model name/],
+    ['{"worker": {"extra": 1}}', /unknown setting worker\.extra/],
+    ['{"coord": {"model": ""}}', /coord\.model must be a model name/],
+    ['{"coord": {"rotateHours": 0}}', /coord\.rotateHours must be a whole number/],
+    ['{"coord": {"extra": 1}}', /unknown setting coord\.extra/],
+    ['{"review": {"mode": "fast"}}', /review\.mode must be one of ci-first, local-first/],
+    ['{"review": {"extra": 1}}', /unknown setting review\.extra/],
   ];
   for (const [text, reason] of cases) {
     const r = await runGuild(["config"], { env: configWith(text) });

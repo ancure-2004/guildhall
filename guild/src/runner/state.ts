@@ -419,6 +419,8 @@ export function claimFileExclusive(file: string, text: string): boolean {
 export type CiWatchEntry = {
   notifiedGreenSha?: string;
   lastHandledFailSha?: string;
+  lastHandledInfraSha?: string;
+  pendingCiReview?: boolean;
   fixCount: number;
 };
 
@@ -441,6 +443,8 @@ export function readCiWatch(): CiWatchState {
       const entry: CiWatchEntry = { fixCount };
       if (typeof obj.notifiedGreenSha === "string") entry.notifiedGreenSha = obj.notifiedGreenSha;
       if (typeof obj.lastHandledFailSha === "string") entry.lastHandledFailSha = obj.lastHandledFailSha;
+      if (typeof obj.lastHandledInfraSha === "string") entry.lastHandledInfraSha = obj.lastHandledInfraSha;
+      if (typeof obj.pendingCiReview === "boolean") entry.pendingCiReview = obj.pendingCiReview;
       out[url] = entry;
     }
     return out;

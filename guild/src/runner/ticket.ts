@@ -6,12 +6,14 @@
  * or held when its Project has no origin; a failed Attempt starts the next with the Gate report, a must-fix review starts one with the list;
  * any other end is Blocked. Its outcome line and Backlog hold are written at the end (runner/lifecycle.ts).
  */
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { Item } from "../tickets/backlog.ts";
-import { configFile, type AdapterName } from "../config/config.ts";
+import { configFile, type AdapterName, type ReviewMode } from "../config/config.ts";
 import { projectsDir } from "../tickets/copies.ts";
 import { deliver, type DeliveryInput } from "../delivery/index.ts";
+import { originUrl } from "../delivery/git.ts";
+import { copyChanges } from "../tickets/copy-changes.ts";
 import { commentIssueMustFix, refreshIssue } from "../delivery/issue.ts";
 import { errorMessage } from "../config/errors.ts";
 import { fileFound, foundContext, tallyEnd, type FoundContext, type RunTally } from "../tickets/found.ts";
@@ -40,7 +42,18 @@ import { hideHooks, loginDir, runBoxedWorker, writeHooks } from "./worker.ts";
 const PLANNING_FLAG = "; likely a planning mistake: check the Seam";
 
 /** What one Ticket's run needs from the Runner: the Adapter, the Attempts per Ticket, the live state the Verifier queue lists waiting Tickets in, the run's tally and its fingerprint alarm. */
-export type RunOptions = { adapter: string; adapterName: AdapterName; reviewerAdapter: string; reviewerAdapterName: AdapterName; cloudAdapter: string; cloudMinutes: number; attempts: number; reviewerModel: string; reviewerFastModel: string; live: RunnerLive; tally: RunTally; alarm: Alarm };
+export type RunOptions = { adapter: string; adapterName: AdapterName; reviewerAdapter: string; reviewerAdapterName: AdapterName; cloudAdapter: string; cloudMinutes: number; attempts: number; reviewerModel: string; reviewerFastModel: string; reviewMode?: ReviewMode; live: RunnerLive; tally: RunTally; alarm: Alarm };
+
+/** True when `dir/.github/workflows` exists and contains at least one `.yml` or `.yaml` workflow file. */
+function hasGithubCiWorkflows(dir: string): boolean {
+  const wfDir = join(dir, ".github", "workflows");
+  if (!existsSync(wfDir)) return false;
+  try {
+    return readdirSync(wfDir).some((name) => name.endsWith(".yml") || name.endsWith(".yaml"));
+  } catch {
+    return false;
+  }
+}
 
 /** How a passed Ticket ended: Blocked (with the Attempt's end), held (no PR possible) or Ready (the PR's link). */
 type Handed = { kind: "blocked"; reason: string; end: string } | { kind: "held"; reason: string } | { kind: "ready"; pr: string };
@@ -211,6 +224,32 @@ async function workTicket(item: Item, header: TicketHeader, options: RunOptions,
     }
 
     const evidence = join(evidenceDir(), id, `attempt-${attempt}`);
+    const useCiFirst = options.reviewMode === "ci-first" && ciFix === undefined && hasGithubCiWorkflows(copy) && originUrl(projectDir) !== undefined;
+    if (useCiFirst) {
+      if (budget.hardStopped && header.where !== "cloud") {
+        const committed = await commitCopyBoxed(copy, attempt, homes);
+        if (committed !== undefined) {
+          closeAttempt(record, started, "commit failed");
+          return blocked(committed, verifierExits, attempt, turns, perAttempt);
+        }
+      }
+      const checked = copyChanges(projectDir, copy, base);
+      if (checked !== undefined) {
+        const handed = await handOver({ ticket: id, header, ticketFile, projectDir, copy, base, ...(followUp === undefined ? {} : { followUp }), ...(record.checkedCommit === undefined ? {} : { cloudCommit: record.checkedCommit }), attempt, checked, verifierExit: undefined, review: review.records, evidence, records: dir, homes, say }, options.alarm);
+        closeAttempt(record, started, handed.kind === "blocked" ? handed.end : handed.kind);
+        if (handed.kind === "blocked") return blocked(handed.reason, verifierExits, attempt, turns, perAttempt);
+        if (handed.kind === "ready") {
+          const watchState = readCiWatch();
+          const entry = watchState[handed.pr] ?? { fixCount: 0 };
+          entry.pendingCiReview = true;
+          watchState[handed.pr] = entry;
+          writeCiWatch(watchState);
+          say("CI-first mode: opened PR for GitHub CI before local review");
+        }
+        const ended = { verifierExits, attempts: attempt, turns, perAttempt };
+        return handed.kind === "held" ? { state: "held", reason: handed.reason, ...ended } : { state: "ready", reason: handed.pr, pr: handed.pr, ...ended };
+      }
+    }
     const gate = await runGate(
       { ticket: id, project: header.project, projectDir, homes, lint: lint.command, role: header.role ?? "", copy, base, evidence, records: dir, seamTests: header.seamTests, redOnBase: header.redOnBase && ciFix === undefined, visual: header.visual },
       verifierExits,

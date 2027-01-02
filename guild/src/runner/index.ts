@@ -12,10 +12,10 @@
  * (process-group.ts) and starts nothing new.
  */
 import { resolve } from "node:path";
-import { pollCiWatch } from "./ci-watch.ts";
+import { pollCiFirstReviews, pollCiWatch, type CiFailure } from "./ci-watch.ts";
 import { listItems } from "../tickets/backlog.ts";
 import type { Command } from "../cli.ts";
-import { ADAPTER_NAMES, readConfig, type AdapterName } from "../config/config.ts";
+import { ADAPTER_NAMES, readConfig, type AdapterName, type ReviewMode } from "../config/config.ts";
 import { errorMessage } from "../config/errors.ts";
 import { newTally, notifyRunEnd } from "../tickets/found.ts";
 import { HOME_ROOT, resolveAdapterScript } from "../config/home-root.ts";
@@ -78,7 +78,7 @@ function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
  * The end-of-run notification is sent once, in the finally, and once more on an interrupt (before the exit) with
  * "interrupted" in its body; whichever comes first sends it, the other does nothing.
  */
-async function runClaimed(live: RunnerLive, options: { adapter: string; adapterName: AdapterName; reviewerAdapter: string; reviewerAdapterName: AdapterName; attempts: number; workers: number; cloudWorkers: number; cloudMinutes: number; reviewerModel: string; reviewerFastModel: string; watch?: { intervalSeconds: number } }, only: string | undefined): Promise<number> {
+async function runClaimed(live: RunnerLive, options: { adapter: string; adapterName: AdapterName; reviewerAdapter: string; reviewerAdapterName: AdapterName; attempts: number; workers: number; cloudWorkers: number; cloudMinutes: number; reviewerModel: string; reviewerFastModel: string; reviewMode: ReviewMode; watch?: { intervalSeconds: number } }, only: string | undefined): Promise<number> {
   const tally = newTally();
   const alarm = startAlarm(options.adapterName === "agy" || options.reviewerAdapterName === "agy" ? "agy" : options.adapterName);
   const sleepAbort = new AbortController();
@@ -107,7 +107,7 @@ async function runClaimed(live: RunnerLive, options: { adapter: string; adapterN
         console.log("Nothing queued.");
         return 0;
       }
-      await runPool({ adapter: options.adapter, adapterName: options.adapterName, reviewerAdapter: options.reviewerAdapter, reviewerAdapterName: options.reviewerAdapterName, cloudAdapter: cloudAdapter(), cloudMinutes: options.cloudMinutes, attempts: options.attempts, reviewerModel: options.reviewerModel, reviewerFastModel: options.reviewerFastModel, live, tally, alarm }, { local: options.workers, cloud: options.cloudWorkers }, only);
+      await runPool({ adapter: options.adapter, adapterName: options.adapterName, reviewerAdapter: options.reviewerAdapter, reviewerAdapterName: options.reviewerAdapterName, cloudAdapter: cloudAdapter(), cloudMinutes: options.cloudMinutes, attempts: options.attempts, reviewerModel: options.reviewerModel, reviewerFastModel: options.reviewerFastModel, reviewMode: options.reviewMode, live, tally, alarm }, { local: options.workers, cloud: options.cloudWorkers }, only);
       const halt = newTicketsHalt(alarm);
       if (halt !== undefined) console.log(`guild run: ${halt}`);
       return 0;
@@ -119,10 +119,19 @@ async function runClaimed(live: RunnerLive, options: { adapter: string; adapterN
       for (const line of (await landedPass(listItems())).lines) console.log(line);
       const cfg = readConfig();
       const maxCiFixes = typeof cfg === "string" ? 2 : cfg.watch.maxCiFixes;
-      const ciFailures = pollCiWatch(maxCiFixes);
+      const reviewFailures = options.reviewMode === "ci-first"
+        ? await pollCiFirstReviews({
+            adapter: options.reviewerAdapter,
+            adapterName: options.reviewerAdapterName,
+            reviewerModel: options.reviewerModel,
+            reviewerFastModel: options.reviewerFastModel,
+            maxRetries: maxCiFixes,
+          })
+        : [];
+      const ciFailures = mergeCiFailures(reviewFailures, pollCiWatch(maxCiFixes));
       if (queuedTickets().length > 0 || ciFailures.length > 0) {
         await runPool(
-          { adapter: options.adapter, adapterName: options.adapterName, reviewerAdapter: options.reviewerAdapter, reviewerAdapterName: options.reviewerAdapterName, cloudAdapter: cloudAdapter(), cloudMinutes: options.cloudMinutes, attempts: options.attempts, reviewerModel: options.reviewerModel, reviewerFastModel: options.reviewerFastModel, live, tally, alarm },
+          { adapter: options.adapter, adapterName: options.adapterName, reviewerAdapter: options.reviewerAdapter, reviewerAdapterName: options.reviewerAdapterName, cloudAdapter: cloudAdapter(), cloudMinutes: options.cloudMinutes, attempts: options.attempts, reviewerModel: options.reviewerModel, reviewerFastModel: options.reviewerFastModel, reviewMode: options.reviewMode, live, tally, alarm },
           { local: options.workers, cloud: options.cloudWorkers },
           only,
           ciFailures,
@@ -215,7 +224,20 @@ async function runQueued(args: string[]): Promise<number> {
     return 1;
   }
   const watch = parsed.watch ? { intervalSeconds: parsed.interval ?? config.watch.intervalSeconds } : undefined;
-  return runClaimed(live, { adapter, adapterName, reviewerAdapter, reviewerAdapterName, attempts: config.attempts, workers: config.workers, cloudWorkers: config.cloud.workers, cloudMinutes: config.cloud.minutes, reviewerModel: config.reviewer.model ?? "", reviewerFastModel: config.reviewer.fastModel ?? "", watch }, only);
+  return runClaimed(live, { adapter, adapterName, reviewerAdapter, reviewerAdapterName, attempts: config.attempts, workers: config.workers, cloudWorkers: config.cloud.workers, cloudMinutes: config.cloud.minutes, reviewerModel: config.reviewer.model ?? "", reviewerFastModel: config.reviewer.fastModel ?? "", reviewMode: config.review.mode, watch }, only);
+}
+
+/** Merge two CiFailure lists, deduplicating by ticket and commit SHA. */
+function mergeCiFailures(primary: CiFailure[], secondary: CiFailure[]): CiFailure[] {
+  const seen = new Set<string>();
+  const out: CiFailure[] = [];
+  for (const f of [...primary, ...secondary]) {
+    const key = `${f.ticket}@${f.headRefOid}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(f);
+  }
+  return out;
 }
 
 export const runCommand: Command = {

@@ -198,6 +198,14 @@ test("cloud gate exit 2 returns infra-error and does not burn a retry", () => {
   assert.equal(action.kind, "infra-error");
   assert.equal(action.retriesUsed, 0);
   assert.equal(existsSync(join(f.envDir, "T-1.review-1.json")), false);
+
+  const watchState = JSON.parse(readFileSync(join(f.state, "ci-watch.json"), "utf8")) as Record<string, { lastHandledInfraSha?: string; fixCount: number }>;
+  assert.equal(watchState[PR_URL]?.lastHandledInfraSha, "sha-1111");
+  assert.equal(watchState[PR_URL]?.fixCount, 0);
+
+  const second = runPoll(f, "conv-abc-123");
+  assert.equal(second.kind, "skipped");
+  assert.equal(second.reason, "commit already handled");
 });
 
 test("cloud gate exit 1 blocks after max 2 auto-fix retries", () => {
@@ -292,4 +300,75 @@ test("cloud gate exit 0 + Reviewer must-fix posts bullet comment and returns res
   const posted = readFileSync(f.commentLog, "utf8");
   assert.match(posted, /## Reviewer Must-Fix/);
   assert.match(posted, /add null check/);
+});
+
+test("universal normal GitHub CI (no guild-gate-report) handles green, infra timeout, and code failure", () => {
+  const makeNormalCiGh = (root: string, rollup: Record<string, unknown>, commentLog: string, failedLog = "FAIL test.ts: assertion failed"): string => {
+    const binDir = join(root, "bin-normal");
+    mkdirSync(binDir, { recursive: true });
+    const ghPath = join(binDir, "gh");
+    writeFileSync(
+      ghPath,
+      [
+        "#!/usr/bin/env bash",
+        "set -euo pipefail",
+        'if [ "$1" = "pr" ] && [ "$2" = "view" ]; then',
+        `  cat <<'EOF'\n${JSON.stringify(rollup)}\nEOF`,
+        "  exit 0",
+        "fi",
+        'if [ "$1" = "run" ] && [ "$2" = "download" ]; then',
+        '  echo "artifact not found" >&2',
+        "  exit 1",
+        "fi",
+        'if [ "$1" = "run" ] && [ "$2" = "view" ] && [[ "$*" == *"--json jobs"* ]]; then',
+        '  echo \'{"jobs":[{"conclusion":"failure","steps":[{"name":"Run tests","conclusion":"failure"}]}]}\'',
+        "  exit 0",
+        "fi",
+        'if [ "$1" = "run" ] && [ "$2" = "view" ] && [[ "$*" == *"--log-failed"* ]]; then',
+        `  echo "${failedLog}"`,
+        "  exit 0",
+        "fi",
+        'if [ "$1" = "pr" ] && [ "$2" = "comment" ]; then',
+        `  cat >> "${commentLog}"`,
+        "  exit 0",
+        "fi",
+        'echo "unexpected gh args: $*" >&2',
+        "exit 1",
+      ].join("\n") + "\n",
+    );
+    chmodSync(ghPath, 0o755);
+    return binDir;
+  };
+
+  const fInfra = makeFixture({ report: { exitCode: 0 } });
+  const infraBin = makeNormalCiGh(
+    fInfra.root,
+    {
+      headRefOid: "sha-timeout",
+      headRefName: "feat/demo",
+      statusCheckRollup: [{ name: "ci", status: "COMPLETED", conclusion: "TIMED_OUT", detailsUrl: "https://github.com/ancure-2004/demo/actions/runs/501" }],
+    },
+    fInfra.commentLog,
+  );
+  fInfra.env.PATH = `${infraBin}:${process.env.PATH ?? ""}`;
+  const infraAction = runPoll(fInfra, "conv-1");
+  assert.equal(infraAction.kind, "infra-error");
+  assert.equal(infraAction.retriesUsed, 0);
+
+  const fFail = makeFixture({ report: { exitCode: 1 } });
+  const failBin = makeNormalCiGh(
+    fFail.root,
+    {
+      headRefOid: "sha-code-fail",
+      headRefName: "feat/demo",
+      statusCheckRollup: [{ name: "ci", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: "https://github.com/ancure-2004/demo/actions/runs/502" }],
+    },
+    fFail.commentLog,
+    "AssertionError: expected 1 to equal 2",
+  );
+  fFail.env.PATH = `${failBin}:${process.env.PATH ?? ""}`;
+  const failAction = runPoll(fFail, "conv-2");
+  assert.equal(failAction.kind, "resume-worker");
+  assert.equal(failAction.reason, "gate-failed");
+  assert.match(failAction.prompt ?? "", /AssertionError: expected 1 to equal 2/);
 });

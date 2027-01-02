@@ -180,7 +180,7 @@ function save(state: ReviewState, round: Round, door: Door, passed: boolean): vo
 }
 
 /** The Builder's PR summary from its log, or "" when there is none or the log was not kept. */
-function prSummaryOf(log: string | undefined): string {
+export function prSummaryOf(log: string | undefined): string {
   return log !== undefined && existsSync(log) ? parsePrSummary(readFileSync(log, "utf8")) : "";
 }
 

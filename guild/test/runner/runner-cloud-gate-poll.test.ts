@@ -299,7 +299,10 @@ test("cloud gate exit 0 + Reviewer must-fix posts bullet comment and returns res
   assert.match(action.prompt ?? "", /add null check/);
   const posted = readFileSync(f.commentLog, "utf8");
   assert.match(posted, /## Reviewer Must-Fix/);
-  assert.match(posted, /add null check/);
+  assert.match(posted, /F1:.*add null check/);
+  const watchState = JSON.parse(readFileSync(join(f.state, "ci-watch.json"), "utf8")) as Record<string, { reviewedSince?: string; priorMustFix?: string[] }>;
+  assert.ok(watchState[PR_URL]?.reviewedSince, "saves reviewedSince");
+  assert.match(watchState[PR_URL]?.priorMustFix?.[0] ?? "", /^F1:.*add null check/);
 });
 
 test("universal normal GitHub CI (no guild-gate-report) handles green, infra timeout, and code failure", () => {

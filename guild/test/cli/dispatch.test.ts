@@ -97,3 +97,18 @@ test("guild dispatch rejects missing prompt, unknown project, and invalid flags"
   assert.equal(badDoor.code, 1);
   assert.match(badDoor.stderr, /--door must be one-way or two-way/);
 });
+
+test("guild dispatch uses worker.defaultModel from config and allows --model override", async () => {
+  const h = setupDispatchHome();
+  const configFile = join(tempDir("guild-dispatch-cfg-"), "guild.config.json");
+  writeFileSync(configFile, JSON.stringify({ worker: { defaultModel: "gemini-4-hydrogen-low" } }));
+  const env = { ...h.env, GUILD_CONFIG: configFile };
+
+  const fromConfig = await runGuild(["dispatch", "herald", "Use default model", "--dry-run"], { env });
+  assert.equal(fromConfig.code, 0, fromConfig.stderr || fromConfig.stdout);
+  assert.match(fromConfig.stdout, /^model: gemini-4-hydrogen-low$/m);
+
+  const overridden = await runGuild(["dispatch", "herald", "Use explicit model", "--model", "gemini-4-hydrogen-medium", "--dry-run"], { env });
+  assert.equal(overridden.code, 0, overridden.stderr || overridden.stdout);
+  assert.match(overridden.stdout, /^model: gemini-4-hydrogen-medium$/m);
+});

@@ -76,7 +76,7 @@ test("a bullet-heading must-fix with its text after the colon, and nested items,
   const { line, round } = await reviewed(text);
   assert.equal(line.state, "blocked", "the stub prints the same must-fix again in round two, which Blocks");
   assert.match(String(line.reason), /still asks for changes/);
-  assert.deepEqual(round?.mustFix, ["[spec] src/a.ts:3 | does more than asked | remove it"]);
+  assert.deepEqual(round?.mustFix, ["F1: [spec] src/a.ts:3 | does more than asked | remove it"]);
 });
 
 test("the output template copied back unfilled is unreadable, even with a valid door, so its placeholders are never read as must-fix items", async () => {

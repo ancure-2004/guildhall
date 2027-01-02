@@ -109,7 +109,7 @@ test("headings match any case, with `#` or `**` and a colon; prose before the fi
   ].join("\n");
   const { records } = await reviewed(lenient);
   const round = (records?.rounds as Array<Record<string, unknown>>)[0];
-  assert.deepEqual(round.mustFix, ["[spec] src/a.ts:3 | first problem | fix one", "[standards] src/b.ts:9 | second problem | fix two"]);
+  assert.deepEqual(round.mustFix, ["F1: [spec] src/a.ts:3 | first problem | fix one", "F2: [standards] src/b.ts:9 | second problem | fix two"]);
   assert.deepEqual(round.suggestions, []);
   assert.equal((round.mergeDanger as { door: string }).door, "two-way");
   assert.deepEqual(round.checkIdeas, ["a Check that no file is left unused"]);

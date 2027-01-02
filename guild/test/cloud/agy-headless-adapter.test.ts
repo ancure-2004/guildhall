@@ -68,6 +68,16 @@ test("start returns conversation_id and records done status", () => {
   assert.equal(args[args.indexOf("-p") + 1], "Reply PONG");
 });
 
+test("start defaults --print-timeout to 20m when omitted", () => {
+  const f = makeFakeAgy(`
+    printf '%s\\n' '{"conversation_id":"conv-uuid-default-to","status":"SUCCESS","response":"OK\\n","duration_seconds":1.0,"num_turns":1,"usage":{}}'
+  `);
+  const r = runAdapter(["start", "--state-dir", f.stateDir, "--prompt", "Work"], f.binDir, f.stateDir);
+  assert.equal(r.status, 0, r.stderr || r.stdout);
+  const args = readFileSync(join(f.recordDir, "agy.args"), "utf8").split("\0").filter(Boolean);
+  assert.equal(args[args.indexOf("--print-timeout") + 1], "20m");
+});
+
 test("status reads the saved session status", () => {
   const f = makeFakeAgy(`
     printf '%s\\n' '{"conversation_id":"conv-uuid-2222","status":"SUCCESS","response":"DONE\\n","duration_seconds":1.5,"num_turns":1,"usage":{}}'

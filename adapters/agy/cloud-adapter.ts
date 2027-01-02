@@ -53,6 +53,9 @@ function saveSession(stateDir: string, id: string, state: SessionState): void {
   writeSessionRecord(stateDir, id, state);
 }
 
+/** Default `--print-timeout` for headless Worker turns (`adapters/agy/FACTS.md` [HR]). */
+export const DEFAULT_CLOUD_TIMEOUT = "20m";
+
 function buildAgyArgs(opts: {
   prompt: string;
   timeout?: string;
@@ -68,7 +71,7 @@ function buildAgyArgs(opts: {
   }
   if (opts.model) args.push("--model", opts.model);
   args.push("--output-format", "json");
-  args.push("--print-timeout", opts.timeout ?? "90s");
+  args.push("--print-timeout", opts.timeout ?? DEFAULT_CLOUD_TIMEOUT);
   if (opts.resumeId) args.push("--resume", opts.resumeId);
   args.push("-p", opts.prompt);
   return args;

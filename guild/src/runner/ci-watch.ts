@@ -6,12 +6,17 @@ import { existsSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AdapterName } from "../config/config.ts";
-import { ghDownloadGateReport, ghFailedRunLog, ghPrChecks, ghPrComment } from "../delivery/gh.ts";
+import { ghDownloadGateReport, ghFailedRunLog, ghPrChecks, ghPrComment, ghRunJobs } from "../delivery/gh.ts";
 import { readCloudGateReport, type CloudGateFailure, type CloudGateReport } from "../gate/gate.ts";
+import { HOME_ROOT } from "../config/home-root.ts";
 import type { Door } from "../review/review-output.ts";
 import { asObject } from "../config/json.ts";
 import { notify } from "../config/notify.ts";
 import { readOutcomes } from "../board/outcomes-read.ts";
+import { listItems } from "../tickets/backlog.ts";
+import { projectsDir } from "../tickets/copies.ts";
+import { readTicket } from "../tickets/ticket.ts";
+import { gitSync, trustedGitDir } from "../sandbox/git-safe.ts";
 import { startAlarm } from "./alarm.ts";
 import { newReview, reviewAfterCloudGate } from "./review.ts";
 import { readCiWatch, writeCiWatch, type CiWatchEntry } from "./state.ts";
@@ -32,7 +37,39 @@ type CheckRun = {
 };
 
 const GREEN_CONCLUSIONS = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
+const INFRA_CONCLUSIONS = new Set(["TIMED_OUT", "CANCELLED", "STARTUP_FAILURE", "ACTION_REQUIRED", "STALE"]);
+const INFRA_STEP_RE = /^(Set up job|Checkout|Setup |Install |Cache |Post )/i;
 const GH_TIMEOUT_MS = 15_000;
+
+type RunJob = {
+  conclusion?: string | null;
+  steps?: Array<{ name?: string; conclusion?: string | null }>;
+};
+
+/** Detect whether failed GitHub CI checks are setup/infra/timeout failures rather than code/test failures. */
+export function isInfraFailure(failedChecks: CheckRun[]): boolean {
+  if (failedChecks.some((c) => c.conclusion && INFRA_CONCLUSIONS.has(c.conclusion.toUpperCase()))) return true;
+  const seenRuns = new Set<string>();
+  for (const c of failedChecks) {
+    const runId = runIdFromUrl(c.detailsUrl);
+    if (!runId || seenRuns.has(runId)) continue;
+    seenRuns.add(runId);
+    const res = ghRunJobs(runId, GH_TIMEOUT_MS);
+    if (res.status !== 0 || !res.stdout) continue;
+    let parsed: Record<string, unknown> | undefined;
+    try { parsed = asObject(JSON.parse(res.stdout) as unknown); } catch { continue; }
+    for (const job of (Array.isArray(parsed?.jobs) ? (parsed.jobs as RunJob[]) : [])) {
+      const concl = typeof job.conclusion === "string" ? job.conclusion.toUpperCase() : "";
+      if (!concl || GREEN_CONCLUSIONS.has(concl)) continue;
+      if (INFRA_CONCLUSIONS.has(concl)) return true;
+      const steps = Array.isArray(job.steps) ? job.steps : [];
+      if (steps.length === 0) return true;
+      const bad = steps.filter((s) => s.conclusion && !GREEN_CONCLUSIONS.has(s.conclusion.toUpperCase()));
+      if (bad.length > 0 && bad.every((s) => typeof s.name === "string" && INFRA_STEP_RE.test(s.name))) return true;
+    }
+  }
+  return false;
+}
 
 /** Open Ready PRs from outcomes.jsonl (latest outcome per ticket is `ready` with a `pr` URL). */
 function openReadyPrs(): Array<{ ticket: string; pr: string }> {
@@ -105,6 +142,14 @@ export function pollCiWatch(maxCiFixes: number, inFlight?: ReadonlySet<string>):
         entry.notifiedGreenSha = headRefOid;
         dirty = true;
       }
+      continue;
+    }
+
+    if (isInfraFailure(failed)) {
+      if (entry.lastHandledInfraSha === headRefOid) continue;
+      notify(`Guildhall: ${ticket} CI infra error`, `CI setup/infra failure on ${pr} (0 retries burned)`);
+      entry.lastHandledInfraSha = headRefOid;
+      dirty = true;
       continue;
     }
 
@@ -220,23 +265,47 @@ export async function handleCloudGatePr(input: CloudGatePrInput): Promise<CloudG
   const state = readCiWatch();
   const entry: CiWatchEntry = state[input.pr] ?? { fixCount: 0 };
   if (!state[input.pr]) state[input.pr] = entry;
-  if (entry.notifiedGreenSha === headRefOid || entry.lastHandledFailSha === headRefOid) {
+  if (entry.notifiedGreenSha === headRefOid || entry.lastHandledFailSha === headRefOid || entry.lastHandledInfraSha === headRefOid) {
     return { kind: "skipped", ticket: input.ticket, pr: input.pr, reason: "commit already handled" };
   }
 
+  let report: CloudGateReport | undefined;
   const runId = pickCloudGateRunId(rawChecks);
-  if (!runId) return { kind: "skipped", ticket: input.ticket, pr: input.pr, reason: "no GitHub Actions run ID found" };
-
-  const destDir = join(tmpdir(), `guild-gate-${input.ticket}-${runId}`);
-  mkdirSync(destDir, { recursive: true });
-  const dl = ghDownloadGateReport(runId, destDir, GH_TIMEOUT_MS, input.repo);
-  const reportPath = join(destDir, "gate-report.json");
-  if (dl.status !== 0 || !existsSync(reportPath)) {
-    return { kind: "skipped", ticket: input.ticket, pr: input.pr, reason: "guild-gate-report artifact unavailable" };
+  if (runId) {
+    const destDir = join(tmpdir(), `guild-gate-${input.ticket}-${runId}`);
+    mkdirSync(destDir, { recursive: true });
+    const dl = ghDownloadGateReport(runId, destDir, GH_TIMEOUT_MS, input.repo);
+    const reportPath = join(destDir, "gate-report.json");
+    if (dl.status === 0 && existsSync(reportPath)) {
+      report = readCloudGateReport(reportPath);
+    }
   }
-  const report = readCloudGateReport(reportPath);
+
+  if (!report) {
+    if (rawChecks.length === 0) return { kind: "skipped", ticket: input.ticket, pr: input.pr, reason: "no CI checks configured" };
+    const failed = rawChecks.filter((c) => !c.conclusion || !GREEN_CONCLUSIONS.has(c.conclusion));
+    if (failed.length === 0) {
+      report = { schemaVersion: 1, exitCode: 0, status: "pass", verifyCmd: "github-ci", durationMs: 0, screenshots: [], failures: [] };
+    } else if (isInfraFailure(failed)) {
+      report = { schemaVersion: 1, exitCode: 2, status: "infra", verifyCmd: "github-ci", durationMs: 0, screenshots: [], failures: [{ check: "github-ci", reason: "CI setup/infra/timeout failure" }] };
+    } else {
+      const logs: string[] = [];
+      const seenRuns = new Set<string>();
+      for (const c of failed) {
+        const id = runIdFromUrl(c.detailsUrl);
+        if (id && !seenRuns.has(id)) {
+          seenRuns.add(id);
+          const log = ghFailedRunLog(id, GH_TIMEOUT_MS);
+          if (log) logs.push(log);
+        }
+      }
+      report = { schemaVersion: 1, exitCode: 1, status: "fail", verifyCmd: "github-ci", durationMs: 0, screenshots: [], failures: [{ check: "github-ci", reason: logs.join("\n---\n") || "GitHub CI check failed" }] };
+    }
+  }
 
   if (report.exitCode === 2) {
+    entry.lastHandledInfraSha = headRefOid;
+    writeCiWatch(state);
     notify(`Guildhall: ${input.ticket} Cloud Gate infra error`, `Infra error on ${input.pr} (0 retries burned)`);
     return { kind: "infra-error", ticket: input.ticket, pr: input.pr, headRefOid, report, retriesUsed: entry.fixCount };
   }
@@ -281,6 +350,7 @@ export async function handleCloudGatePr(input: CloudGatePrInput): Promise<CloudG
   if (outcome.kind === "approved") {
     const posted = ghPrComment(input.pr, outcome.evidencePack, GH_TIMEOUT_MS);
     entry.notifiedGreenSha = headRefOid;
+    delete entry.pendingCiReview;
     writeCiWatch(state);
     notify(`Guildhall: ${input.ticket} Ready`, `Cloud Gate passed and Reviewer approved (${input.pr})`);
     return { kind: "approved", ticket: input.ticket, pr: input.pr, headRefOid, evidencePack: outcome.evidencePack, commentPosted: posted.status === 0 };
@@ -313,6 +383,46 @@ export async function handleCloudGatePr(input: CloudGatePrInput): Promise<CloudG
   entry.lastHandledFailSha = headRefOid;
   writeCiWatch(state);
   return { kind: "blocked", ticket: input.ticket, pr: input.pr, headRefOid, reason: outcome.kind === "blocked" ? outcome.reason : `unexpected outcome: ${outcome.kind}`, retriesUsed: entry.fixCount };
+}
+
+export async function pollCiFirstReviews(opts: {
+  adapter: string;
+  adapterName: AdapterName;
+  reviewerModel: string;
+  reviewerFastModel: string;
+  maxRetries: number;
+  inFlight?: ReadonlySet<string>;
+}): Promise<CiFailure[]> {
+  const prs = openReadyPrs();
+  if (prs.length === 0) return [];
+  const state = readCiWatch();
+  const items = listItems();
+  const failures: CiFailure[] = [];
+
+  for (const { ticket, pr } of prs) {
+    if (opts.inFlight?.has(ticket)) continue;
+    if (!state[pr]?.pendingCiReview) continue;
+    const item = items.find((it) => it.id === ticket);
+    if (!item) continue;
+    const ticketFile = resolve(HOME_ROOT, item.body);
+    const header = readTicket(ticketFile);
+    if (typeof header === "string") continue;
+    const projectDir = join(projectsDir(), header.project);
+    if (!existsSync(projectDir)) continue;
+    const trusted = trustedGitDir(projectDir);
+    if (!trusted) continue;
+    const baseRes = gitSync(projectDir, trusted, ["rev-parse", "origin/main"]);
+    const headRes = baseRes.status === 0 && baseRes.stdout?.trim() ? baseRes : gitSync(projectDir, trusted, ["rev-parse", "HEAD"]);
+    const base = headRes.stdout?.trim();
+    if (!base) continue;
+    const ticketCopy = join(projectsDir(), `${header.project}--${ticket}`);
+    const copy = existsSync(ticketCopy) ? ticketCopy : projectDir;
+    const action = await handleCloudGatePr({ ticket, pr, ticketFile, projectDir, copy, base, adapter: opts.adapter, adapterName: opts.adapterName, model: opts.reviewerModel || undefined, fastModel: opts.reviewerFastModel || undefined, door: header.door, maxRetries: opts.maxRetries });
+    if (action.kind === "resume-worker") {
+      failures.push({ ticket, pr, headRefOid: action.headRefOid, headRefName: "", failedLogs: action.prompt });
+    }
+  }
+  return failures;
 }
 
 function flagValue(args: string[], flag: string): string | undefined {

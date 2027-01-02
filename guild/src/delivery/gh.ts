@@ -96,3 +96,14 @@ export function ghDownloadGateReport(runId: string, destDir: string, timeoutMs: 
   });
 }
 
+/** Fetch job/step metadata for a GitHub Actions run ID via `gh run view <runId> --json jobs`. */
+export function ghRunJobs(runId: string, timeoutMs: number): SpawnSyncReturns<string> {
+  return runSync("gh", ["run", "view", runId, "--json", "jobs"], {
+    cwd: tmpdir(),
+    encoding: "utf8",
+    timeout: timeoutMs,
+    killSignal: "SIGKILL",
+    env: { ...process.env, GH_PROMPT_DISABLED: "1" },
+  });
+}
+

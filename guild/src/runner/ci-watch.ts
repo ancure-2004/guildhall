@@ -333,6 +333,11 @@ export async function handleCloudGatePr(input: CloudGatePrInput): Promise<CloudG
   }
 
   const reviewState = newReview(input.ticket, input.model ?? "gemini-4-hydrogen-medium", input.fastModel ?? "gemini-4-hydrogen-low", input.door ?? "two-way");
+  if (entry.reviewedSince && entry.priorMustFix && entry.priorMustFix.length > 0) {
+    reviewState.round = 1;
+    reviewState.records.reviewedSince = entry.reviewedSince;
+    reviewState.records.rounds = [{ round: 1, attempt: 1, model: reviewState.model, mustFix: entry.priorMustFix, suggestions: [], mergeDanger: { door: reviewState.ticketDoor, blastRadius: "low", couldBreak: "none", safeBecause: "prior round" }, checkIdeas: [], turns: 0 }];
+  }
   const outcome = await reviewAfterCloudGate(report, reviewState, {
     adapter: input.adapter,
     adapterName: input.adapterName,
@@ -347,10 +352,19 @@ export async function handleCloudGatePr(input: CloudGatePrInput): Promise<CloudG
     say: (line) => console.error(line),
   });
 
+  if (outcome.kind === "gate-infra") {
+    entry.lastHandledInfraSha = headRefOid;
+    writeCiWatch(state);
+    notify(`Guildhall: ${input.ticket} Reviewer infra error`, `Infra error on ${input.pr} (0 retries burned)`);
+    return { kind: "infra-error", ticket: input.ticket, pr: input.pr, headRefOid, report, retriesUsed: entry.fixCount };
+  }
+
   if (outcome.kind === "approved") {
     const posted = ghPrComment(input.pr, outcome.evidencePack, GH_TIMEOUT_MS);
     entry.notifiedGreenSha = headRefOid;
     delete entry.pendingCiReview;
+    delete entry.reviewedSince;
+    delete entry.priorMustFix;
     writeCiWatch(state);
     notify(`Guildhall: ${input.ticket} Ready`, `Cloud Gate passed and Reviewer approved (${input.pr})`);
     return { kind: "approved", ticket: input.ticket, pr: input.pr, headRefOid, evidencePack: outcome.evidencePack, commentPosted: posted.status === 0 };
@@ -359,6 +373,8 @@ export async function handleCloudGatePr(input: CloudGatePrInput): Promise<CloudG
   if (outcome.kind === "must-fix") {
     const posted = ghPrComment(input.pr, outcome.comment, GH_TIMEOUT_MS);
     entry.lastHandledFailSha = headRefOid;
+    entry.reviewedSince = outcome.records.reviewedSince ?? headRefOid;
+    entry.priorMustFix = outcome.findings;
     if (entry.fixCount >= maxRetries) {
       writeCiWatch(state);
       notify(`Guildhall: ${input.ticket} Blocked`, `Reviewer requested must-fix on ${input.pr} (max retries ${maxRetries} reached)`);

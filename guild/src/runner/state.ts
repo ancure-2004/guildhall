@@ -421,6 +421,8 @@ export type CiWatchEntry = {
   lastHandledFailSha?: string;
   lastHandledInfraSha?: string;
   pendingCiReview?: boolean;
+  reviewedSince?: string;
+  priorMustFix?: string[];
   fixCount: number;
 };
 
@@ -445,6 +447,8 @@ export function readCiWatch(): CiWatchState {
       if (typeof obj.lastHandledFailSha === "string") entry.lastHandledFailSha = obj.lastHandledFailSha;
       if (typeof obj.lastHandledInfraSha === "string") entry.lastHandledInfraSha = obj.lastHandledInfraSha;
       if (typeof obj.pendingCiReview === "boolean") entry.pendingCiReview = obj.pendingCiReview;
+      if (typeof obj.reviewedSince === "string") entry.reviewedSince = obj.reviewedSince;
+      if (Array.isArray(obj.priorMustFix) && obj.priorMustFix.every((x) => typeof x === "string")) entry.priorMustFix = obj.priorMustFix;
       out[url] = entry;
     }
     return out;

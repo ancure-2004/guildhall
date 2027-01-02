@@ -208,11 +208,14 @@ test("cloud gate exit 0 + Reviewer must-fix returns sanitized bullet comment", (
   const out = runCloudReview(f);
   assert.equal(out.kind, "must-fix");
   assert.equal(out.findings?.length, 1);
+  assert.match(out.findings?.[0] ?? "", /^F1:/);
   const comment = out.comment ?? "";
   assert.match(comment, /## Reviewer Must-Fix/);
-  assert.match(comment, /add exit code check/);
+  assert.match(comment, /F1:.*add exit code check/);
   assert.doesNotMatch(comment, /\/home\/user\/repo\/src\/new\.ts/);
   assert.doesNotMatch(comment, /Closes #456/);
+  const reviewJson = JSON.parse(readFileSync(join(f.state, "runs", "T-1", "review.json"), "utf8")) as { reviewedSince?: string };
+  assert.ok(reviewJson.reviewedSince && reviewJson.reviewedSince.length >= 7, "records reviewedSince SHA");
 });
 
 test("cloud gate exit 0 + unreadable Reviewer output returns blocked", () => {

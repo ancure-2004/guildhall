@@ -67,7 +67,7 @@ export function reviewPrompt(ticket: string, ticketFile: string, copy: string, r
   ].join(" ");
   const sections = [header, playbookText.trim()];
   if (existsSync(mustFixFile)) {
-    sections.push(`This is Round 2. Verify Round 1's must-fix list (also at ${mustFixFile}) first:\n\n${readFileSync(mustFixFile, "utf8").trim()}`);
+    sections.push(`This is Round 2 (incremental diff since Round 1). Check ONLY the numbered Round 1 findings (F1, F2, ...) below against diff.patch; do not introduce new nitpicks. List only findings that remain unfixed (also at ${mustFixFile}):\n\n${readFileSync(mustFixFile, "utf8").trim()}`);
   }
   return sections.join("\n\n");
 }
